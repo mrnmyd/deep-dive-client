@@ -1,326 +1,226 @@
 # Secure coding: input validation, output encoding, secret management, dependency scanning
 
-OWASP and crypto cover _what_ to defend against. Secure coding is _how_ — the daily habits that keep vulnerabilities out. **Senior engineers ship code that does not introduce common bugs**. Most CVEs trace back to violations of the patterns below.
+## In one line
+
+Secure coding means writing code that stays safe when input is wrong or malicious: validate what comes in, encode what goes out, protect secrets, and keep dependencies up to date.
+
+## Why interviewers ask this
+
+- OWASP explains **what** goes wrong. Secure coding is **how** you prevent it in your daily code.
+- Interviewers ask practical questions: "Where do you store the DB password?", "How do you validate this request?", "How do you handle a file upload safely?"
+- Developers who think about security early save the company from expensive incidents.
 
 ## The defensive mindset
 
-Two questions before any function processes data:
-
-1. **Where did this data come from?** Trusted (your DB, your code) or untrusted (user, network, file)?
-2. **Where is it going?** SQL query? HTML? Shell? Logging? Each destination has its own escaping rules.
-
 ```mermaid
 flowchart LR
-  Input["Untrusted input"] --> Validate["Validate (server-side)"]
-  Validate --> Process["Process safely<br/>(parameterised, allowlisted)"]
-  Process --> Output["Output encoding<br/>(context-aware)"]
-  Output --> Sink["Browser / DB / Shell / Log"]
+  U["Untrusted: browser, mobile app, partners, files"] -->|trust boundary| API["Your API: validate here"]
+  API --> S["Service logic"]
+  S --> DB["Database"]
+  S -->|encode output| U
 ```
 
-The trap: assuming validation alone is enough. **Validate on input AND escape on output.** Different sinks need different escaping; one global "sanitise" function doesn't work.
+- A **trust boundary** is where data comes from a source you do not control.
+- Treat **all** input as untrusted: request bodies, headers, query parameters, cookies, files, and even data from partner APIs and message queues.
+- Assume attackers call your API **directly**, without your front end. Front-end checks are for user experience, not for security.
 
 ## Input validation
 
 ### Allowlist over denylist
 
-```java
-// BAD — denylist tries to block bad things; always misses something
-if (filename.contains("../") || filename.contains("..\\")) reject();
+- **Allowlist**: define what is **allowed**, and reject everything else. Example: a country code must match `^[A-Z]{2}$`.
+- **Denylist**: try to block known bad input, like `<script>`. Attackers always find a new form, so denylists fail.
+- Always prefer allowlists.
 
-// GOOD — allowlist defines what's allowed
-if (!filename.matches("^[a-zA-Z0-9._-]{1,255}$")) reject();
-```
-
-Denylists are how SQL injection survived for 20 years. The right model: **define the small set of valid inputs and reject everything else**.
-
-### Validate at boundaries
+### Validate at the boundary, on the server
 
 ```java
-record CreateUser(String email, int age, String username) {}
-
-// At the controller — validate before any business logic touches the data
-public void createUser(@Valid @RequestBody CreateUser req) {
-    // req has already been validated by Bean Validation annotations
-}
-
-// On the record itself
-record CreateUser(
-    @Email @NotBlank @Size(max = 254) String email,
-    @Min(13) @Max(150) int age,
-    @Pattern(regexp = "^[a-zA-Z0-9_]{3,20}$") String username
+public record CreateUserRequest(
+    @NotBlank @Size(max = 100) String name,
+    @NotBlank @Email @Size(max = 254) String email,
+    @NotNull @Min(18) @Max(120) Integer age,
+    @Pattern(regexp = "^[0-9]{10}$") String phone
 ) {}
+
+@PostMapping("/users")
+ResponseEntity<UserDto> create(@Valid @RequestBody CreateUserRequest request) { ... }
 ```
 
-Validation lives at the **boundary** of trust. Internal code can assume already-validated data; otherwise checks scatter everywhere and miss spots.
+- Validate as soon as data enters your system, in the controller DTO.
+- Check **type, length, format, range** and **required** fields.
+- Also put a limit on the **request size** and on list sizes, so one request cannot use all your memory.
+- Validate **business rules** in the service, like "the coupon is still active".
 
-### Server-side, always
+### Mass assignment
 
-Client-side validation is for UX only. Never trust it. Curl can bypass any browser check.
+- If you bind a request directly to an entity, an attacker can send extra fields like `"role": "ADMIN"` or `"balance": 999999`.
+- Always use a **request DTO** with only the fields a user may set. Then map it to the entity.
 
-```js
-// Client-side: nice to have for instant feedback
-if (email.includes('@')) { ... }
+### Path traversal
 
-// Server-side: required, mandatory
-@Email String email;
+```java
+// Vulnerable: fileName = "../../etc/passwd"
+Path file = baseDir.resolve(fileName);
+
+// Safer: normalize, then check it is still inside baseDir.
+Path file = baseDir.resolve(fileName).normalize();
+if (!file.startsWith(baseDir)) throw new IllegalArgumentException("Invalid path");
 ```
 
-### Common input validation rules
+### File uploads
 
-| Field type  | Validation                                                      |
-| ----------- | --------------------------------------------------------------- |
-| Email       | RFC 5322 regex, max 254 chars, normalise (lowercase domain)     |
-| Username    | Allowlist `[a-z0-9_-]`, length range, deny reserved words       |
-| URL         | Parse and check scheme (`https` only), check hostname allowlist |
-| Filename    | Allowlist alphanumeric + `.-_`, no path separators              |
-| Integer     | Check range, beware of overflow                                 |
-| File upload | Check size, MIME type (server-side detection), re-encode        |
-| JSON        | Schema validation (Jackson, Zod, Pydantic); cap depth           |
-| HTML        | Allowlist tags via DOMPurify; never raw                         |
+- Limit the **file size**.
+- Check the real file type from its content, not only the extension or the `Content-Type` header.
+- Store files with a **new random name**, outside the web root, or in object storage like S3.
+- Scan for malware if users share files with others.
+- Never run or include uploaded files.
 
 ## Output encoding
 
-Same data, different sinks, different escaping.
+- Validation alone is not enough. Data can come from older records, other systems, or a validation bug.
+- **Encode output for the place where it is used**:
 
-```java
-// In HTML body
-<div>${escapeHtml(name)}</div>           // & → &amp;, < → &lt;, > → &gt;
-
-// In HTML attribute
-<input value="${escapeHtmlAttr(name)}">  // also " → &quot;
-
-// In JS string in HTML
-<script>var n = "${escapeJs(name)}"</script>   // also \ → \\, ' → \'
-
-// In URL query string
-<a href="?q=${urlEncode(name)}">         // spaces → %20, etc.
-
-// In SQL — always parameterise, never escape manually
-PreparedStatement ps = conn.prepareStatement("... WHERE name = ?");
-ps.setString(1, name);
-
-// In shell command — always use ProcessBuilder with arg array
-new ProcessBuilder("convert", filename, "-thumbnail", "100x100", out).start();
-```
-
-Most modern templating engines (React, Thymeleaf, Handlebars) auto-escape by default. **Don't disable** (`dangerouslySetInnerHTML`, `innerHTML`, `safeMark`) without a clear reason and DOMPurify.
+| Output context | Protection                                             |
+| -------------- | ------------------------------------------------------ |
+| HTML page      | HTML encoding. React and Thymeleaf do this by default  |
+| SQL            | Parameterized queries (this is the "encoding" for SQL) |
+| Shell command  | Avoid shells; pass arguments as a list                 |
+| Logs           | Encode new lines, or use structured JSON logs          |
+| JSON responses | Use a JSON library (Jackson); never build JSON by hand |
 
 ## Secret management
 
-```mermaid
-flowchart TD
-  Bad1[Hardcoded in source] --> Why["Why bad: secrets in git history forever"]
-  Bad2[.env files] --> Why2["Better but: easy to commit accidentally; no rotation; no audit"]
-  Bad3[Environment variables] --> Why3["Visible to anyone who can run ps / read /proc"]
-  Good1[Vault / KMS / Secrets Manager] --> Why4["Audited access; rotation; least privilege; ephemeral"]
-```
+**Secrets** are passwords, API keys, tokens, private keys and connection strings.
 
-| Approach                                 | OK?                                                                        |
-| ---------------------------------------- | -------------------------------------------------------------------------- |
-| Source code                              | Never                                                                      |
-| Config files in repo                     | Never                                                                      |
-| `.env` (gitignored)                      | Local dev only                                                             |
-| Env vars                                 | Acceptable for ephemeral; rotate manually                                  |
-| AWS Secrets Manager / GCP Secret Manager | Production standard                                                        |
-| HashiCorp Vault                          | Multi-cloud / on-prem; advanced                                            |
-| Kubernetes Secrets                       | Base64-encoded, not encrypted by default; pair with Vault or SealedSecrets |
+### Where secrets belong
 
-### Reading secrets safely
+| Bad                              | Good                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------- |
+| Hard-coded in Java code          | Environment variables injected at runtime                               |
+| `application.yml` in Git         | A secret manager: Vault, AWS Secrets Manager, Azure Key Vault           |
+| Shared in chat or email          | Kubernetes Secrets (ideally encrypted, or synced from a secret manager) |
+| Same secret in every environment | Different secrets per environment                                       |
 
-```java
-// Spring example
-@Component
-class PaymentClient {
-    private final String apiKey;
+### Rules
 
-    PaymentClient(@Value("${payment.api-key}") String apiKey) {
-        this.apiKey = apiKey;
-    }
-}
-```
-
-`payment.api-key` is wired from a secret manager via Spring Cloud Config / AWS Parameter Store / Vault Spring integration — not from source.
-
-### Never log secrets
-
-```java
-log.info("Calling payment API with key={}", apiKey);   // BAD — secrets in logs forever
-
-log.info("Calling payment API");                       // GOOD
-```
-
-Use SLF4J `MDC` only for non-secret context (request id, user id). Don't log: passwords, API keys, tokens, full credit-card numbers, full SSNs. Most log aggregators retain logs for 90+ days; anything logged is essentially permanent.
-
-### Rotate secrets
-
-- Database passwords: 90 days, automated.
-- API keys: 6-12 months; immediately on team member departure.
-- TLS certs: Let's Encrypt 90-day automatic.
-- KMS root keys: yearly.
-- JWT signing keys: 30-90 days, with rolling JWKS.
-
-If rotation is hard, you'll skip it. Automate.
+- **Never commit secrets to Git.** Git history keeps them forever, even after you delete the file. If a secret is committed, **rotate it** immediately.
+- Add secret scanning to CI and pre-commit hooks, with tools like **gitleaks** or GitHub secret scanning.
+- **Never log secrets**, tokens or full card numbers. Mask them, like `card=****1234`.
+- **Rotate secrets** regularly, and make rotation easy. Short-lived credentials are even better; for example, Vault can create a database password that expires after one hour.
+- Give each service its own credentials with **least privilege**: a reporting service gets a read-only DB user.
 
 ## Dependency scanning
 
-Modern apps have hundreds of transitive dependencies. Each one is potential vulnerability surface.
+- Most of your running code comes from **open-source libraries**.
+- Scan dependencies in every CI build: **OWASP Dependency-Check**, **Snyk**, **GitHub Dependabot**, and **Trivy** for container images.
+- Keep a simple **patch policy**, for example:
 
-```mermaid
-flowchart LR
-  PR["PR submitted"] --> Scan["Dependency scanner<br/>(Dependabot, Snyk, Trivy)"]
-  Scan --> CVE{New CVE?}
-  CVE -- yes --> Block["Block merge if critical"]
-  CVE -- no --> Pass["Pass"]
-  Pass --> Build["Build container"]
-  Build --> ImgScan["Image scanner<br/>(Trivy, Grype)"]
-  ImgScan --> Deploy
-```
+| Severity | Fix within           |
+| -------- | -------------------- |
+| Critical | 24–72 hours          |
+| High     | 1–2 weeks            |
+| Medium   | Next planned release |
+| Low      | When convenient      |
 
-| Tool                   | Scope                                           |
-| ---------------------- | ----------------------------------------------- |
-| Dependabot (GitHub)    | Auto-PRs for vulnerable deps                    |
-| Snyk                   | Comprehensive; commercial; container + IaC scan |
-| OWASP Dependency-Check | Free; Java focus; CI integration                |
-| Trivy                  | Free; container + IaC + deps; fast              |
-| Renovate               | Like Dependabot but more configurable           |
-| npm audit / pnpm audit | Built-in for Node                               |
+- Use small, trusted base images (like distroless or Alpine-based JRE images) to reduce the attack surface.
+- Remove dependencies you do not use.
 
-**Best practices**:
+## Security checks in CI
 
-- Scan in CI on every PR; fail on critical CVEs.
-- Run image scans before deploy.
-- Generate an **SBOM** (CycloneDX, SPDX) per release for supply chain transparency.
-- Pin direct dependencies; let lock files pin transitive.
-- Have a documented "patch within X hours" SLA per CVE severity.
+| Tool type   | What it does                                     | Examples                           |
+| ----------- | ------------------------------------------------ | ---------------------------------- |
+| SAST        | Scans **source code** for unsafe patterns        | SonarQube, Semgrep, CodeQL         |
+| SCA         | Scans **dependencies** for known vulnerabilities | Dependabot, Snyk, Dependency-Check |
+| Secret scan | Finds secrets in code and Git history            | gitleaks, GitHub secret scanning   |
+| DAST        | Attacks the **running app** from outside         | OWASP ZAP, Burp Suite              |
 
-### Patch policy template
-
-| Severity                      | SLA                          |
-| ----------------------------- | ---------------------------- |
-| Critical (RCE, data exposure) | 24-72 hours                  |
-| High                          | 1 week                       |
-| Medium                        | 30 days                      |
-| Low                           | Best-effort, regular cadence |
-
-Critical CVEs (Log4Shell, Spring4Shell) require **drop-everything response**. Have a runbook.
+- This is called **shift left**: finding problems early, when they are cheap to fix.
+- Review AI-generated code with the same care. AI assistants can suggest code with injection bugs or old, vulnerable libraries.
 
 ## Defensive coding patterns
 
-### Fail closed, not open
+### Fail closed
 
-```java
-// BAD — exception means user gets through
-boolean canAccess(User u, Resource r) {
-    try {
-        return acl.check(u, r);
-    } catch (Exception e) {
-        log.warn("ACL check failed", e);
-        return true;       // ← attacker triggers ACL exception → bypass
-    }
-}
+If a security check cannot complete, **deny** the request. Do not allow it by default in a `catch` block.
 
-// GOOD — exception means deny
-boolean canAccess(User u, Resource r) {
-    try {
-        return acl.check(u, r);
-    } catch (Exception e) {
-        log.warn("ACL check failed", e);
-        return false;
-    }
-}
-```
+### Least privilege
 
-When in doubt, **default to denying access**. Failures should not be holes.
+Give users, services and database accounts only the permissions they need. The app's DB user does not need `DROP TABLE`.
 
-### Principle of least privilege
+### Safe error messages
 
-```java
-// Don't run the app as root
-// Don't grant the DB user CREATE TABLE if they only need SELECT/INSERT
-// Don't issue an admin JWT if a read-only token suffices
-
-// PostgreSQL: separate roles per service
-CREATE ROLE app_read LOGIN PASSWORD '...';
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO app_read;
-
-CREATE ROLE app_write LOGIN PASSWORD '...';
-GRANT SELECT, INSERT, UPDATE ON orders, line_items TO app_write;
--- app_write CANNOT touch users, payments, etc.
-```
+Show users a generic message and a request ID. Keep stack traces and SQL errors in the server logs only.
 
 ### Idempotency for writes
 
-A retried request should not double-spend. See `topic_consensus_leader` — idempotency keys + uniqueness constraints.
+Payment and order APIs should accept an **idempotency key**, so retries and duplicate clicks do not create double charges (see REST API Design).
 
-### Rate limit everything
+### Rate limit sensitive endpoints
 
-Login endpoints. Password reset. Forgot password. Token issuance. Search APIs. **Per-IP, per-user, per-endpoint**. See `topic_rate_limiter`.
+Login, OTP, password reset and search endpoints need rate limits. Otherwise attackers can brute-force them or overload the system.
 
-### Time-constant comparison for secrets
-
-```java
-// BAD — timing attack
-boolean ok = expectedToken.equals(providedToken);   // returns early on mismatch
-
-// GOOD — constant time
-boolean ok = MessageDigest.isEqual(expected, provided);
-```
-
-The `equals` short-circuits on first mismatched byte. An attacker times responses to learn the token byte-by-byte. Use library-provided constant-time compare.
-
-### Generate random IDs / tokens with `SecureRandom`
+### Constant-time comparison
 
 ```java
-// BAD — predictable
-String token = UUID.randomUUID().toString();   // OK for IDs, NOT for security tokens
-
-// GOOD — cryptographically random
-SecureRandom sr = new SecureRandom();
-byte[] bytes = new byte[32];
-sr.nextBytes(bytes);
-String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+// Compare tokens or signatures without leaking timing information.
+boolean valid = MessageDigest.isEqual(expected.getBytes(UTF_8), received.getBytes(UTF_8));
 ```
 
-`Math.random()` and `Random` are predictable. For session tokens, password reset tokens, API keys — `SecureRandom`.
+### Secure randomness
 
-### Separate authn and authz logs
+Use `SecureRandom` or `UUID.randomUUID()` for tokens and IDs, never `java.util.Random`.
 
-Authentication events (login attempts, MFA challenges) and authorisation events (access denied) are security-relevant. Send to a SIEM separate from app logs; retain longer; alert on anomalies.
+### Security headers
+
+Set them once, for example in Spring Security or the API gateway:
+
+- `Strict-Transport-Security`: always use HTTPS.
+- `Content-Security-Policy`: limit which scripts can run.
+- `X-Content-Type-Options: nosniff`: stop the browser from guessing content types.
 
 ## Common mistakes
 
-- **Trusting client-side validation**. Curl bypasses everything.
-- **Catching `Exception` and continuing**. Hides broken auth checks. Catch specific exceptions.
-- **Sanitise once at the boundary, then trust forever**. Different output sinks need different escaping. Sanitise on output to context.
-- **Storing JWT in localStorage**. XSS reads it. HttpOnly cookie is safer for browsers.
-- **Logging request bodies**. Personal data and credentials end up in log archives.
-- **Using `Random` for tokens**. Predictable; use `SecureRandom`.
-- **Treating "internal" services as trusted**. Lateral movement is a thing. Defence in depth.
-- **No SBOM, no patch policy, no rotation schedule**. Security debt accumulates silently.
-- **Default-allow firewalls / IAM policies**. Default-deny; explicitly allow.
+- **Trusting front-end validation** only.
+- **Binding requests directly to entities**, which allows mass assignment.
+- **Denylist validation** that attackers can bypass.
+- **Secrets in Git or in logs.**
+- **Not rotating a leaked secret**, only deleting it from the latest commit.
+- **Detailed error messages** with stack traces for users.
+- **Ignoring dependency alerts** for months.
+- **One powerful DB user** shared by every service.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: How would you protect against credential stuffing?_
-A: Layered. Rate limit per IP and per account. Lock account temporarily after N failed attempts. Use bcrypt/argon2id for passwords (slow). Compare against known-breached password list (HaveIBeenPwned API). Add CAPTCHA after a few failures. Require MFA for high-value accounts. Monitor login telemetry for anomalies (impossible travel, sudden burst from one ASN).
+_Q: How do you validate input in a Spring Boot API?_
+A: I validate at the boundary, using request DTOs with Bean Validation annotations like `@NotBlank`, `@Size` and `@Pattern`, and `@Valid` in the controller. I use allowlists, so I define what is allowed instead of trying to block bad input. I also limit request and list sizes. Business rules, like "is this coupon active", I check in the service layer.
 
-_Q: Where do you store secrets in a production microservice?_
-A: A secret manager — AWS Secrets Manager, GCP Secret Manager, or HashiCorp Vault. The service authenticates with its IAM role / Kubernetes service account; no static credentials. Rotation is automated. Access is audited. Never in source, env vars (visible in process listings), or unencrypted config files.
+_Q: Where do you store secrets like database passwords?_
+A: Never in code or in Git. I inject them at runtime from a secret manager like Vault or AWS Secrets Manager, usually as environment variables or Kubernetes Secrets. Each environment and each service has its own credentials with least privilege. I also run secret scanning in CI, and if a secret ever leaks, I rotate it immediately.
 
-_Q: How would you handle a critical CVE in a transitive dependency?_
-A: First check if exploitable in our usage — most CVEs require specific calls. If not exploitable, document and pin to safe version. If exploitable, override the version with `dependencyManagement` (Maven) or `overrides` (npm). If no fix exists, mitigate at runtime with a WAF rule or input filter. Report to Security Champions, file a tracking ticket, set patch SLA.
+_Q: Why is output encoding needed if you already validate input?_
+A: Because validation can never be perfect, and data can come from many places, like old records or other systems. Output encoding makes data safe for the exact place where it is used, like HTML, SQL or logs. So even if bad data gets in, it is shown as text and not run as code. React encodes JSX output by default, and parameterized queries do the same job for SQL.
 
-_Q: What's the difference between authentication and authorisation in code?_
-A: Authentication is "who is this request from?" — usually middleware that decodes a token and sets `currentUser`. Authorisation is "is the current user allowed to do this?" — checked per-resource at the data layer. Many breaches are authenticated-but-not-authorised (IDOR). Centralise the check.
+_Q: What is mass assignment, and how do you prevent it?_
+A: Mass assignment happens when a framework binds all request fields to an object, including fields the user should not control, like `role` or `balance`. An attacker just adds those fields to the JSON. I prevent it by using request DTOs that contain only the fields a user is allowed to set. Then I map the DTO to the entity in my own code.
 
-_Q: How do you decide what to log vs what not to log?_
-A: Log: timestamps, request IDs, trace IDs, user IDs, action type, status code, latency. Don't log: passwords, full tokens, payment details, full SSN, raw request bodies (without sanitising), API responses with PII. Default to log-then-redact; use library to mask before serialisation.
+_Q: How do you keep dependencies secure?_
+A: I scan dependencies in every CI build with tools like Dependabot, Snyk or OWASP Dependency-Check, and I scan container images with Trivy. The team follows a patch policy, for example critical issues fixed within a few days. I keep dependencies up to date in small steps, because big upgrades are risky. And I remove libraries we no longer use.
 
-_Q: How would you rotate a JWT signing key without breaking active sessions?_
-A: Roll keys via JWKS. Generate new key pair; add to JWKS endpoint with new `kid`. Issue new tokens with new key. Verifiers fetch JWKS, accept tokens from either key. After old tokens have expired (e.g. 24h), retire the old key from JWKS. Standard rotation pattern.
+_Q: How do you handle file uploads safely?_
+A: I limit the file size and check the real file type from its content, not just the extension. I store the file with a new random name, outside the web root, usually in object storage like S3. I never run uploaded files, and I scan them for malware if other users can download them. I also check the user's permission when serving the file back.
 
-_Q: What is the principle of least privilege and how do you apply it?_
-A: Every component gets only the permissions it needs. App runs as non-root. DB user has only the tables/operations it uses (no DDL, no superuser). IAM roles per service, not shared. Network policies restrict service-to-service traffic to required calls only. Reduces blast radius of a compromise.
+## Words to know
 
-_Q: How do you keep dependencies safe over time?_
-A: Automated scanning in CI (Dependabot, Snyk, Trivy). SBOM per release. Documented patch SLA per severity. Minimal dependency set — fewer libs → fewer CVEs. Run `npm audit` / `mvn dependency:tree` regularly. Avoid forks of unmaintained libs; prefer well-maintained alternatives.
+| Term            | Meaning                                                          |
+| --------------- | ---------------------------------------------------------------- |
+| Trust boundary  | Where data comes from a source you do not control.               |
+| Allowlist       | Only listed values are accepted; everything else is rejected.    |
+| Mass assignment | Attackers set fields they should not, through automatic binding. |
+| Path traversal  | Using `../` to read files outside the allowed folder.            |
+| Secret          | A password, key or token that must stay private.                 |
+| Secret rotation | Replacing a secret with a new one.                               |
+| SAST / DAST     | Scanning source code / testing the running app.                  |
+| SCA             | Software Composition Analysis: scanning dependencies.            |
+| Shift left      | Finding problems earlier in development.                         |
+| Attack surface  | All the places where an attacker can try to get in.              |
+| Least privilege | Only the minimum access needed.                                  |

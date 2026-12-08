@@ -1,179 +1,212 @@
 # Scaling: partitioning, sharding, replication patterns
 
-A single Postgres or MySQL instance scales surprisingly far — millions of rows, tens of thousands of QPS — if you index well, write good queries, and use caching. Most "we need to scale the database" conversations should start with **what is actually slow and why**. Sharding is the option of last resort because it adds enormous operational complexity.
+## In one line
 
-```mermaid
-flowchart TD
-  Start["Database is slow / running out of capacity"] --> Q1{"Query patterns optimised? Indexes correct?"}
-  Q1 -- No --> A["Fix queries + indexes first"]
-  Q1 -- Yes --> Q2{"Caching layer in place?"}
-  Q2 -- No --> B["Add Redis / Memcached"]
-  Q2 -- Yes --> Q3{"Read traffic dominant?"}
-  Q3 -- Yes --> C["Read replicas"]
-  Q3 -- No --> Q4{"Single table grown huge?"}
-  Q4 -- Yes --> D["Partition the table"]
-  Q4 -- No --> Q5{"Single instance writes saturated?"}
-  Q5 -- Yes --> E["Shard"]
-  Q5 -- No --> F["Vertical scale (bigger box)"]
-```
+When one database server cannot handle the load, you scale it step by step: a bigger server, caching, read replicas, partitioning, and finally sharding across many servers.
 
-## Vertical scaling — start here
+## Why interviewers ask this
 
-Modern cloud machines go up to 128 cores and 1+ TB of RAM. **Buying a bigger box** often beats sharding for years of growth. RDS, Aurora, and CloudSQL all offer this with minimal downtime via failover.
+- "The database is the bottleneck. What do you do?" is a very common system design follow-up.
+- Interviewers want to hear the **order** of steps, from simple to complex, not "shard everything" on day one.
+- Each step has trade-offs, like replication lag or cross-shard queries. Knowing them shows real experience.
 
-Cost: doubles roughly with each tier; eventually hits a ceiling.
-
-## Read replicas — cheap read scaling
-
-A primary handles writes; one or more replicas stream the WAL (write-ahead log) and serve reads.
+## The scaling path
 
 ```mermaid
 flowchart LR
-  App["App (writes + reads)"] --> Primary[(Primary)]
-  Primary -- WAL stream --> Replica1[(Replica 1)]
-  Primary -- WAL stream --> Replica2[(Replica 2)]
-  App -. read-only queries .-> Replica1
-  App -. read-only queries .-> Replica2
+  A["1. Fix queries + indexes"] --> B["2. Bigger server (vertical)"]
+  B --> C["3. Connection pooling + caching"]
+  C --> D["4. Read replicas"]
+  D --> E["5. Partitioning"]
+  E --> F["6. Sharding"]
 ```
 
-Pros: cheap reads, failover candidates, can serve analytics queries without affecting OLTP.
+Always start from the left. Each step to the right adds more complexity.
 
-Cons: **replication lag**. Replicas are eventually consistent. After a write, reading from a replica may return the old value for tens of milliseconds. Strategies:
+## Step 1 and 2: queries and vertical scaling
 
-- Read-your-writes: route reads from the same user to the primary for a short window after writes.
-- Sticky session to primary for one user.
-- Read from replica only when staleness is acceptable.
+- First fix slow queries, missing indexes and N+1 problems. This is often enough.
+- **Vertical scaling** means a bigger machine: more CPU, RAM and faster disks.
+- It needs **no code change**, and one modern server can handle a lot of traffic.
+- The limits: there is a maximum machine size, it gets expensive, and it is still a single point of failure.
 
-## Partitioning — split one table physically
+## Step 3: connection pooling and caching
 
-Partitioning splits a logical table into multiple physical tables, all behind a single logical name. The database routes queries to the right partition based on a partition key.
+- Opening a DB connection is expensive. A **connection pool** (HikariCP in Spring Boot) reuses connections.
+- A bigger pool is not always better. The database itself can handle only so many active queries. Too many connections cause more contention.
+- With many app instances, the total connections can be too high. A proxy like **PgBouncer** shares connections between instances.
+- A **cache** like Redis takes repeated reads away from the database (see the Caching topic).
 
-| Strategy | Example use                                         |
-| -------- | --------------------------------------------------- |
-| Range    | `created_at` by month — time-series data            |
-| List     | `country_code` IN ('US', 'CA', 'MX')                |
-| Hash     | `user_id` hashed into N buckets — even distribution |
+## Step 4: read replicas
+
+```mermaid
+flowchart LR
+  App["App"] -->|writes| P["Primary"]
+  App -->|reads| R1["Replica 1"]
+  App -->|reads| R2["Replica 2"]
+  P -->|replication| R1
+  P -->|replication| R2
+```
+
+- All **writes** go to the **primary**. The primary copies changes to **replicas**.
+- **Reads** can go to the replicas. This works well because most apps read much more than they write.
+- Replicas also help with failover: if the primary dies, a replica can be promoted.
+
+### Replication lag
+
+- Replication is usually **asynchronous**, so a replica can be a few milliseconds or seconds behind.
+- Problem: a user updates their profile, the next read goes to a replica, and they see the old data.
+- **Read-your-writes** fix: for a short time after a write, read that user's data from the primary.
+- Never read from a replica when you need the latest value, like checking a balance before a payment.
+
+## Step 5: partitioning
+
+**Partitioning** splits one big table into smaller pieces **inside the same database server**.
+
+| Type  | Split by           | Example                                 |
+| ----- | ------------------ | --------------------------------------- |
+| Range | A range of values  | One partition per month of `created_at` |
+| List  | A list of values   | One partition per country               |
+| Hash  | A hash of a column | Spread users evenly into 8 partitions   |
 
 ```sql
--- Postgres: range partition by month
-CREATE TABLE orders (
-    id BIGSERIAL,
-    created_at TIMESTAMPTZ NOT NULL,
-    ...
-) PARTITION BY RANGE (created_at);
+-- PostgreSQL: one partition per month.
+CREATE TABLE orders (id bigint, created_at timestamptz, total numeric)
+PARTITION BY RANGE (created_at);
 
-CREATE TABLE orders_2024_01 PARTITION OF orders
-    FOR VALUES FROM ('2024-01-01') TO ('2024-02-01');
-CREATE TABLE orders_2024_02 PARTITION OF orders
-    FOR VALUES FROM ('2024-02-01') TO ('2024-03-01');
+CREATE TABLE orders_2026_12 PARTITION OF orders
+FOR VALUES FROM ('2026-12-01') TO ('2027-01-01');
 ```
 
-**Benefits**:
+- **Partition pruning**: a query with `WHERE created_at >= '2026-12-01'` reads only the matching partitions.
+- Deleting old data is fast: drop an old partition instead of a slow `DELETE`.
+- The app still sees **one table**, so usually no code change is needed.
+- Partitioning helps with very big tables, but it does **not** add more servers.
 
-- Queries with the partition key in `WHERE` skip irrelevant partitions (`partition pruning`).
-- Drop old data by dropping a partition — instant, no `DELETE` scan.
-- Each partition gets its own indexes — smaller, faster, less write contention.
+## Step 6: sharding
 
-**Costs**:
-
-- Queries that don't filter by the partition key can be slower (must scan all partitions).
-- Schema changes affect every partition.
-- Cross-partition `UNIQUE` constraints are tricky (must include partition key).
-
-Partitioning works **inside one database instance**. It is the bridge between a single big table and full sharding.
-
-## Sharding — split data across instances
-
-Sharding splits data across multiple **database servers**. Each shard is independent — own CPU, RAM, disk, replication.
+**Sharding** splits the data across **several database servers**. Each server (a **shard**) holds part of the rows.
 
 ```mermaid
-flowchart LR
-  App["App"] --> Router["Shard router (app-side or proxy)"]
-  Router --> S1[(Shard 1: user_id 0-1M)]
-  Router --> S2[(Shard 2: user_id 1M-2M)]
-  Router --> S3[(Shard 3: user_id 2M-3M)]
+flowchart TB
+  App["App / routing layer"] -->|user_id hash = 0| S0["Shard 0"]
+  App -->|user_id hash = 1| S1["Shard 1"]
+  App -->|user_id hash = 2| S2["Shard 2"]
 ```
+
+- Now writes scale too, not only reads.
+- But it adds a lot of complexity, so do it **last**.
 
 ### Choosing a shard key
 
-The shard key is the most important decision. Get it wrong, you live with the consequences for years.
+The **shard key** decides which shard a row goes to. A good key:
 
-| Strategy           | Example                 | Pros                          | Cons                                 |
-| ------------------ | ----------------------- | ----------------------------- | ------------------------------------ |
-| Range              | `id` 0-1M, 1M-2M        | Sequential range queries fast | Hot shards (all writes go to latest) |
-| Hash               | `hash(user_id)`         | Even distribution             | Range queries hit every shard        |
-| Geographic         | by region               | Low latency to users          | Skewed if regions differ in size     |
-| Tenant-based       | by `tenant_id`          | Tenant isolation              | Big tenants overload one shard       |
-| Consistent hashing | hash with virtual nodes | Resharding moves less data    | Complexity                           |
+- Spreads data and traffic **evenly**, so no shard is a **hot spot**.
+- Keeps data that is used together on the **same shard**. For example, shard by `customer_id`, so one customer's orders are all in one place.
+- Is present in most queries, so the app knows which shard to ask.
 
-**Bad shard keys**:
+Bad examples:
 
-- `created_at` — newest shard always hot.
-- Low-cardinality fields (`gender`, `country` for global apps) — uneven distribution.
-- Anything that breaks the most-common query (forces scatter-gather).
+- `created_at`: all new writes go to the newest shard.
+- `country`: one big country becomes a hot shard.
+
+### Sharding strategies
+
+| Strategy           | How it works                            | Trade-off                                                      |
+| ------------------ | --------------------------------------- | -------------------------------------------------------------- |
+| Hash-based         | `hash(key) % N`                         | Even spread, but adding a shard moves most data                |
+| Consistent hashing | Keys and shards on a hash ring          | Adding a shard moves only a small part of the data             |
+| Range-based        | Key ranges per shard (A–F, G–M…)        | Good for range queries; risk of hot ranges                     |
+| Directory-based    | A lookup table maps each key to a shard | Very flexible; the directory must be fast and always available |
 
 ### What sharding makes hard
 
-- **Cross-shard joins** — must scatter-gather across shards or denormalise data into each shard. Distributed transactions are slow and rare.
-- **Foreign key integrity across shards** — not enforced by the database. App-level integrity checks.
-- **Unique constraints** can only be enforced within a shard.
-- **Resharding** when shard sizes diverge — complex data movement, often online for weeks.
-- **ID generation** must be unique across shards (Snowflake, UUIDv7, range allocation per shard).
+- **Cross-shard queries**: a query without the shard key must ask every shard and merge results.
+- **Cross-shard transactions**: no simple ACID transaction across shards. You need sagas or two-phase commit.
+- **Joins** across shards are not possible in the database. You join in the application, or copy data.
+- **Unique IDs**: auto-increment does not work across shards. Use UUIDs or a Snowflake-style ID generator.
+- **Resharding**: moving data when you add shards is slow and risky.
+
+### Tools
+
+- **Vitess** (MySQL) and **Citus** (PostgreSQL) add sharding and routing on top of normal databases.
+- Many managed databases (like Amazon Aurora, Google Spanner, CockroachDB) handle scaling for you, at a higher cost.
 
 ## Replication patterns
 
-| Pattern          | Setup                                                                                               |
-| ---------------- | --------------------------------------------------------------------------------------------------- |
-| Primary-replica  | One writer, N read replicas                                                                         |
-| Primary-primary  | Two writers, both replicate to each other; conflict resolution required                             |
-| Synchronous      | Writer waits for replica ack — strong consistency, higher latency                                   |
-| Asynchronous     | Writer commits immediately, replica catches up — lower latency, possible data loss on primary crash |
-| Semi-synchronous | Writer waits for at least one replica ack — middle ground                                           |
+| Pattern             | How it works                                           | Trade-off                                                  |
+| ------------------- | ------------------------------------------------------ | ---------------------------------------------------------- |
+| Leader-follower     | One leader takes writes; followers copy it             | Simple. Writes limited to one node                         |
+| Multi-leader        | Several nodes take writes (for example one per region) | Write conflicts must be resolved                           |
+| Leaderless (quorum) | Write to W nodes, read from R nodes, W + R > N         | No single leader; more complex reads (Cassandra, DynamoDB) |
 
-Postgres supports streaming replication and logical replication. MySQL uses binlog-based replication. Both default to async; you opt into synchronous explicitly.
+### Synchronous vs asynchronous replication
 
-## NoSQL escape hatch
+- **Synchronous**: the primary waits until a replica confirms. No data loss on failover, but writes are slower.
+- **Asynchronous**: the primary does not wait. Writes are fast, but the last few changes can be lost if the primary crashes.
+- A common middle way: one synchronous replica, and the rest asynchronous.
 
-When relational scaling becomes painful and your data model fits, NoSQL can be the right answer:
+## When NoSQL fits better
 
-| System              | Best for                                           |
-| ------------------- | -------------------------------------------------- |
-| DynamoDB            | Key-value with predictable single-key access       |
-| Cassandra           | Time-series, write-heavy, multi-region             |
-| MongoDB             | Document-oriented, flexible schema                 |
-| Bigtable / HBase    | Massive analytical workloads                       |
-| Cockroach / Spanner | SQL with horizontal scaling and global consistency |
+| Need                                      | Option                        |
+| ----------------------------------------- | ----------------------------- |
+| Very high write volume, simple key access | Cassandra, DynamoDB           |
+| Flexible documents, changing schema       | MongoDB                       |
+| Cache, sessions, counters, leaderboards   | Redis                         |
+| Full-text search                          | Elasticsearch, OpenSearch     |
+| Strong relations, transactions, reports   | Stay with PostgreSQL or MySQL |
 
-Trade-off: most NoSQL gives up SQL's flexibility (joins, transactions, ad-hoc queries) for predictable horizontal scaling. Pick when your access patterns fit and your team can operate it.
+- NoSQL databases scale out easily, but usually give up joins and multi-row transactions.
+- Choose based on your **access patterns**, not on hype.
 
-## Common pitfalls
+## CQRS (short)
 
-- **Sharding before optimising queries**. Most "we need to shard" cases are actually "we need an index."
-- **Choosing a shard key for today's hottest query** without considering future analytics, joins, or new features.
-- **Allowing scatter-gather queries on the hot path**. They scale `O(shards)` per query — eventually slower than a single big DB.
-- **Treating replicas as instantly consistent**. Replication lag exists even on healthy systems. Engineer for it.
-- **Failover without preparing for split-brain**. If both old primary and new primary accept writes momentarily, data diverges. Use a coordinator (Patroni, Orchestrator, MHA).
-- **Ignoring backup recovery time**. A 10TB database backup takes hours to restore. Test recovery; do not just take backups.
+- **CQRS (Command Query Responsibility Segregation)** uses separate models for writes and reads.
+- Example: writes go to PostgreSQL, and events update a read-optimised copy in Elasticsearch for search.
+- It scales reads very well, but the read side is **eventually consistent**.
 
-## Interview answers
+## Common mistakes
 
-_Q: When would you reach for sharding?_
-A: When write throughput exceeds what a single instance can handle, or when storage exceeds what a single instance can hold, and you have already optimised queries, added caching, and scaled vertically. Sharding adds operational complexity (resharding, ID generation, distributed reads, monitoring) that you should justify with hard numbers.
+- **Sharding too early.** Most systems are fine with indexes, caching and read replicas.
+- **Reading from replicas right after a write.** Users see old data.
+- **A shard key that creates hot spots**, like a timestamp.
+- **Very large connection pools.** They overload the database instead of helping.
+- **Ignoring cross-shard queries** during design. Later they become slow scatter-gather queries.
+- **Using auto-increment IDs** in a sharded system.
+
+## How to answer in the interview
+
+_Q: The database is the bottleneck. How do you scale it?_
+A: I go step by step, from simple to complex. First I fix slow queries and indexes, and check the connection pool. Then I add caching and read replicas, because most traffic is reads. If one table is huge, I partition it. I only shard when writes or data size are too much for one server, because sharding adds a lot of complexity.
+
+_Q: What is replication lag, and how do you handle it?_
+A: Replicas copy data from the primary asynchronously, so they can be slightly behind. A user might update something and then read old data from a replica. I handle it with read-your-writes: for a short time after a write, that user's reads go to the primary. For critical reads, like a balance check, I always read from the primary.
 
 _Q: What is the difference between partitioning and sharding?_
-A: Partitioning splits a table within one database instance — same server, same connection, queries automatically routed to partitions. Sharding splits across multiple instances — separate servers, app or proxy decides which shard to query. Partitioning is operationally simple; sharding is not.
+A: Partitioning splits a big table into smaller pieces inside the same database server. It helps with query speed and deleting old data, and the app still sees one table. Sharding splits data across several servers, so it also scales writes and storage. But sharding brings cross-shard queries, transactions and resharding problems, so it is much more complex.
 
-_Q: How do you handle replication lag in a read-heavy app?_
-A: For most reads, accept staleness — show eventually consistent data. For critical reads (just-after-write), route to primary or include a "freshness token" the replica must satisfy before serving. Cap-stale reads via monitoring; alert if a replica falls behind by more than X seconds.
+_Q: How do you choose a shard key?_
+A: A good shard key spreads data and traffic evenly, so there are no hot shards. It should also keep data that is used together on the same shard, like all orders of one customer. And it should appear in most queries, so we can route each query to one shard. A timestamp is usually a bad key, because all new writes go to one shard.
 
-_Q: What goes wrong if you choose `user_id` hash as a shard key but later need to ban a country?_
-A: Users from that country are scattered across all shards. The "ban country" query becomes a scatter-gather across every shard. If the access pattern was predictable upfront, geographic sharding would have been better. Lesson: shard key reflects your dominant query.
+_Q: Why use consistent hashing for sharding?_
+A: With simple `hash % N`, adding one shard changes the result for almost every key, so most data must move. With consistent hashing, keys and shards sit on a hash ring, and a key belongs to the next shard on the ring. When I add a shard, only the keys in one part of the ring move. This makes scaling out much cheaper.
 
-_Q: When is read-replica sufficient and when do you need sharding?_
-A: Replicas scale read traffic, not write throughput. If your bottleneck is writes (inserts, updates, deletes), replicas don't help — they get the same write load. If your bottleneck is reads, replicas are cheap and effective. Determine the bottleneck before choosing the tool.
+_Q: Synchronous or asynchronous replication?_
+A: Synchronous replication waits for the replica to confirm each write, so no data is lost on failover, but writes are slower. Asynchronous replication is faster, but the last few writes can be lost if the primary crashes. Many systems use one synchronous replica for safety and the rest asynchronous for read scaling. The choice depends on how much data loss the business can accept.
 
-_Q: How would you reshard from 4 shards to 8 with minimal downtime?_
-A: With consistent hashing, only ~half of keys need to move. Process: (1) start dual-write to both old and new layouts; (2) backfill historical data in the background; (3) verify both layouts agree on a sample; (4) flip reads to new layout; (5) remove old. Complete reshard runs for weeks on big systems. Test rigorously.
+## Words to know
 
-_Q: What does CAP say about a sharded SQL database?_
-A: When a network partition isolates a shard, the system must choose: refuse the request (CP — give up Availability) or serve potentially stale data (AP — give up Consistency). Most operational databases pick CP for the partitioned shard while staying available for queries on other shards. CockroachDB and Spanner achieve effective CP by relying on Paxos / Raft consensus per shard.
+| Term                    | Meaning                                                            |
+| ----------------------- | ------------------------------------------------------------------ |
+| Vertical scaling        | A bigger machine.                                                  |
+| Horizontal scaling      | More machines.                                                     |
+| Primary / replica       | The node that takes writes / a copy used for reads.                |
+| Replication lag         | How far behind a replica is.                                       |
+| Read-your-writes        | A user always sees their own latest changes.                       |
+| Partition pruning       | The database reads only the partitions a query needs.              |
+| Shard / shard key       | One server's part of the data / the column that decides the shard. |
+| Hot spot                | One shard or node that gets much more traffic than others.         |
+| Consistent hashing      | A hashing method where adding a node moves only a few keys.        |
+| Failover                | Switching to a replica when the primary fails.                     |
+| Eventually consistent   | Copies become the same after a short delay.                        |
+| Single point of failure | One part whose failure stops the whole system.                     |

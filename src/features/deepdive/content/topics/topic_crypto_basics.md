@@ -1,236 +1,219 @@
 # Cryptography basics: hashing, signing, TLS handshake, symmetric vs asymmetric, encryption at rest
 
-You don't write crypto algorithms — but you use them every day. **Senior engineers must understand which primitive solves which problem**, what guarantees it offers, and where teams typically misuse it. The two-line summary: _use the right primitive from a maintained library; never invent your own._
+## In one line
+
+Cryptography gives you a few basic tools: hashing, message authentication, symmetric encryption and asymmetric encryption. Combined correctly, they protect passwords, tokens, data in transit (TLS) and data at rest.
+
+## Why interviewers ask this
+
+- Developers make real decisions here: how to store passwords, how to sign tokens, how to protect a webhook, how to encrypt a column.
+- Mistakes like MD5 passwords or a reused key are common and serious.
+- "Explain the TLS handshake" is a classic question for backend and full-stack roles.
+
+## Encoding vs hashing vs encryption
+
+| Term       | Can you reverse it? | Needs a key? | Purpose                           | Example              |
+| ---------- | ------------------- | ------------ | --------------------------------- | -------------------- |
+| Encoding   | Yes, by anyone      | No           | Change the format, not security   | Base64, URL encoding |
+| Hashing    | No (one-way)        | No           | Fingerprint, integrity, passwords | SHA-256, BCrypt      |
+| Encryption | Yes, with the key   | Yes          | Keep data secret                  | AES, RSA             |
+
+**Base64 is not encryption.** Anyone can decode it. A JWT payload is only Base64URL-encoded.
 
 ## The four primitives
 
 ```mermaid
 flowchart LR
-  Hash["Hashing<br/>(one-way)"] --> Use1["Integrity, password storage"]
-  HMAC["HMAC / signature<br/>(integrity + auth)"] --> Use2["API request signing, JWT, file integrity"]
-  Sym["Symmetric encryption<br/>(shared key)"] --> Use3["Bulk data, encryption at rest"]
-  Asym["Asymmetric encryption<br/>(public/private keys)"] --> Use4["Key exchange, signing identities, TLS"]
+  H["Hash: fingerprint of data"]
+  M["MAC / HMAC: fingerprint + shared secret"]
+  S["Symmetric: one key encrypts and decrypts"]
+  A["Asymmetric: public key + private key"]
 ```
 
-| Primitive          | Provides                          | Reverses?              |
-| ------------------ | --------------------------------- | ---------------------- |
-| Hash               | Integrity, deduplication          | No (one-way)           |
-| HMAC / sign        | Integrity + sender authentication | No                     |
-| Symmetric encrypt  | Confidentiality                   | Yes (with key)         |
-| Asymmetric encrypt | Confidentiality + identity        | Yes (with private key) |
+| Primitive  | Gives you                                | Typical use                             |
+| ---------- | ---------------------------------------- | --------------------------------------- |
+| Hash       | Integrity (data did not change)          | Checksums, file fingerprints            |
+| HMAC       | Integrity + authenticity (shared secret) | Webhook signatures, HS256 JWTs          |
+| Symmetric  | Confidentiality, fast                    | Encrypting data, TLS traffic            |
+| Asymmetric | Key exchange and signatures              | TLS handshake, RS256 JWTs, certificates |
 
 ## Hashing
 
-A hash function maps any input to a fixed-size output. Same input → same hash. Different inputs → different hashes (collisions extremely rare for good hashes).
+- A **hash function** turns any input into a fixed-size output, like 256 bits for SHA-256.
+- The same input always gives the same hash. A tiny change gives a completely different hash.
+- It is **one-way**: you cannot get the input back from the hash.
+- Good hashes: **SHA-256**, SHA-3. Broken for security: **MD5** and **SHA-1** (collisions can be created).
 
-```
-sha256("hello") = 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824
-sha256("hello!") = ce06092fb948d9ffac7d1a376e404b26b7575bcc11ee05a4615fef4fec3a308b
-```
+### Password hashing
 
-**Properties of good cryptographic hashes**:
+Normal hashes like SHA-256 are **too fast** for passwords. An attacker with a GPU can try billions of guesses per second.
 
-- **Pre-image resistance** — given a hash, you cannot find an input that produces it.
-- **Second pre-image resistance** — given an input, you cannot find a different input with the same hash.
-- **Collision resistance** — you cannot find any two inputs with the same hash.
-
-| Hash             | Status     | Use                                |
-| ---------------- | ---------- | ---------------------------------- |
-| MD5              | **Broken** | Never for security; checksums only |
-| SHA-1            | **Broken** | Don't use for new work             |
-| SHA-256, SHA-512 | Good       | General integrity, commit hashes   |
-| SHA-3 / Keccak   | Good       | Alternative to SHA-2 family        |
-| BLAKE3           | Good, fast | Modern alternative                 |
-
-### Password hashing — special case
-
-For password storage, **fast hashes are wrong**. SHA-256 of a password is almost as bad as plaintext — an attacker with the hash file can run millions of guesses per second.
-
-Use **slow** hashes designed for passwords:
-
-| Algorithm    | Year | Notes                                |
-| ------------ | ---- | ------------------------------------ |
-| bcrypt       | 1999 | Battle-tested; tunable cost factor   |
-| scrypt       | 2009 | Memory-hard; harder for GPUs         |
-| **argon2id** | 2015 | Modern winner; OWASP recommendation  |
-| PBKDF2       | 2000 | NIST-approved; weaker than the above |
+- Use a **slow, salted** password hash: **Argon2id**, **BCrypt** or SCrypt.
+- A **salt** is a random value stored with each hash. Two users with the same password get different hashes, and precomputed tables (**rainbow tables**) do not work.
+- A **cost factor** (work factor) makes each guess slow. Increase it as hardware gets faster.
+- In Spring: `BCryptPasswordEncoder` or the delegating password encoder. Never write your own.
 
 ```java
-// bcrypt — Java
-String hash = BCrypt.hashpw(password, BCrypt.gensalt(12));    // cost 12 ≈ 250 ms
-boolean ok = BCrypt.checkpw(password, hash);
-
-// argon2id — modern preference
-String hash = Argon2.hash(password, 3, 65536, 4);   // iterations, memory KB, parallelism
+// BCrypt adds the salt and cost into the stored string, like "$2a$12$...".
+PasswordEncoder encoder = new BCryptPasswordEncoder(12);
+String stored = encoder.encode(rawPassword);
+boolean ok = encoder.matches(loginPassword, stored);
 ```
-
-Salt is included automatically by these libraries — you don't manage it manually. Store the full output string (`$2b$12$...`); it contains algorithm, cost, salt, and hash.
 
 ## HMAC and digital signatures
 
-A hash on its own does not prove the sender — anyone can compute one. **HMAC** binds a hash to a shared secret key.
+### HMAC
 
-```java
-String message = "transfer amount=100";
-String signature = HmacSha256(secretKey, message);
-// Sender sends both. Receiver recomputes; if matches, message is authentic and untampered.
-```
+- **HMAC** = a hash combined with a **shared secret key**.
+- Only someone with the key can create a valid HMAC. So it proves the message is **unchanged** and came from someone who **knows the key**.
+- Typical use: **webhooks**. A payment provider sends `X-Signature: HMAC-SHA256(body, secret)`. You compute it again and compare.
+- Compare signatures with a **constant-time** comparison (`MessageDigest.isEqual`), so attackers cannot learn the value from timing.
 
-HMAC = **same secret key** on both sides. Used for: API request signing (AWS Signature V4), JWT (HS256), webhook verification.
+### Digital signatures
 
-**Digital signatures** use asymmetric crypto: signer holds a private key, anyone can verify with the public key.
-
-```mermaid
-flowchart LR
-  Sender["Sender (has private key)"] --> Sign["Sign message"]
-  Sign --> Send["Send: message + signature"]
-  Send --> Verify["Receiver verifies with public key"]
-  Verify --> OK["Authentic if signature matches"]
-```
-
-Used for: TLS certificates, software updates, JWT (RS256, ES256), git commits (`-S`).
+- The sender signs with their **private key**. Anyone can check the signature with the **public key**.
+- This proves **who** signed it (authenticity), that it was not changed (integrity), and the sender cannot deny it (**non-repudiation**).
+- Uses: RS256 and ES256 JWTs, code signing, TLS certificates.
+- HMAC vs signature: HMAC needs the same secret on both sides. A signature lets many services verify with only the public key.
 
 ## Symmetric encryption
 
-Same key encrypts and decrypts. Fast. Used for bulk data.
-
-```
-AES-256-GCM(plaintext, key) = ciphertext + nonce + auth_tag
-```
-
-| Algorithm         | Notes                                  |
-| ----------------- | -------------------------------------- |
-| AES-128-GCM       | Standard; fast on modern CPUs (AES-NI) |
-| AES-256-GCM       | Stronger key; same speed               |
-| ChaCha20-Poly1305 | Better on systems without AES-NI       |
-| **DES, 3DES**     | **Broken / deprecated**                |
-
-**Use authenticated modes** (GCM, ChaCha20-Poly1305). They detect tampering. Never use raw AES-CBC or AES-ECB; both have known attacks if not paired with a MAC.
-
-```java
-// Java — AES-GCM
-SecretKey key = new SecretKeySpec(keyBytes, "AES");
-byte[] nonce = randomBytes(12);
-Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, nonce));
-byte[] ciphertext = cipher.doFinal(plaintext);
-// Store: nonce + ciphertext (auth tag is appended by GCM)
-```
+- **One key** encrypts and decrypts. It is very fast, so it is used for large amounts of data.
+- The standard algorithm is **AES** (128 or 256-bit keys).
+- Use an **authenticated mode** like **AES-GCM**. It encrypts and also detects any change to the data.
+- **Never use ECB mode.** It encrypts equal blocks to equal output, so patterns in the data stay visible.
+- GCM needs a unique **nonce** (IV) for every encryption with the same key. **Reusing a nonce** breaks the security badly.
+- The hard part is **key management**: where the key is stored, who can use it, and how to rotate it.
 
 ## Asymmetric encryption
 
-Two keys — **public** (shared) and **private** (kept secret). Encrypt with public, decrypt with private. Sign with private, verify with public.
+- A **key pair**: a public key (share it with anyone) and a private key (keep it secret).
+- Data encrypted with the public key can only be decrypted with the private key.
+- Algorithms: **RSA** (2048+ bits), and **elliptic curve** (ECC) like ECDSA and X25519, which use much smaller keys for the same security.
+- It is **much slower** than symmetric encryption, so it is not used for bulk data.
 
-| Algorithm | Use                                                    |
-| --------- | ------------------------------------------------------ |
-| RSA       | Older; key sizes 2048 / 3072 / 4096 bits               |
-| ECDSA     | Elliptic curve signatures; smaller keys, same security |
-| Ed25519   | Modern signature scheme; fast, small, secure defaults  |
-| X25519    | Modern key exchange (replaces DH)                      |
+### Hybrid encryption
 
-Asymmetric is **slow** — you don't use it for bulk data. You use it to **exchange a symmetric key**, then use the symmetric key for the actual data. This is how TLS works.
+Real systems use both:
 
-## TLS handshake — putting it all together
+1. Use asymmetric cryptography to **agree on** or send a random symmetric key.
+2. Use that symmetric key (AES) to encrypt the actual data.
 
-TLS (Transport Layer Security) is what powers HTTPS. The handshake combines all four primitives.
+TLS works exactly like this.
+
+## TLS handshake
+
+**TLS** protects data in transit (HTTPS). TLS 1.3 is the current version, and TLS 1.2 is still common.
 
 ```mermaid
 sequenceDiagram
-    participant Client
-    participant Server
-    Client->>Server: ClientHello (TLS versions, cipher suites, random)
-    Server->>Client: ServerHello (chosen cipher, server random) + Certificate (signed by CA) + key share
-    Note over Client: Verify cert chain to trusted CA
-    Client->>Client: Generate ephemeral key share
-    Client->>Server: Client key share
-    Note over Client,Server: Both derive shared secret via X25519 / ECDHE
-    Note over Client,Server: Both derive symmetric session keys
-    Client->>Server: Application data (AES-GCM encrypted)
-    Server->>Client: Application data (AES-GCM encrypted)
+  participant C as Client (browser)
+  participant S as Server
+  C->>S: ClientHello: TLS versions, cipher suites, key share
+  S->>C: ServerHello: chosen cipher, server key share
+  S->>C: Certificate + CertificateVerify (signed) + Finished
+  Note over C: Check the certificate chain and hostname, derive keys
+  C->>S: Finished
+  C->>S: Encrypted HTTP request (AES-GCM or ChaCha20)
 ```
 
-What each primitive does:
+1. The client sends supported versions and ciphers, plus its **key share** for the key exchange (ECDHE).
+2. The server picks the cipher, sends its own key share, its **certificate**, and a signature that proves it has the private key.
+3. Both sides compute the same **session keys** from the key shares. The keys never travel over the network.
+4. The client checks the certificate: is it signed by a trusted **Certificate Authority (CA)**, not expired, and for the right hostname?
+5. All further data is encrypted with fast symmetric encryption.
 
-- **Asymmetric** — server proves identity via certificate signed by a trusted CA.
-- **Key exchange** (ECDHE / X25519) — client and server agree on a session secret without an eavesdropper learning it.
-- **Symmetric** (AES-GCM) — actual data encrypted with the derived session key, fast.
-- **Hash** (SHA-256) — used inside HMAC for record integrity.
+### Important points
 
-**TLS 1.3** (current standard since 2018):
+- TLS 1.3 needs only **one round trip** (1-RTT) before sending data. TLS 1.2 needed two.
+- **0-RTT resumption** (TLS 1.3): a returning client can send early data **together with the ClientHello**. It is faster, but this early data can be **replayed** by an attacker, so use it only for safe, idempotent requests like `GET`.
+- **Forward secrecy**: TLS 1.3 always uses ephemeral (ECDHE) keys. If the server's private key is stolen later, old recorded traffic still cannot be decrypted.
+- **Post-quantum**: browsers and CDNs now commonly use a hybrid key exchange with **ML-KEM** (X25519MLKEM768), to protect against future quantum computers. Java 24 added ML-KEM and ML-DSA to the JDK.
 
-- Faster handshake (1 round trip vs 2 in TLS 1.2).
-- Removes weak cipher suites (RC4, CBC modes).
-- Forward secrecy mandatory — even if the server's private key leaks later, past sessions stay encrypted.
+### Certificates and mTLS
 
-**Certificate trust** — the chain goes: leaf cert → intermediate cert → root CA. The root CA's public key is bundled with the OS / browser. Anyone in the chain that's compromised can issue rogue certificates, which is why **Certificate Transparency** logs exist.
+- A **certificate** binds a public key to a domain name, and is signed by a CA. Browsers trust a list of root CAs.
+- The server sends its certificate plus **intermediate** certificates up to a trusted root. This is the **certificate chain**.
+- **Mutual TLS (mTLS)**: the client also presents a certificate. Common between microservices, often handled by a service mesh like Istio.
+- Let's Encrypt gives free certificates and renews them automatically.
 
 ## Encryption at rest
 
-Data on disk encrypted with a key. Different layers:
+**Encryption at rest** protects stored data if a disk, backup or database file is stolen.
 
-| Layer                      | Example                                                      |
-| -------------------------- | ------------------------------------------------------------ |
-| Full-disk encryption       | LUKS, BitLocker, FileVault — protects against physical theft |
-| Storage-service encryption | S3 SSE-S3 (default), EBS encrypted volumes                   |
-| Database TDE               | Postgres pgcrypto, SQL Server TDE — protects DB files        |
-| Application-level          | App encrypts before storing — most flexible                  |
-| Field-level                | Encrypt only PII columns                                     |
+| Level                | What it protects against                    | Example                                           |
+| -------------------- | ------------------------------------------- | ------------------------------------------------- |
+| Disk / volume        | Stolen disks or snapshots                   | AWS EBS encryption, full-disk encryption          |
+| Database (TDE)       | Stolen database files and backups           | Transparent Data Encryption in the DB             |
+| Column / field level | Database admins, SQL injection reading data | Encrypt PAN, Aadhaar, or health fields in the app |
 
-**Key management** is harder than encryption. Where do keys live?
+- Disk and TDE encryption are **transparent**: the app and anyone with DB access still see plain data.
+- **Field-level encryption** in the app protects even from people with DB access, but you cannot easily search or index the encrypted fields.
+
+### Envelope encryption
 
 ```mermaid
 flowchart LR
-  App["App needs key"] --> KMS["KMS service (AWS KMS / GCP KMS / HashiCorp Vault)"]
-  KMS --> HSM["HSM (hardware-backed root key)"]
-  KMS --> Key["Returns data key"]
-  Key --> App
-  App --> Encrypt["Encrypt data with data key"]
-  Encrypt --> Storage[(Storage)]
+  KMS["KMS: master key (never leaves KMS)"] -->|encrypts| DEK["Data key"]
+  DEK -->|encrypts| Data["Your data"]
+  Store["Store: encrypted data + encrypted data key"]
 ```
 
-**Envelope encryption** is the standard pattern:
+- A **KMS** (Key Management Service, like AWS KMS or HashiCorp Vault) keeps the **master key**.
+- For each record or file, you create a **data encryption key (DEK)**, encrypt the data with it, then ask the KMS to encrypt the DEK.
+- You store the encrypted data with the encrypted DEK.
+- **Key rotation** is easy: rotate the master key without re-encrypting all data. Access to the master key is logged and controlled.
 
-1. KMS holds a master key, never leaves the service.
-2. App requests a data encryption key (DEK) for each operation.
-3. KMS returns the DEK plaintext + DEK encrypted with master.
-4. App uses plaintext DEK to encrypt data, stores encrypted DEK alongside.
-5. To decrypt: send encrypted DEK to KMS, get plaintext DEK back, decrypt data.
+## Random numbers
 
-This way, KMS only handles tiny key blobs; bulk encryption stays in the app for performance.
+- Use `SecureRandom` for tokens, IDs, salts and keys. `Random` and `Math.random()` are **predictable**.
+- `UUID.randomUUID()` uses `SecureRandom`, so it is fine for unguessable IDs.
 
 ## Common mistakes
 
-- **Hashing passwords with SHA-256**. Too fast. Use bcrypt / argon2id.
-- **Using ECB mode** (`AES/ECB/PKCS5Padding`). Identical plaintext blocks become identical ciphertext blocks → reveals patterns. Use GCM.
-- **Not authenticating ciphertext**. CBC alone lets attackers tamper. GCM is the modern default.
-- **Reusing nonces with GCM**. Catastrophic — leaks the key. Generate a fresh random nonce per message.
-- **Hardcoding keys in source code or config files**. Use a secret manager.
-- **Custom crypto** — "I'll just XOR with a key, it's quick." No. Even pros get this wrong.
-- **Trusting your own clock for cert validity** without checking CRL or OCSP. Revoked certs without revocation checks stay accepted.
-- **No key rotation**. Keys should rotate periodically; old keys for old data, new keys for new data.
+- **MD5, SHA-1 or plain SHA-256 for passwords.** Use Argon2id or BCrypt.
+- **Thinking Base64 is encryption.**
+- **AES in ECB mode, or reusing a GCM nonce.**
+- **Hard-coded keys** in code or config files in Git.
+- **Comparing signatures with `equals()`.** Use a constant-time comparison.
+- **Writing your own crypto algorithm or protocol.** Use proven libraries.
+- **Disabling certificate validation** "just for testing", and forgetting it in production.
+- **`java.util.Random` for tokens.** Use `SecureRandom`.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: Why is bcrypt better than SHA-256 for password storage?_
-A: SHA-256 is fast — billions of guesses per second on a GPU. Bcrypt is intentionally slow (configurable cost) and includes a per-password salt. An attacker with the hash file can crack SHA-256 password files in hours; bcrypt at cost 12 takes years for the same dictionary attack.
+_Q: What is the difference between hashing and encryption?_
+A: Hashing is one-way: you cannot get the original data back, so it is used for integrity checks and passwords. Encryption is two-way: with the right key, you can decrypt the data, so it is used to keep data secret. Encoding, like Base64, is neither; it only changes the format and anyone can reverse it.
 
-_Q: How does TLS prevent man-in-the-middle attacks?_
-A: The server presents a certificate signed by a trusted CA. The client verifies the chain — if the cert was issued for `example.com` and signed by a known CA, the client trusts it. An attacker who proxies the connection can't produce a valid cert for `example.com` without compromising a CA. Certificate Transparency logs detect rogue certs.
+_Q: How should you store passwords?_
+A: I store them with a slow, salted password hash like Argon2id or BCrypt, never with MD5 or plain SHA-256. The salt makes every hash unique, so rainbow tables do not work. The cost factor makes each guess slow, so brute force is expensive. In Spring, I use the `PasswordEncoder` from Spring Security instead of writing my own.
 
-_Q: What is forward secrecy and why does it matter?_
-A: Each TLS session uses an ephemeral key (ECDHE) that's discarded after the session. Even if an attacker records all encrypted traffic and later compromises the server's private key, they cannot decrypt past sessions. Without forward secrecy, one key breach decrypts years of recorded traffic. TLS 1.3 mandates forward secrecy.
+_Q: Explain the TLS 1.3 handshake._
+A: The client sends a hello with its supported ciphers and a key share. The server answers with its own key share, its certificate, and a signature that proves it owns the certificate's private key. Both sides compute the same session keys from the key shares, without sending the keys. The client checks the certificate chain and hostname, and then all traffic is encrypted with fast symmetric encryption, after only one round trip.
 
-_Q: Difference between hashing and encryption?_
-A: Hashing is **one-way** — you cannot recover the input. Encryption is **reversible** with the right key. Hash for storing passwords or detecting tampering; encrypt when you need to recover the data later.
+_Q: Symmetric vs asymmetric encryption. When do you use each?_
+A: Symmetric encryption uses one shared key and is very fast, so I use it, usually AES-GCM, for the actual data. Asymmetric encryption uses a public and private key pair and is much slower. It is used for key exchange and digital signatures. Real systems like TLS combine them: asymmetric to agree on a key, then symmetric for the data.
 
-_Q: When would you use HMAC instead of a digital signature?_
-A: When sender and receiver share a secret. HMAC is faster and the keys are simpler. Use signatures when many parties verify, but only one party signs — the public key can be shared widely without compromising the private key.
+_Q: How do you verify a webhook from a payment provider?_
+A: The provider signs the request body with HMAC-SHA256 using a shared secret, and sends the signature in a header. I compute the HMAC of the raw body with the same secret and compare the two with a constant-time comparison. I also check the timestamp in the request to block replay attacks. Only then do I process the event, and I make the processing idempotent.
 
-_Q: How does envelope encryption save cost in cloud KMS?_
-A: KMS pricing is per-request. If you encrypt 1M files directly with KMS, that's 1M requests. With envelope encryption, KMS issues one data key per file (or per batch), and the app does the bulk encryption locally — KMS load drops by orders of magnitude. Also faster: KMS round-trips per byte are too expensive.
+_Q: What is envelope encryption?_
+A: The data is encrypted with a data key, and the data key is encrypted with a master key that stays inside a KMS. I store the encrypted data together with the encrypted data key. To read it, I ask the KMS to decrypt the data key. This keeps the master key safe, makes access auditable, and makes key rotation much easier.
 
-_Q: What's the difference between symmetric and asymmetric encryption, and when do you use each?_
-A: Symmetric uses one shared key — fast, used for bulk data. Asymmetric uses a public/private key pair — slow, used for identity (signatures) and key exchange. Real systems combine: asymmetric establishes a shared symmetric key (via TLS handshake), then symmetric encrypts the data.
+## Words to know
 
-_Q: How do you store a JWT signing key safely?_
-A: For HS256 (symmetric), store the secret in a KMS / vault, never in source or env. For RS256 / ES256 (asymmetric), store the private key in a vault; expose the public key via a JWKS endpoint that any verifier can fetch. Rotate keys periodically; support multiple keys (kid) so old tokens stay valid until expiry.
+| Term                     | Meaning                                                        |
+| ------------------------ | -------------------------------------------------------------- |
+| Hash                     | A one-way fingerprint of data.                                 |
+| Salt                     | A random value added to each password before hashing.          |
+| HMAC                     | A hash with a secret key; proves integrity and authenticity.   |
+| Digital signature        | Proof made with a private key, checked with the public key.    |
+| Symmetric key            | One key that both encrypts and decrypts.                       |
+| Key pair                 | A public key and a private key that work together.             |
+| Nonce / IV               | A unique value used once per encryption.                       |
+| Certificate Authority    | A trusted organization that signs certificates.                |
+| Forward secrecy          | Old traffic stays safe even if the server key is stolen later. |
+| mTLS                     | TLS where both client and server show certificates.            |
+| KMS                      | Key Management Service: stores and uses master keys safely.    |
+| Key rotation             | Replacing keys regularly.                                      |
+| Constant-time comparison | A comparison that takes the same time for any input.           |

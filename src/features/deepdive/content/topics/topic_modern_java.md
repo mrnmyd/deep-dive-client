@@ -1,236 +1,289 @@
 # Modern Java: lambdas, streams, Optional, records, sealed classes, pattern matching
 
-Java has evolved fast since version 8. Modern Java code reads more like Kotlin or Scala — concise, functional, with strong types preventing whole categories of bugs. Senior interviews expect fluency with these features and **judgement** about when to use them.
+## In one line
+
+Modern Java (Java 8 to Java 25) adds features that make code shorter and safer: lambdas and streams for data processing, records for data classes, and sealed types with pattern matching for clear business logic.
+
+## Why interviewers ask this
+
+- Java 8 streams and lambdas are asked in almost every Java interview, including service companies.
+- Interviewers want to know if you write modern Java or still write Java 6 style code.
+- Many companies moved to Java 17, 21 or 25, so they expect you to know records, sealed classes and pattern matching.
+
+## Java versions you should know
+
+| Version | Type | Key features                                                                           |
+| ------- | ---- | -------------------------------------------------------------------------------------- |
+| 8       | LTS  | Lambdas, streams, `Optional`, new date-time API                                        |
+| 11      | LTS  | `var` in lambdas, new `HttpClient`, `String` helpers like `isBlank()`                  |
+| 17      | LTS  | Records, sealed classes, text blocks, `instanceof` pattern matching                    |
+| 21      | LTS  | Virtual threads, record patterns, pattern matching for `switch`, sequenced collections |
+| 25      | LTS  | Scoped values, compact source files, module imports, flexible constructor bodies       |
+
+**LTS** means Long-Term Support. Companies usually run LTS versions in production. A new LTS comes every two years.
 
 ## Lambdas and method references
 
-A lambda is a short anonymous function. Method references are even shorter: a pointer to an existing method.
+A **lambda** is a short anonymous function. You can pass it to a method like a value.
 
 ```java
-Comparator<String> byLength = (a, b) -> a.length() - b.length();
-Comparator<String> byLengthRef = Comparator.comparingInt(String::length);
+// Old style: anonymous class
+list.sort(new Comparator<User>() {
+    public int compare(User a, User b) { return a.name().compareTo(b.name()); }
+});
 
-Runnable greet = () -> System.out.println("hi");
-Function<Integer, Integer> doubler = n -> n * 2;
-BiFunction<Integer, Integer, Integer> add = Integer::sum;
+// Lambda
+list.sort((a, b) -> a.name().compareTo(b.name()));
+
+// Method reference + Comparator helper
+list.sort(Comparator.comparing(User::name));
 ```
 
-Functional interfaces (`Function`, `Predicate`, `Consumer`, `Supplier`, etc.) live in `java.util.function`. The compiler matches the lambda shape to the interface.
-
-## Streams
-
-Streams turn collection processing into a pipeline of transformations. They compose, are easy to read once you know the operations, and parallelise via `parallelStream()`.
-
-```java
-Map<Department, List<Employee>> byDept = employees.stream()
-    .filter(e -> e.salary() > 50_000)
-    .collect(groupingBy(Employee::department));
-
-double avgTenure = employees.stream()
-    .collect(averagingDouble(Employee::tenureYears));
-
-List<String> names = employees.stream()
-    .sorted(comparingInt(Employee::salary).reversed())
-    .limit(10)
-    .map(Employee::name)
-    .toList();
-```
-
-```mermaid
-flowchart LR
-  Source["Source: collection, file, stream"] --> Filter["filter()"]
-  Filter --> Map["map()"]
-  Map --> Sort["sorted()"]
-  Sort --> Limit["limit()"]
-  Limit --> Term["terminal: collect / forEach / reduce"]
-```
-
-**Two kinds of operations**:
-
-- **Intermediate** (`filter`, `map`, `sorted`, `flatMap`, `peek`) — lazy, return a stream, do nothing until terminated.
-- **Terminal** (`collect`, `forEach`, `reduce`, `count`, `findFirst`) — trigger execution. The stream is single-use after.
-
-**Tradeoffs**:
-
-- Streams are great for clear pipelines and aggregations.
-- For simple iteration, an enhanced `for` loop is often more readable and easier to debug.
-- `parallelStream()` only helps if the workload is CPU-bound and big. For small collections or IO-bound work, parallel streams add overhead.
-
-## Optional
-
-`Optional<T>` represents a value that may or may not be present. It forces the caller to acknowledge absence.
-
-```java
-Optional<Order> order = repo.findById(id);
-String message = order
-    .filter(Order::isActive)
-    .map(this::toMessage)
-    .orElse("not found");
-
-// Throwing on absence
-Order found = repo.findById(id)
-    .orElseThrow(() -> new NotFoundException(id));
-```
-
-**Where to use `Optional`**:
-
-- ✅ Return types of methods that may not produce a value.
-- ❌ Field types — adds boxing overhead and an extra layer of indirection.
-- ❌ Method parameters — use overloads or default values instead.
-- ❌ Inside collections — `Optional<T>` in a `List` is double indirection. Use `null` filtered out or a sentinel.
-
-## Records — concise immutable data
-
-`record` is a compact way to declare a class whose state is fully described by its fields. The compiler generates the constructor, `equals`, `hashCode`, `toString`, and accessors.
-
-```java
-record Order(String id, BigDecimal total, Instant createdAt) {}
-
-// Use
-Order o = new Order("abc", new BigDecimal("9.99"), Instant.now());
-o.id();        // accessor (no get prefix)
-o.equals(other);
-o.toString();  // Order[id=abc, total=9.99, createdAt=...]
-```
-
-Compact constructor for validation:
-
-```java
-record Email(String address) {
-    public Email {
-        if (!address.contains("@")) throw new IllegalArgumentException();
-    }
-}
-```
-
-Records are **shallowly immutable** — fields are `final`. Mutable fields like `List` are still mutable inside; copy in the compact constructor if you need deep immutability.
-
-## Sealed classes — closed type hierarchies
-
-A sealed type can only be extended by a fixed list of permitted subtypes. The compiler **knows** all the variants and can enforce exhaustiveness.
-
-```java
-sealed interface Result<T> permits Ok, Err {}
-record Ok<T>(T value) implements Result<T> {}
-record Err<T>(String message) implements Result<T> {}
-```
-
-Combined with switch pattern matching, this gives you compile-time exhaustiveness — like `enum` for arbitrary types.
-
-## Pattern matching
-
-The `switch` expression handles types and structures, not just primitives.
-
-```java
-String describe(Result<Integer> r) {
-    return switch (r) {
-        case Ok<Integer>(Integer value) -> "ok: " + value;
-        case Err<Integer>(String message) -> "err: " + message;
-    };
-}
-```
-
-Without sealed types, you would need a `default` branch. With them, the compiler proves exhaustiveness — if you add a third variant later, this switch fails to compile until you handle it.
-
-Pattern matching also unwraps record components directly into local variables:
-
-```java
-double area(Shape s) {
-    return switch (s) {
-        case Circle(double r)        -> Math.PI * r * r;
-        case Rectangle(double w, double h) -> w * h;
-        case Triangle(double b, double h)  -> 0.5 * b * h;
-    };
-}
-```
-
-## Text blocks
-
-Multiline strings without escaping every quote.
-
-```java
-String json = """
-    {
-      "id": "abc",
-      "total": 9.99
-    }
-    """;
-```
-
-Indentation is normalised based on the closing `"""` position.
-
-## Switch expressions (vs old switch statements)
-
-```java
-// Old — fall-through, statement-only
-String result;
-switch (day) {
-    case MON:
-    case TUE: result = "early"; break;
-    case WED: result = "mid"; break;
-    default:  result = "other";
-}
-
-// Modern — expression, no fall-through, exhaustive
-String result = switch (day) {
-    case MON, TUE -> "early";
-    case WED      -> "mid";
-    default       -> "other";
-};
-```
-
-The arrow form (`->`) is exhaustive (won't compile if a case is missing on enums or sealed types) and prevents fall-through bugs.
-
-## var — local type inference
-
-```java
-var users = repo.findAll();             // List<User>, inferred
-var batches = users.stream()
-    .collect(groupingBy(User::tier));   // Map<Tier, List<User>>, inferred
-```
-
-Use `var` when the type is obvious from the right-hand side. Don't use it where it makes the type unclear (e.g. `var x = compute();` where `compute()` returns `Object`).
+- A lambda can use local variables from outside, but only if they are **effectively final** (never changed after assignment).
+- A **method reference** (`User::name`) is a shorter way to write a lambda that only calls one method.
 
 ## Functional interfaces
 
-| Interface             | Shape          | Use                      |
-| --------------------- | -------------- | ------------------------ |
-| `Function<T, R>`      | `T -> R`       | Transform a value        |
-| `Predicate<T>`        | `T -> boolean` | Filter, conditionals     |
-| `Consumer<T>`         | `T -> void`    | Side effects (forEach)   |
-| `Supplier<T>`         | `() -> T`      | Lazy creation            |
-| `BiFunction<T, U, R>` | `(T, U) -> R`  | Two-arg transform        |
-| `UnaryOperator<T>`    | `T -> T`       | Transform same type      |
-| `BinaryOperator<T>`   | `(T, T) -> T`  | Combine two of same type |
+A **functional interface** has exactly one abstract method. Lambdas implement these interfaces.
 
-## Common pitfalls
+| Interface           | Method              | Example use                     |
+| ------------------- | ------------------- | ------------------------------- |
+| `Function<T, R>`    | `R apply(T t)`      | Convert a user to a DTO         |
+| `Predicate<T>`      | `boolean test(T t)` | Filter active users             |
+| `Consumer<T>`       | `void accept(T t)`  | Print or save each item         |
+| `Supplier<T>`       | `T get()`           | Create a default value lazily   |
+| `BiFunction<T,U,R>` | `R apply(T t, U u)` | Combine two values              |
+| `UnaryOperator<T>`  | `T apply(T t)`      | Change a value of the same type |
 
-- **Streams as a hammer**. A `for` loop is often clearer and easier to debug. Don't replace simple iteration with `.forEach()`.
-- **Side effects inside `map` or `filter`**. The pipeline is lazy; effects may run zero or many times depending on intermediate operations.
-- **Calling `Optional.get()` without `isPresent` check**. Re-creates the same NPE you tried to avoid.
-- **Mutable fields in a record**. Records guarantee field finality, not deep immutability. A `record User(String id, List<String> roles)` still has a mutable list.
-- **`Optional` in field or parameter types**. Use `@Nullable` and standard `null` instead. `Optional` is for return values.
-- **Auto-boxing in stream pipelines**. `IntStream`, `LongStream`, `DoubleStream` avoid boxing; `Stream<Integer>` does not.
+Mark your own functional interfaces with `@FunctionalInterface`. The compiler then checks that there is only one abstract method.
 
-## Interview answers
+## Streams
 
-_Q: When does `parallelStream()` help vs hurt?_
-A: Helps when the workload is CPU-bound, the data set is large (10K+ elements), and operations are stateless and don't share data. Hurts when the operations are short, the stream is small, the work is IO-bound, or you have a small thread pool already running other work — parallel streams use the common `ForkJoinPool` and can starve other parallel work.
+A **stream** is a pipeline that processes data from a source, like a list.
 
-_Q: Why are records immutable by default?_
-A: They model **value types**. Identity does not matter; only the values. Mutability would break `equals`, `hashCode`, and the value-type model. Java's immutability is shallow — a record can hold a mutable collection — but the field references themselves are final.
+```mermaid
+flowchart LR
+  Src["Source: list.stream()"] --> F["filter"] --> M["map"] --> S["sorted"] --> T["Terminal: toList / collect / count"]
+```
 
-_Q: What is the difference between `==` and `equals` for records?_
-A: `==` is reference equality. `equals` for records is auto-generated to compare each component. Two records with the same values return true from `equals` but false from `==` unless they are the same instance.
+```java
+// Names of active users, sorted, as a list.
+List<String> names = users.stream()
+    .filter(User::active)
+    .map(User::name)
+    .sorted()
+    .toList();
+```
 
-_Q: How do sealed classes interact with pattern matching?_
-A: The compiler knows the closed list of permitted subtypes. A `switch` expression that handles all of them is exhaustive — no `default` needed. Add a new permitted subtype later and every switch breaks at compile time, which is exactly the safety you want.
+### Key rules
 
-_Q: When would you pick a record over a regular class?_
-A: When the class is a transparent carrier of immutable data — DTOs, parameter bundles, intermediate results in pipelines. If you need mutable state, inheritance from a non-Object class, or hidden internals, use a regular class.
+- **Intermediate operations** (`filter`, `map`, `sorted`, `distinct`, `limit`) return a new stream. They are **lazy**: nothing runs until a terminal operation.
+- **Terminal operations** (`toList`, `collect`, `forEach`, `count`, `reduce`, `findFirst`) start the work and end the stream.
+- A stream can be used **only once**.
+- Streams do not change the source collection.
+- `findFirst` and `limit` are **short-circuit**: the stream stops as soon as it has the answer.
 
-_Q: Why is `Optional` not `Serializable`?_
-A: It was designed as a return-type wrapper, not a field type. Making it `Serializable` would encourage misuse. If you really need to send "absent or value" over the wire, encode it explicitly in your DTO or use a nullable field.
+### `map` vs `flatMap`
 
-_Q: What does `Stream.flatMap` do?_
-A: It maps each element to a stream, then flattens those streams into one. Use it when each element produces zero, one, or many results. Example: `users.stream().flatMap(u -> u.permissions().stream())` gives you a single stream of all permissions across all users.
+- `map` turns each item into one new item.
+- `flatMap` turns each item into a stream, then joins all streams into one.
+
+```java
+// Each order has many items. Get all items of all orders.
+List<Item> items = orders.stream()
+    .flatMap(o -> o.items().stream())
+    .toList();
+```
+
+### Collectors
+
+```java
+// Group users by city.
+Map<String, List<User>> byCity = users.stream()
+    .collect(Collectors.groupingBy(User::city));
+
+// Count users per city.
+Map<String, Long> countByCity = users.stream()
+    .collect(Collectors.groupingBy(User::city, Collectors.counting()));
+
+// Map from id to user. Fails if two users have the same id.
+Map<Long, User> byId = users.stream()
+    .collect(Collectors.toMap(User::id, u -> u));
+```
+
+- `toMap` throws `IllegalStateException` on duplicate keys. Pass a merge function as the third argument to handle them.
+- `partitioningBy` splits into exactly two groups: `true` and `false`.
+- `joining(", ")` joins strings.
+- `Stream.toList()` (Java 16+) returns an **unmodifiable** list. `Collectors.toList()` returns a normal list.
+
+### Stream gatherers (Java 24)
+
+- `Stream.gather(...)` lets you write your own intermediate operation.
+- Built-in examples: `Gatherers.windowFixed(3)` groups items into batches of 3, and `Gatherers.windowSliding(3)` gives sliding windows.
+
+### Parallel streams
+
+- `parallelStream()` splits the work across the common `ForkJoinPool`.
+- It helps only for **large, CPU-heavy** work with no shared state.
+- Do **not** use it for IO calls or small lists. The overhead is bigger than the gain, and blocking calls slow down the shared pool.
+
+## Optional
+
+`Optional<T>` is a container that may or may not hold a value. It makes "no result" clear in a method's return type.
+
+```java
+// Return the user's city, or "Unknown".
+String city = userRepo.findById(id)
+    .map(User::city)
+    .orElse("Unknown");
+
+// Throw a clear exception if missing.
+User user = userRepo.findById(id)
+    .orElseThrow(() -> new UserNotFoundException(id));
+```
+
+### Good and bad uses
+
+- **Good**: as a **return type** when a result may be missing.
+- **Bad**: as a field, a method parameter, or inside a collection. Use `null` checks or an empty collection there.
+- **Bad**: calling `get()` without checking. Use `orElse`, `orElseGet`, `orElseThrow`, `map` or `ifPresent`.
+- `orElse(x)` always computes `x`. `orElseGet(() -> x)` computes it only when the value is missing. Use `orElseGet` when `x` is expensive.
+
+## Records
+
+A **record** is a short way to write an immutable data class (Java 16+).
+
+```java
+public record Money(BigDecimal amount, String currency) {
+    public Money {                      // compact constructor for validation
+        if (amount.signum() < 0) throw new IllegalArgumentException("negative");
+    }
+}
+```
+
+The compiler generates: private final fields, a constructor, accessors (`amount()`, not `getAmount()`), `equals`, `hashCode` and `toString`.
+
+- Records are **shallowly immutable**. If a field is a mutable `List`, copy it with `List.copyOf` in the constructor.
+- Records cannot extend another class, but they can implement interfaces.
+- Great for DTOs, API responses, events and map keys.
+- **Not good for JPA entities**, because JPA needs a no-arg constructor and mutable fields.
+
+## Sealed classes
+
+A **sealed** class or interface lists exactly which classes can extend it (Java 17+).
+
+```java
+public sealed interface Payment permits Card, Upi, Wallet {}
+public record Card(String last4) implements Payment {}
+public record Upi(String vpa) implements Payment {}
+public record Wallet(String provider) implements Payment {}
+```
+
+- The compiler knows **all** possible types.
+- So a `switch` over a sealed type can be **exhaustive**: if you add a new type, every `switch` that misses it fails to compile.
+- This is great for business rules, because you cannot forget a case.
+
+## Pattern matching
+
+### `instanceof` patterns (Java 16+)
+
+```java
+// No manual cast needed.
+if (obj instanceof String s && !s.isBlank()) {
+    System.out.println(s.length());
+}
+```
+
+### Pattern matching for `switch` (Java 21)
+
+```java
+// Exhaustive switch over a sealed interface. No default needed.
+BigDecimal fee(Payment p) {
+    return switch (p) {
+        case Card c   -> new BigDecimal("2.0");
+        case Upi u    -> BigDecimal.ZERO;
+        case Wallet w when w.provider().equals("X") -> new BigDecimal("1.5");
+        case Wallet w -> BigDecimal.ONE;
+    };
+}
+```
+
+- `when` adds an extra condition to a case. This is called a **guard**.
+- **Record patterns** (Java 21) can take a record apart in the case: `case Upi(String vpa) -> ...`.
+- **Unnamed variables** (Java 22): use `_` for parts you do not need, like `case Card _ -> ...`.
+
+## Switch expressions
+
+- `switch` can return a value (Java 14+).
+- The arrow form `case X ->` has **no fall-through**, so you do not need `break`.
+- `yield` returns a value from a block inside a case.
+
+## Text blocks
+
+```java
+// Multi-line string, no escaping (Java 15+).
+String query = """
+    SELECT id, name
+    FROM users
+    WHERE active = true
+    """;
+```
+
+## `var`
+
+- `var` lets the compiler infer the type of a **local variable** (Java 10+).
+- The variable is still strongly typed. `var` is not dynamic typing.
+- Use it when the type is clear from the right side, like `var users = new ArrayList<User>()`.
+- Avoid it when it hides the type, like `var result = service.process()`.
+
+## Java 25 features worth knowing
+
+- **Scoped values (final)**: a safer replacement for many `ThreadLocal` uses. Covered in the Multithreading topic.
+- **Flexible constructor bodies (final)**: you can run code, like validation, **before** calling `super(...)`.
+- **Compact source files and instance `main` (final)**: a small program can be just `void main() { ... }` without a class. Mostly useful for scripts and learning.
+- **Module import declarations (final)**: `import module java.base;` imports all packages of a module at once.
+
+## Common mistakes
+
+- **Using `Optional.get()` without checking.** It throws if empty. Use `orElseThrow()` or `map`.
+- **Side effects inside streams.** For example, adding to an outside list inside `map`. Use collectors instead.
+- **Reusing a stream.** A stream works only once. Create a new one.
+- **`Collectors.toMap` with duplicate keys.** It throws. Add a merge function.
+- **Parallel streams for IO or small data.** They are slower and block the common pool.
+- **Records with mutable fields.** Copy collections in the compact constructor.
+- **Records as JPA entities.** Use records for DTOs and normal classes for entities.
+
+## How to answer in the interview
+
+_Q: What is the difference between intermediate and terminal stream operations?_
+A: Intermediate operations like `filter` and `map` return a new stream, and they are lazy. Nothing happens until a terminal operation like `toList` or `count` runs. Then the stream processes items one by one through the whole pipeline. This lets short-circuit operations like `findFirst` stop early without processing everything.
+
+_Q: What is the difference between `map` and `flatMap`?_
+A: `map` turns each item into exactly one new item. `flatMap` turns each item into a stream, and then joins all those streams into one flat stream. For example, if each order has a list of items, `flatMap` gives me one stream of all items. I use it whenever I have a list inside a list.
+
+_Q: Where should you use `Optional`, and where not?_
+A: I use `Optional` as a return type when a result may be missing, like `findById`. It makes the caller handle the empty case. I do not use it for fields, parameters or inside collections, because it adds overhead and makes the code harder to read. And I avoid `get()`, and use `orElseThrow` or `map` instead.
+
+_Q: What is a record, and when would you use one?_
+A: A record is an immutable data class. The compiler generates the constructor, accessors, `equals`, `hashCode` and `toString`. I use records for DTOs, API responses, events and map keys. I do not use them for JPA entities, because JPA needs a no-arg constructor and mutable fields.
+
+_Q: Why use sealed classes?_
+A: A sealed class or interface lists all the types that can extend it. So the compiler knows every possible case. When I use it with a `switch`, the switch is exhaustive, and if someone adds a new type, the code fails to compile until every switch handles it. This is very useful for domain models like payment types or order states.
+
+_Q: When should you use parallel streams?_
+A: Only for large amounts of CPU-heavy work with no shared state. Parallel streams use the common `ForkJoinPool`, so there is overhead for splitting and joining. For small lists, the overhead is bigger than the gain. For IO calls, they block shared threads, so I use an executor or virtual threads instead.
+
+## Words to know
+
+| Term                 | Meaning                                                            |
+| -------------------- | ------------------------------------------------------------------ |
+| LTS                  | Long-Term Support: a Java version with years of updates.           |
+| Lambda               | A short anonymous function you can pass as a value.                |
+| Functional interface | An interface with exactly one abstract method.                     |
+| Effectively final    | A variable that is never changed after it is set.                  |
+| Lazy evaluation      | Work runs only when the result is needed.                          |
+| Short-circuit        | Stops as soon as the answer is known.                              |
+| Immutable            | Cannot change after it is created.                                 |
+| Exhaustive           | Covers every possible case.                                        |
+| Guard                | An extra `when` condition on a `switch` case.                      |
+| DTO                  | Data Transfer Object: a simple object to move data between layers. |

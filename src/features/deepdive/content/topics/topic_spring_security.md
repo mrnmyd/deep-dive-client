@@ -1,180 +1,273 @@
 # Spring Security: filter chain, AuthenticationManager, JWT, OAuth2, CSRF, CORS
 
-Spring Security is a **chain of servlet filters** that runs before your controllers. Every request walks through filters that extract credentials, authenticate, set the security context, authorise access, and handle errors. Understanding the chain is the difference between debugging a 401 in seconds versus hours.
+## In one line
+
+Spring Security protects your app with a chain of servlet filters. It checks **who** the user is (authentication) and **what** they are allowed to do (authorization).
+
+## Why interviewers ask this
+
+- Every real API needs login and access control, and security bugs are expensive.
+- JWT, OAuth2, CSRF and CORS are some of the most confused topics, so interviewers use them to test real understanding.
+- They want to know if you can secure a REST API correctly, not just copy a config from the internet.
+
+## Authentication vs authorization
+
+| Term           | Question it answers         | Failure response   |
+| -------------- | --------------------------- | ------------------ |
+| Authentication | Who are you?                | `401 Unauthorized` |
+| Authorization  | What are you allowed to do? | `403 Forbidden`    |
 
 ## The filter chain
 
 ```mermaid
 flowchart LR
-  Req["HTTP request"] --> F1["SecurityContextPersistenceFilter"]
-  F1 --> F2["CSRF filter"]
-  F2 --> F3["CORS filter"]
-  F3 --> F4["Authentication filter (Form / JWT / OAuth2)"]
-  F4 --> F5["AuthorizationFilter (URL + method security)"]
-  F5 --> Ctrl["Controller"]
-  Ctrl --> Resp["Response"]
+  Req["HTTP request"] --> DFP["DelegatingFilterProxy"]
+  DFP --> FCP["FilterChainProxy"]
+  FCP --> SFC["SecurityFilterChain"]
+  SFC --> F1["CORS filter"] --> F2["CSRF filter"] --> F3["Authentication filter (JWT / login)"]
+  F3 --> F4["Exception translation"] --> F5["Authorization filter"]
+  F5 --> App["Your controller"]
 ```
 
-Each filter has one job. Order matters. Custom filters slot in via `addFilterBefore` / `addFilterAfter`.
+- Spring Security is a list of **servlet filters** that run **before** your controller.
+- `DelegatingFilterProxy` connects the servlet container to Spring. It hands the request to `FilterChainProxy`.
+- `FilterChainProxy` picks the matching `SecurityFilterChain`. You can have several chains, for example one for `/api/**` and one for `/admin/**`.
+- If a filter rejects the request, your controller never runs.
 
-## Authentication — who are you?
-
-`AuthenticationManager` accepts an `Authentication` object (credentials) and returns an authenticated `Authentication` (principal + authorities) or throws.
-
-The chain stores the authenticated user in the **`SecurityContextHolder`** — a `ThreadLocal` on traditional servlet stacks, request-scoped on reactive stacks. Inside a controller you read it via `@AuthenticationPrincipal` or `SecurityContextHolder.getContext().getAuthentication()`.
+### Configuration (Spring Security 6 and 7)
 
 ```java
-@SecurityFilterChain
-public SecurityFilterChain api(HttpSecurity http) throws Exception {
-    http
-        .authorizeHttpRequests(authz -> authz
-            .requestMatchers("/public/**").permitAll()
-            .requestMatchers("/admin/**").hasRole("ADMIN")
-            .anyRequest().authenticated())
-        .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
-        .csrf(csrf -> csrf.disable())                  // stateless API
-        .sessionManagement(s -> s.sessionCreationPolicy(STATELESS));
-    return http.build();
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+class SecurityConfig {
+
+    @Bean
+    SecurityFilterChain api(HttpSecurity http) throws Exception {
+        http
+            .securityMatcher("/api/**")
+            .csrf(csrf -> csrf.disable())              // stateless token API, see CSRF section
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/public/**").permitAll()
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .anyRequest().authenticated())
+            .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()));
+        return http.build();
+    }
 }
 ```
 
-## JWT — stateless authentication
+- The old `WebSecurityConfigurerAdapter` was removed in Spring Security 6. Now you define a `SecurityFilterChain` bean.
+- Spring Security 7 (with Spring Boot 4) supports only the **lambda style** shown above. The old `.and()` chaining is gone.
+- Rules are checked **in order**, so put specific paths before `anyRequest()`.
 
-A JWT is a signed, base64-encoded JSON token. It carries claims (user id, roles, expiry). The server validates the signature on every request — no session lookup needed.
+## Authentication
+
+```mermaid
+flowchart LR
+  Filter["Auth filter"] --> AM["AuthenticationManager (ProviderManager)"]
+  AM --> AP["AuthenticationProvider (DaoAuthenticationProvider)"]
+  AP --> UDS["UserDetailsService: load user"]
+  AP --> PE["PasswordEncoder: check password"]
+  AP -->|success| SC["SecurityContextHolder stores the user"]
+```
+
+1. A filter reads the credentials, like username and password, or a token.
+2. It passes them to the **`AuthenticationManager`**. The usual one is `ProviderManager`.
+3. `ProviderManager` asks each **`AuthenticationProvider`** if it can handle this type of credential.
+4. `DaoAuthenticationProvider` loads the user with your **`UserDetailsService`** and checks the password with the **`PasswordEncoder`**.
+5. On success, the authenticated user is stored in the **`SecurityContextHolder`**. Your code can read it later.
+
+### Password storage
+
+- Never store plain passwords. Store a **slow, salted hash**.
+- Use `BCryptPasswordEncoder`, or Argon2 or SCrypt.
+- `PasswordEncoderFactories.createDelegatingPasswordEncoder()` stores a prefix like `{bcrypt}`, so you can move to a stronger algorithm later.
+
+### `SecurityContextHolder`
+
+- By default, it stores the context in a `ThreadLocal`, so it belongs to the current request thread.
+- If you start async work, the context does not follow automatically. Use `DelegatingSecurityContextExecutor` or similar helpers.
+
+## Sessions vs tokens
+
+| Approach       | How it works                                     | Good for                              |
+| -------------- | ------------------------------------------------ | ------------------------------------- |
+| Server session | Server keeps the session; browser sends a cookie | Server-rendered web apps              |
+| Token (JWT)    | Client sends a signed token on every request     | REST APIs, mobile apps, microservices |
+
+- Sessions are easy to revoke (delete the session), but they need shared storage when you have many servers, for example Redis.
+- JWTs are **stateless**: any server can check them without a database lookup. But they are hard to revoke before they expire.
+
+## JWT
+
+A **JWT (JSON Web Token)** has three Base64URL parts: `header.payload.signature`.
+
+```text
+header:    {"alg": "RS256", "typ": "JWT"}
+payload:   {"sub": "user-42", "roles": ["USER"], "exp": 1767225600}
+signature: RS256(header + "." + payload, private key)
+```
+
+- The payload is **encoded, not encrypted**. Anyone can read it. Never put secrets in it.
+- The **signature** proves the token was created by the issuer and was not changed.
+
+### Signing algorithms
+
+| Algorithm     | Key type                             | Use when                                                  |
+| ------------- | ------------------------------------ | --------------------------------------------------------- |
+| HS256         | One shared secret                    | One service creates and checks the token                  |
+| RS256 / ES256 | Private key signs, public key checks | Many services check tokens. They only need the public key |
+
+### What the server must check
+
+- The signature is valid.
+- `exp` (expiry) is in the future.
+- `iss` (issuer) and `aud` (audience) are the expected values.
+- The algorithm is the expected one. Never accept `alg: none`.
+
+### Revocation and refresh tokens
+
+- A JWT stays valid until `exp`, even if the user logs out.
+- So keep **access tokens short-lived** (for example 5–15 minutes).
+- Use a longer-lived **refresh token** to get new access tokens. Store refresh tokens on the server so you can revoke them.
+
+### Where to store tokens in the browser
+
+- `localStorage` is readable by any JavaScript, so an **XSS** bug can steal the token.
+- An **`HttpOnly`, `Secure`, `SameSite` cookie** cannot be read by JavaScript. But cookies bring back CSRF risk, so you need CSRF protection.
+
+## OAuth2 and OpenID Connect
+
+**OAuth2** lets a user give an app limited access to their data, without sharing their password. **OpenID Connect (OIDC)** adds login on top of OAuth2 with an **ID token**.
+
+### The roles
+
+- **Resource owner**: the user.
+- **Client**: the app that wants access.
+- **Authorization server**: issues tokens. Examples: Keycloak, Okta, Auth0, Google.
+- **Resource server**: your API, which checks the token.
+
+### Authorization Code flow with PKCE
 
 ```mermaid
 sequenceDiagram
-    participant Client
-    participant API
-    participant Auth as Auth server
-    Client->>Auth: POST /login (username, password)
-    Auth-->>Client: JWT { sub, exp, roles }
-    Client->>API: GET /resource (Authorization: Bearer JWT)
-    API->>API: Validate signature + expiry
-    API-->>Client: 200 + data
+  participant U as User browser
+  participant C as Client app
+  participant A as Authorization server
+  participant R as Resource server (API)
+  C->>U: redirect to login (with code_challenge)
+  U->>A: login + consent
+  A->>U: redirect back with a one-time code
+  U->>C: code
+  C->>A: exchange code + code_verifier
+  A->>C: access token (+ ID token, refresh token)
+  C->>R: API call with Bearer token
+  R->>R: check token signature and claims
 ```
 
-JWT structure:
+- **PKCE** stops an attacker who steals the code from using it, because they do not have the `code_verifier`.
+- Use this flow for web apps, SPAs and mobile apps.
 
-```
-header.payload.signature
-eyJhbGc... . eyJzdWI... . MEQCIH...
-```
+### Other flows
 
-**JWT pros**: stateless (no session storage), works across services, easy to forward.
+- **Client Credentials**: service-to-service calls with no user. The service uses its own client ID and secret.
+- The **Implicit** and **Password** flows are deprecated. Do not use them.
 
-**JWT cons**:
+### In Spring
 
-- **Cannot be revoked instantly**. Once issued, valid until expiry. Mitigations: short-lived access tokens (5-15 min) + long-lived refresh tokens, or maintain a deny-list.
-- **Bigger than a session id** — 1-2 KB on every request.
-- **Sensitive data leaks** if you put PII in claims (it is signed, not encrypted, by default).
+- Your API as a **resource server**: `oauth2ResourceServer(o -> o.jwt(...))` plus the issuer URL in config. Spring downloads the public keys and checks tokens.
+- Your app as a **login client**: `oauth2Login()`.
 
-## OAuth2 — delegated authentication and authorisation
+## CSRF
 
-OAuth2 lets a user grant a third-party app access to their resources without sharing credentials. The classic flow is **Authorization Code with PKCE**.
+**CSRF (Cross-Site Request Forgery)**: a malicious site makes the user's browser send a request to your site. The browser adds your cookies automatically, so the request looks real.
 
-```mermaid
-sequenceDiagram
-    participant User
-    participant App as Your App
-    participant AS as Auth Server (e.g. Google, Keycloak)
-    participant API as Resource API
-    User->>App: Click "Sign in with Google"
-    App-->>User: 302 redirect to AS with code_challenge
-    User->>AS: Login + consent
-    AS-->>User: 302 redirect back with auth code
-    User->>App: GET /callback?code=...
-    App->>AS: POST /token (code + code_verifier)
-    AS-->>App: access_token, id_token, refresh_token
-    App->>API: GET /resource (Bearer access_token)
-    API-->>App: 200 + data
-```
+- CSRF is a risk only when the browser sends credentials **automatically**, which means **cookie-based** login.
+- Protection: Spring adds a **CSRF token**. Each state-changing request must send it in a header or form field. The attacker's site cannot read it.
+- `SameSite=Lax` or `Strict` cookies also block most cross-site requests.
+- For a **stateless API with `Authorization: Bearer` tokens**, the browser does not add the token automatically, so you can disable CSRF.
 
-OAuth2 vs OpenID Connect:
+## CORS
 
-- **OAuth2** is about authorisation (can this app access X on the user's behalf?). It returns access tokens.
-- **OpenID Connect** is OAuth2 + a standard `id_token` (JWT) describing the authenticated user. Use it when you also need authentication.
+**CORS (Cross-Origin Resource Sharing)** decides which other **origins** (scheme + domain + port) can call your API from a browser.
 
-## CSRF (Cross-Site Request Forgery) — browser session attack
-
-A malicious site tricks a user's browser into sending a state-changing request to your site. The browser includes the user's cookies, so the request looks legit.
-
-**Defence**: Spring Security adds a CSRF token to forms; the server validates that the token is present and matches what was issued.
-
-```mermaid
-sequenceDiagram
-    participant Evil as evil.com
-    participant Browser
-    participant Bank as bank.com
-    Evil-->>Browser: HTML with <form action="bank.com/transfer">
-    Browser->>Bank: POST /transfer (cookies sent automatically)
-    Bank->>Bank: Check CSRF token — missing → reject
-    Bank-->>Browser: 403
-```
-
-**When to disable CSRF**: stateless APIs that authenticate via `Authorization: Bearer` headers (not cookies). The browser's automatic cookie inclusion is what makes CSRF possible; if you require an explicit header, the attacker cannot forge it cross-origin (same-origin policy).
-
-## CORS (Cross-Origin Resource Sharing) — browser-only access control
-
-A browser **will not** let a page on `evil.com` read responses from `your-api.com` unless the API explicitly opts in via CORS headers.
+- Browsers block cross-origin responses by default. This is the **same-origin policy**.
+- For non-simple requests (for example `PUT`, or a JSON body, or custom headers), the browser first sends an **`OPTIONS` preflight** request.
+- Your server answers with headers like `Access-Control-Allow-Origin`. Then the browser decides.
 
 ```java
-http.cors(cors -> cors.configurationSource(request -> {
+@Bean
+CorsConfigurationSource corsConfigurationSource() {
     var config = new CorsConfiguration();
     config.setAllowedOrigins(List.of("https://app.example.com"));
     config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
     config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-    config.setAllowCredentials(true);
-    return config;
-}));
+    var source = new UrlBasedCorsConfigurationSource();
+    source.registerCorsConfiguration("/api/**", config);
+    return source;
+}
 ```
 
-**CORS is not authentication.** It only controls which browser origins can read your responses. Other clients (curl, mobile apps, server-to-server) ignore CORS entirely. Authentication and authorisation are separate.
+- **CORS is enforced by the browser**, not by your server. `curl` or another server can still call your API. CORS is not authentication.
+- Never use `*` for allowed origins together with credentials.
 
 ## Method-level security
 
 ```java
-@PreAuthorize("hasRole('ADMIN')")
-public void deleteUser(Long id) { ... }
-
-@PreAuthorize("#userId == authentication.principal.id")
-public User getUser(Long userId) { ... }
-
-@PostFilter("filterObject.owner == authentication.principal.id")
-public List<Document> myDocuments() { ... }
+@PreAuthorize("hasRole('ADMIN') or #userId == authentication.name")
+public UserProfile getProfile(String userId) { ... }
 ```
 
-Spring evaluates SpEL expressions against the current authentication. Convenient for fine-grained access checks that depend on arguments or return values.
+- Turn it on with `@EnableMethodSecurity`.
+- `@PreAuthorize` checks before the method runs. `@PostAuthorize` checks the returned value.
+- It works through proxies, so the self-invocation trap from the Core Spring topic applies here too.
+- Use it for **object-level checks**, like "users can only read their own orders". This prevents **IDOR** bugs.
 
-## Common pitfalls
+## Common mistakes
 
-- **Putting sensitive data in JWT claims**. The token is signed, not encrypted. Anyone with the token can read it.
-- **Long-lived JWTs without refresh**. A leaked token is valid until expiry. Use short access tokens + refresh tokens with rotation.
-- **Disabling CSRF without understanding why**. CSRF defends cookie-based auth. If your app uses cookies, you almost certainly need CSRF protection.
-- **CORS as a security boundary**. CORS controls browser reads. Server-to-server calls bypass it. Always enforce auth on the server.
-- **Forgetting to call `super.configure()` or losing default filters** when customising.
-- **Setting `permitAll()` on `/error`** but forgetting that errors leak stack traces if `server.error.include-stacktrace=always` is set.
-- **Hardcoding secrets** in `application.yml`. Use environment variables, Vault, AWS Secrets Manager, or Spring Cloud Config.
+- **Disabling CSRF in an app that uses session cookies.** CSRF is only safe to disable for stateless token APIs.
+- **Putting sensitive data in a JWT payload.** Anyone can decode it.
+- **Long-lived JWTs with no refresh or revoke plan.** A stolen token works until it expires.
+- **Thinking CORS protects the API.** It only controls browsers.
+- **`allowedOrigins("*")` with credentials.** Browsers reject it, and it is unsafe.
+- **Checking only roles, not ownership.** A user with role `USER` can read another user's data by changing an ID.
+- **Storing passwords with fast hashes like SHA-256 or MD5.** Use BCrypt or Argon2.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: Walk me through what happens when a JWT-protected request arrives._
-A: The `BearerTokenAuthenticationFilter` extracts the token from the `Authorization` header. The `JwtDecoder` validates the signature against the issuer's public key (cached from JWKS) and checks expiry. The decoded claims become an `Authentication` object stored in the `SecurityContextHolder`. The authorisation filter then checks if the user has the role required for the requested URL.
+_Q: How does Spring Security process a request?_
+A: Spring Security is a chain of servlet filters that run before the controller. `DelegatingFilterProxy` hands the request to `FilterChainProxy`, which picks the matching `SecurityFilterChain`. An authentication filter reads the credentials or token, and the `AuthenticationManager` checks them. Then the authorization filter checks the rules, and only then the controller runs.
 
-_Q: How would you implement instant logout for JWT?_
-A: Use a token deny-list: on logout, store the token id (`jti` claim) in Redis with TTL equal to the remaining expiry. Every request checks the deny-list before accepting the token. Or use very short access tokens (5 minutes) so the worst-case window is small. The trade-off: deny-list re-introduces server state, defeating one of JWT's selling points.
+_Q: What is the difference between authentication and authorization?_
+A: Authentication checks who the user is, for example with a password or a token. Authorization checks what that user is allowed to do. If authentication fails, the API returns 401. If the user is known but not allowed, it returns 403.
 
-_Q: When would you pick session-based auth over JWT?_
-A: Server-rendered web apps where instant logout matters and the client is always a browser. Sessions also let you store more complex state server-side without bloating every request. JWT shines for SPA + microservices where stateless propagation across services is the goal.
+_Q: How does JWT authentication work, and what are its trade-offs?_
+A: After login, the server gives the client a signed JWT, and the client sends it in the `Authorization` header on every request. The server checks the signature and expiry, so it does not need a session store. The trade-off is revocation: a JWT stays valid until it expires. So I keep access tokens short-lived and use refresh tokens that the server can revoke.
 
-_Q: How does PKCE protect the OAuth2 authorisation code flow?_
-A: The client generates a random `code_verifier`, hashes it as `code_challenge`, and sends the challenge with the auth request. The auth server stores it. When the client exchanges the auth code for tokens, it sends the original verifier; the server hashes it and compares. Even if an attacker intercepts the auth code, they cannot exchange it without the verifier, which never leaves the client.
+_Q: When do you need CSRF protection?_
+A: I need it when the browser sends credentials automatically, which means cookie-based login. In that case, a malicious site can trigger requests with the user's cookies. For a stateless API that uses bearer tokens in the `Authorization` header, the browser does not add the token by itself, so CSRF protection can be disabled. If I store tokens in cookies, I need CSRF protection again.
 
-_Q: Why does CORS need preflight (OPTIONS) requests?_
-A: For non-simple requests (custom headers, methods other than GET/POST/HEAD, etc.), the browser sends an OPTIONS request first to ask "is this allowed?" The server's response (`Access-Control-Allow-*`) decides. Without preflight, an attacker could fire arbitrary cross-origin requests blindly.
+_Q: What is CORS, and does it protect your API?_
+A: CORS is a browser rule that controls which other origins can call my API from JavaScript. For many requests, the browser first sends an `OPTIONS` preflight, and my server answers with the allowed origins and methods. It does not protect the API itself, because tools like `curl` ignore CORS. Real protection comes from authentication and authorization.
 
-_Q: How would you protect a public API against credential stuffing?_
-A: Layer defences. Rate limit per IP and per account. Lock accounts temporarily after N failed attempts. Use bcrypt/argon2 for password hashes (slow). Add CAPTCHA after a few failures. Monitor login telemetry for anomalies (impossible-travel, surge from one ASN). Consider passwordless or WebAuthn for high-value accounts.
+_Q: Explain the OAuth2 Authorization Code flow with PKCE._
+A: The client redirects the user to the authorization server to log in. After login, the server sends back a one-time code. The client exchanges that code, plus a secret `code_verifier`, for an access token. PKCE makes sure that someone who steals the code cannot use it. For service-to-service calls without a user, I use the Client Credentials flow instead.
 
-_Q: What's the difference between authentication and authorisation?_
-A: Authentication answers "who are you?" by verifying credentials. Authorisation answers "what are you allowed to do?" by checking the authenticated principal's roles, permissions, or attribute claims against the resource being accessed.
+## Words to know
+
+| Term           | Meaning                                                                        |
+| -------------- | ------------------------------------------------------------------------------ |
+| Authentication | Checking who the user is.                                                      |
+| Authorization  | Checking what the user is allowed to do.                                       |
+| Filter chain   | The list of security filters that run before the controller.                   |
+| Principal      | The currently logged-in user.                                                  |
+| Stateless      | The server keeps no session; every request carries its own proof.              |
+| JWT            | A signed token with user claims, readable by anyone.                           |
+| Claim          | A piece of data inside a JWT, like `sub` or `exp`.                             |
+| Refresh token  | A long-lived token used to get new access tokens.                              |
+| PKCE           | An OAuth2 extension that protects the authorization code.                      |
+| Origin         | Scheme + domain + port, like `https://app.example.com`.                        |
+| Preflight      | The `OPTIONS` request a browser sends before some cross-origin calls.          |
+| IDOR           | Insecure Direct Object Reference: reading other users' data by changing an ID. |

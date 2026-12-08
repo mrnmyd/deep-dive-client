@@ -226,6 +226,20 @@ export const syllabus: Paper[] = [
             'high',
             5
           ),
+          topic(
+            'topic_rest_api_design',
+            'REST API design: resources, status codes, versioning, pagination, idempotency',
+            ['api', 'rest', 'idempotency'],
+            'high',
+            3
+          ),
+          topic(
+            'topic_spring_boot_practice',
+            'Spring Boot in practice: configuration, exception handling, AOP, Actuator, REST clients',
+            ['spring', 'actuator', 'aop'],
+            'high',
+            4
+          ),
         ],
       },
       {

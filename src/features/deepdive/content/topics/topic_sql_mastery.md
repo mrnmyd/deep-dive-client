@@ -1,211 +1,295 @@
 # SQL: joins, subqueries, CTEs, window functions, indexing, EXPLAIN
 
-SQL skill at senior level is not about memorising 50 functions. It is about **reasoning from query shape to execution plan to cost**, and about **knowing how indexes interact with predicates**. The hard problems show up at scale: a `JOIN` that worked at 10K rows takes hours at 10M.
+## In one line
 
-## Joins — the most-asked topic
+SQL is how you read and change data in relational databases like PostgreSQL and MySQL. Interviews test if you can write correct queries and make slow queries fast.
 
-| Type       | Result                                         |
-| ---------- | ---------------------------------------------- |
-| INNER JOIN | Matches on both sides only                     |
-| LEFT JOIN  | All from left, NULL on the right when no match |
-| RIGHT JOIN | Mirror of LEFT                                 |
-| FULL OUTER | All rows, NULLs where no match                 |
-| CROSS JOIN | Cartesian product (every left × every right)   |
+## Why interviewers ask this
+
+- Almost every interview has at least one live SQL question, like "find the second highest salary".
+- Slow queries are one of the most common causes of slow APIs in production.
+- At 4–6 years, interviewers expect you to read an `EXPLAIN` plan and design the right index.
+
+## How a query runs (logical order)
+
+You write `SELECT` first, but the database processes the parts in this order:
 
 ```mermaid
 flowchart LR
-  subgraph "INNER"
-    Ia[A] -.- Ib[B]
-    Ic["only matched"]
-  end
-  subgraph "LEFT"
-    La[A] -.- Lb[B]
-    Lc["all A; B fields NULL when no match"]
-  end
+  F["FROM + JOIN"] --> W["WHERE"] --> G["GROUP BY"] --> H["HAVING"] --> S["SELECT"] --> D["DISTINCT"] --> O["ORDER BY"] --> L["LIMIT / OFFSET"]
 ```
 
-**Classic LEFT JOIN bug**: filtering the right table in `WHERE` turns LEFT into INNER.
+- This explains why you **cannot use a `SELECT` alias in `WHERE`**: `WHERE` runs before `SELECT`.
+- `WHERE` filters **rows** before grouping. `HAVING` filters **groups** after grouping.
 
 ```sql
--- WRONG: drops left rows that have no matching right row, because right.deleted_at is NULL for them
-SELECT *
-FROM users u
-LEFT JOIN orders o ON o.user_id = u.id
-WHERE o.deleted_at IS NULL;
-
--- RIGHT: filter in the JOIN condition
-SELECT *
-FROM users u
-LEFT JOIN orders o ON o.user_id = u.id AND o.deleted_at IS NULL;
+-- Customers with more than 5 paid orders in 2026.
+SELECT customer_id, COUNT(*) AS paid_orders
+FROM orders
+WHERE status = 'PAID' AND created_at >= '2026-01-01'   -- filter rows
+GROUP BY customer_id
+HAVING COUNT(*) > 5;                                     -- filter groups
 ```
 
-## Subqueries vs CTEs
+## Joins
 
-Common Table Expressions (`WITH`) often read better than nested subqueries.
+| Join         | Returns                                                               |
+| ------------ | --------------------------------------------------------------------- |
+| `INNER JOIN` | Only rows that match on both sides                                    |
+| `LEFT JOIN`  | All rows from the left table, plus matches (or `NULL`) from the right |
+| `RIGHT JOIN` | All rows from the right table, plus matches from the left             |
+| `FULL JOIN`  | All rows from both sides, with `NULL` where there is no match         |
+| `CROSS JOIN` | Every combination of rows (rows × rows)                               |
+| Self join    | A table joined with itself, like employee and manager                 |
 
 ```sql
--- Nested subquery
-SELECT name, total
-FROM (
-  SELECT user_id, SUM(amount) AS total
-  FROM orders
-  GROUP BY user_id
-) t
-JOIN users u ON u.id = t.user_id
-WHERE total > 1000;
+-- Customers who never placed an order (anti-join).
+SELECT c.id, c.name
+FROM customers c
+LEFT JOIN orders o ON o.customer_id = c.id
+WHERE o.id IS NULL;
+```
 
--- Same with CTE
-WITH user_totals AS (
-  SELECT user_id, SUM(amount) AS total
-  FROM orders
-  GROUP BY user_id
+### Common join trap
+
+- A condition on the right table in `WHERE` turns a `LEFT JOIN` into an `INNER JOIN`, because the `NULL` rows are filtered out.
+- Put that condition in the `ON` clause instead: `LEFT JOIN orders o ON o.customer_id = c.id AND o.status = 'PAID'`.
+
+### Join explosion
+
+- Joining two one-to-many tables (for example orders → items and orders → payments) multiplies the rows.
+- Then `SUM` and `COUNT` give wrong, too-large numbers. Aggregate each child table in a subquery first, then join.
+
+## NULL rules
+
+- `NULL` means "unknown". `NULL = NULL` is **not true**. Use `IS NULL` and `IS NOT NULL`.
+- `COUNT(*)` counts rows. `COUNT(column)` counts only non-null values.
+- **The `NOT IN` trap**: if the subquery returns any `NULL`, `NOT IN` returns no rows. Use `NOT EXISTS` instead.
+- `COALESCE(discount, 0)` replaces `NULL` with a default.
+
+## Subqueries and CTEs
+
+```sql
+-- CTE: a named temporary result. Easier to read than nested subqueries.
+WITH monthly AS (
+    SELECT customer_id, DATE_TRUNC('month', created_at) AS month, SUM(amount) AS total
+    FROM orders
+    GROUP BY customer_id, DATE_TRUNC('month', created_at)
 )
-SELECT name, total
-FROM user_totals
-JOIN users u ON u.id = user_totals.user_id
-WHERE total > 1000;
+SELECT * FROM monthly WHERE total > 10000;
 ```
 
-**Performance note**: Postgres ≥ 12 inlines simple CTEs (treats them like subqueries) so cost is similar. Postgres < 12 always materialised. MySQL inlines. Always check the actual plan with `EXPLAIN`.
+- A **correlated subquery** runs once per outer row. It can be slow; a join or window function is often better.
+- `EXISTS` stops at the first match, so it is good for "is there any…" checks.
+- A **recursive CTE** walks a tree, like an org chart or category hierarchy.
+
+```sql
+-- All employees under manager 1, at any depth.
+WITH RECURSIVE team AS (
+    SELECT id, manager_id, name FROM employees WHERE id = 1
+    UNION ALL
+    SELECT e.id, e.manager_id, e.name
+    FROM employees e JOIN team t ON e.manager_id = t.id
+)
+SELECT * FROM team;
+```
 
 ## Window functions
 
-Window functions compute aggregates **without collapsing rows**. Crucial for "top N per group", "running total", "previous row" patterns.
+A **window function** calculates over a group of rows, but **keeps every row**. `GROUP BY` collapses rows; a window function does not.
 
 ```sql
--- Rank orders within each user by amount, take top 3
-SELECT *
-FROM (
-  SELECT user_id, id, amount,
-         ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY amount DESC) AS rn
-  FROM orders
-) t
-WHERE rn <= 3;
-
--- Running total of amount over time
-SELECT created_at, amount,
-       SUM(amount) OVER (ORDER BY created_at) AS running_total
-FROM orders;
-
--- Compare to previous row
-SELECT created_at, amount,
-       LAG(amount, 1) OVER (ORDER BY created_at) AS previous_amount,
-       amount - LAG(amount, 1) OVER (ORDER BY created_at) AS delta
-FROM orders;
+-- Rank employees by salary inside each department.
+SELECT name, department, salary,
+       ROW_NUMBER() OVER (PARTITION BY department ORDER BY salary DESC) AS rn,
+       RANK()       OVER (PARTITION BY department ORDER BY salary DESC) AS rnk,
+       DENSE_RANK() OVER (PARTITION BY department ORDER BY salary DESC) AS drnk
+FROM employees;
 ```
 
-| Function       | Purpose                                  |
-| -------------- | ---------------------------------------- |
-| `ROW_NUMBER()` | Unique 1-based rank, no ties             |
-| `RANK()`       | Ties share rank, gaps after (1, 2, 2, 4) |
-| `DENSE_RANK()` | Ties share rank, no gaps (1, 2, 2, 3)    |
-| `NTILE(n)`     | Split rows into n buckets                |
-| `LAG(col, k)`  | Value k rows before                      |
-| `LEAD(col, k)` | Value k rows after                       |
-| `FIRST_VALUE`  | First value in the window                |
-| `SUM/AVG OVER` | Running aggregations                     |
+| Salaries | `ROW_NUMBER` | `RANK` | `DENSE_RANK` |
+| -------- | ------------ | ------ | ------------ |
+| 100      | 1            | 1      | 1            |
+| 90       | 2            | 2      | 2            |
+| 90       | 3            | 2      | 2            |
+| 80       | 4            | 4      | 3            |
+
+Other useful window functions:
+
+- `LAG(amount)` / `LEAD(amount)`: the previous or next row's value. Good for "change since last month".
+- `SUM(amount) OVER (ORDER BY day)`: running total.
+- `AVG(amount) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`: 7-day moving average.
+
+## Classic interview queries
+
+```sql
+-- 1. Second highest salary (handles ties, returns NULL if none).
+SELECT MAX(salary) FROM employees
+WHERE salary < (SELECT MAX(salary) FROM employees);
+
+-- 2. Nth highest salary per department (N = 2).
+SELECT department, name, salary FROM (
+    SELECT *, DENSE_RANK() OVER (PARTITION BY department ORDER BY salary DESC) AS r
+    FROM employees
+) t WHERE r = 2;
+
+-- 3. Find duplicate emails.
+SELECT email, COUNT(*) FROM users GROUP BY email HAVING COUNT(*) > 1;
+
+-- 4. Delete duplicates, keep the lowest id (PostgreSQL).
+DELETE FROM users u USING users d
+WHERE u.email = d.email AND u.id > d.id;
+```
+
+## DELETE vs TRUNCATE vs DROP
+
+| Command    | What it does                              | `WHERE` | Speed               | Rollback                       |
+| ---------- | ----------------------------------------- | ------- | ------------------- | ------------------------------ |
+| `DELETE`   | Removes rows, one by one                  | Yes     | Slow for big tables | Yes                            |
+| `TRUNCATE` | Removes all rows at once                  | No      | Fast                | Yes in PostgreSQL, no in MySQL |
+| `DROP`     | Removes the whole table and its structure | No      | Fast                | Yes in PostgreSQL, no in MySQL |
 
 ## Indexing
 
-An index is a data structure (almost always a **B-tree** in Postgres / MySQL) that lets the database find rows by key without scanning the whole table.
+An **index** is a separate sorted structure that helps the database find rows without reading the whole table. Most indexes are **B-trees**.
 
-```mermaid
-flowchart TD
-  Root["Root: ranges 1-10000"]
-  Root --> L1["Leaf: 1-200 → row pointers"]
-  Root --> L2["Leaf: 201-500 → row pointers"]
-  Root --> L3["Leaf: 501-...  → row pointers"]
-```
+- Without an index, the database does a **full table scan**: O(n).
+- With a B-tree index, it finds a row in O(log n).
 
-### Composite index column order matters
+### Composite index column order
 
-`CREATE INDEX idx ON orders (tenant_id, created_at)`:
+For an index on `(customer_id, status, created_at)`, the **leftmost prefix rule** applies:
 
-| Query                                               | Uses index?               |
-| --------------------------------------------------- | ------------------------- |
-| `WHERE tenant_id = 5 AND created_at > '2024-01-01'` | Yes                       |
-| `WHERE tenant_id = 5`                               | Yes (prefix)              |
-| `WHERE created_at > '2024-01-01'`                   | No (skips leading column) |
-| `WHERE tenant_id = 5 ORDER BY created_at`           | Yes (no sort needed)      |
+| Query filters on                               | Uses the index?                       |
+| ---------------------------------------------- | ------------------------------------- |
+| `customer_id`                                  | Yes                                   |
+| `customer_id` and `status`                     | Yes                                   |
+| `customer_id`, `status`, range on `created_at` | Yes                                   |
+| `status` only                                  | Usually no (missing the first column) |
+| `customer_id` and `created_at`                 | Partly (only `customer_id`)           |
 
-The leftmost-prefix rule: a composite index on `(a, b, c)` is usable for queries that filter on `a`, on `(a, b)`, or on `(a, b, c)` — not for queries that only filter on `b` or `c`.
+- Put **equality** columns first, and the **range** column (`>`, `<`, `BETWEEN`) last.
 
-### Index types
+### Covering index
 
-| Index type         | Use                                           |
-| ------------------ | --------------------------------------------- |
-| B-tree (default)   | Equality, range, ORDER BY, prefix LIKE        |
-| Hash (Postgres)    | Equality only; rarely used                    |
-| GIN                | Full-text search, JSONB, arrays               |
-| GiST               | Geospatial, range types, custom orderings     |
-| BRIN               | Huge tables sorted by insertion (time-series) |
-| Partial            | Index only rows matching a `WHERE` clause     |
-| Covering (INCLUDE) | Index-only scans — never visit the table      |
+- If the index has all the columns the query needs, the database reads only the index. This is an **index-only scan**, and it is very fast.
+- PostgreSQL: `CREATE INDEX ON orders (customer_id) INCLUDE (total);`
 
-```sql
--- Partial index: only index active orders
-CREATE INDEX idx_active_orders ON orders (created_at)
-WHERE status = 'ACTIVE';
+### When the index is not used
 
--- Covering index: avoid visiting the table for a common query
-CREATE INDEX idx_orders_user_total ON orders (user_id) INCLUDE (total, status);
-```
+- A function on the column: `WHERE LOWER(email) = ?`. Fix: an expression index on `LOWER(email)`.
+- A leading wildcard: `LIKE '%gmail.com'`.
+- A type mismatch, like comparing a text column with a number.
+- Low selectivity: if the query matches most rows, a full scan is cheaper.
+- `OR` across different columns can prevent index use.
 
-### Cost of indexes
+### Index types (PostgreSQL)
 
-- **Writes get slower** — every INSERT/UPDATE/DELETE updates every index on the table.
-- **Storage cost** — large indexes can be bigger than the table itself.
-- **Index maintenance** — bloat over time, especially with frequent updates. Postgres `VACUUM` and rebuilds matter.
+| Type    | Good for                                                      |
+| ------- | ------------------------------------------------------------- |
+| B-tree  | Equality, ranges, sorting (default)                           |
+| Hash    | Equality only                                                 |
+| GIN     | JSONB, arrays, full-text search                               |
+| Partial | A subset of rows: `WHERE status = 'PENDING'`                  |
+| BRIN    | Huge tables where data is naturally ordered, like time-series |
 
-## EXPLAIN — read the plan, not the query
+### The cost of indexes
 
-Always run `EXPLAIN ANALYZE` on slow queries to see what the database actually does.
+- Every insert, update and delete must also update every index, so **writes get slower**.
+- Indexes use disk and memory.
+- Do not index everything. Index the columns used in frequent `WHERE`, `JOIN` and `ORDER BY` clauses, and remove unused indexes.
+
+## EXPLAIN
 
 ```sql
 EXPLAIN ANALYZE
-SELECT * FROM orders WHERE user_id = 42 AND created_at > '2024-01-01';
+SELECT * FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 20;
 ```
 
-What to look for:
+- `EXPLAIN` shows the **plan** the database will use. `EXPLAIN ANALYZE` runs the query and shows real times and row counts.
+- Read the plan from the **innermost** step outward.
 
-- **Sequential scan** on a large table → missing index, or filter not selective enough.
-- **Bad row estimates** (e.g. estimated 100, actual 1M) → stale statistics. Run `ANALYZE`.
-- **Sort operations** that spill to disk → memory tuning or matching index for `ORDER BY`.
-- **Nested loop** over a large outer set → consider hash join or merge join.
-- **Index scan** but huge `Filter` removed afterwards → first index column is not selective enough.
+| Plan node       | Meaning                                                       |
+| --------------- | ------------------------------------------------------------- |
+| Seq Scan        | Reads the whole table                                         |
+| Index Scan      | Uses the index, then reads the table rows                     |
+| Index Only Scan | Answers from the index alone                                  |
+| Nested Loop     | For each outer row, look up inner rows. Good for small inputs |
+| Hash Join       | Builds a hash table of one side. Good for large joins         |
+| Sort            | Sorting in memory, or on disk if too big                      |
 
-## Common pitfalls
+- Red flags: a `Seq Scan` on a big table, a big gap between **estimated** and **actual** rows (statistics may be old; run `ANALYZE`), and sorts that spill to disk.
 
-- **`SELECT *`**. Loads columns you don't need; prevents index-only scans. Always select specific columns.
-- **`WHERE column LIKE '%foo'`**. Leading wildcard cannot use a B-tree index. Use full-text indexes or trigram (`pg_trgm`) for substring search.
-- **`WHERE function(column) = ...`**. Wraps the column in a function, the index can't be used. Either index the expression (`CREATE INDEX ON t (lower(name))`) or rewrite the query.
-- **N+1 in app code**. The DB is fine; the app is the problem. See JPA topic.
-- **Implicit type conversion**. `WHERE varchar_col = 5` may force a full scan because Postgres has to coerce every row. Match types explicitly.
-- **Missing `LIMIT` on user-facing queries**. One bad input that returns 10M rows takes the service down.
-- **Using `OFFSET` for deep pagination**. `OFFSET 1000000 LIMIT 20` skips 1M rows. Use **keyset pagination** (`WHERE created_at < :last AND id < :lastId LIMIT 20`) for O(log n) skip.
+## Locking and MVCC
 
-## Interview answers
+### MVCC
 
-_Q: When would you choose a CTE over a subquery?_
-A: For multi-step transformations and readability. CTEs let you name and chain steps clearly. Performance is similar in modern Postgres; in older databases CTEs were always materialised, which sometimes hurt. Always check the plan if performance matters.
+- PostgreSQL and MySQL InnoDB use **MVCC (Multi-Version Concurrency Control)**.
+- An update creates a **new version** of the row. Readers see a consistent snapshot and **do not block writers**, and writers do not block readers.
+- In PostgreSQL, old row versions stay until **VACUUM** cleans them. Autovacuum does this; if it falls behind, tables grow (**bloat**) and queries slow down.
 
-_Q: How does a B-tree index find a row?_
-A: Walk from the root down to a leaf, comparing keys at each level — `O(log n)` page reads. The leaf points to the heap location. For range queries, the leaves are linked, so you can scan sequentially.
+### Row locks
 
-_Q: What is an index-only scan?_
-A: When the index covers all columns needed by the query, the database does not need to visit the table — the answer is fully built from the index. Big speedup for read-heavy workloads. Use `INCLUDE` columns or covering indexes to enable it.
+- Two writers on the **same row** still conflict: the second one waits until the first commits.
+- `SELECT ... FOR UPDATE` locks rows you plan to change. Other writers wait.
+- `SELECT ... FOR UPDATE SKIP LOCKED` skips rows that are already locked. This is a simple way to build a **job queue** in SQL: each worker takes different rows.
 
-_Q: How would you find the top 3 highest-paid employees per department?_
-A: Window function: `ROW_NUMBER() OVER (PARTITION BY department ORDER BY salary DESC) AS rn`, then filter `WHERE rn <= 3` in an outer query. Beats GROUP BY + correlated subquery for clarity and speed.
+### Deadlocks
 
-_Q: When is sequential scan actually the right plan?_
-A: Small tables (the planner ignores indexes when seq scan is fast enough), or selective queries where almost every row matches the filter (an index walk + heap visit costs more than scanning). Both are correct optimiser decisions.
+- Transaction A locks row 1 then wants row 2; B locks row 2 then wants row 1.
+- The database detects this and kills one transaction with an error. Your code should **retry** it.
+- Prevent it by updating rows in a consistent order, like by ID.
 
-_Q: How would you optimise `OFFSET 1000000 LIMIT 20`?_
-A: Switch to keyset pagination. Order by an indexed column with a unique tiebreaker (`ORDER BY created_at DESC, id DESC`). Page through using `WHERE (created_at, id) < (:lastCreated, :lastId)`. The query reads only 20 rows from an index seek, not 1M.
+## Normalization (short)
 
-_Q: What's the difference between `RANK` and `DENSE_RANK`?_
-A: With ties, `RANK` leaves gaps (1, 2, 2, 4); `DENSE_RANK` does not (1, 2, 2, 3). Use `DENSE_RANK` when you want compact ranks, `RANK` when you want positions to reflect "skipped" places.
+- **1NF**: one value per column, no repeating groups.
+- **2NF**: every column depends on the whole primary key.
+- **3NF**: no column depends on another non-key column.
+- Normalize for clean data. **Denormalize** on purpose for read-heavy reports, and accept the extra work of keeping copies in sync.
 
-_Q: How would you reduce write amplification on a hot table with many indexes?_
-A: Audit each index. Drop ones not used by any query (Postgres has `pg_stat_user_indexes`). Convert overlapping single-column indexes into one composite. Consider partial indexes if writes mostly affect rows outside a `WHERE` predicate. Or split the hot table into a "hot" recent partition and a "cold" historical one.
+## Common mistakes
+
+- **Using a `SELECT` alias in `WHERE`.** It does not exist yet at that step.
+- **Filtering the right table of a `LEFT JOIN` in `WHERE`.** It becomes an inner join.
+- **`NOT IN` with a subquery that can return `NULL`.** Use `NOT EXISTS`.
+- **Functions on indexed columns in `WHERE`.** The index cannot be used.
+- **Wrong column order in a composite index.**
+- **`SELECT *` in production queries.** It prevents index-only scans and sends unneeded data.
+- **Large `OFFSET` pagination.** The database still reads all skipped rows.
+
+## How to answer in the interview
+
+_Q: How do you find the second highest salary?_
+A: The simple way is `SELECT MAX(salary)` where salary is less than the overall maximum. It handles ties and returns `NULL` if there is no second value. For the Nth highest, or per department, I use `DENSE_RANK()` in a subquery and filter on the rank. I use `DENSE_RANK` so that equal salaries share the same rank.
+
+_Q: What is the difference between `WHERE` and `HAVING`?_
+A: `WHERE` filters individual rows before grouping, so it cannot use aggregates like `COUNT`. `HAVING` filters groups after `GROUP BY`, so it can. For performance, I filter as much as possible in `WHERE`, because it reduces the rows before the grouping work.
+
+_Q: How do you decide the column order in a composite index?_
+A: An index works from left to right, so a query must filter on the first column to use it. I put the columns used with equality first, and a range column like a date last. I also check the most frequent queries, because one well-designed index can serve several of them. Then I confirm with `EXPLAIN ANALYZE`.
+
+_Q: A query is slow. How do you investigate?_
+A: First I run `EXPLAIN ANALYZE` to see the real plan and timings. I look for sequential scans on large tables, a big difference between estimated and actual rows, and sorts on disk. Usually the fix is a better index, rewriting the query, or updating statistics. I also check that the query does not run many times in a loop from the application, like an N+1 problem.
+
+_Q: What is the difference between `ROW_NUMBER`, `RANK` and `DENSE_RANK`?_
+A: All three number rows in a window, but they handle ties differently. `ROW_NUMBER` always gives unique numbers, even for ties. `RANK` gives ties the same number and then skips, like 1, 2, 2, 4. `DENSE_RANK` gives ties the same number without gaps, like 1, 2, 2, 3.
+
+_Q: What is MVCC?_
+A: MVCC means the database keeps several versions of a row. When a transaction updates a row, it creates a new version, and other transactions still read the old committed version. So readers and writers do not block each other, which is good for concurrency. In PostgreSQL, old versions are cleaned later by VACUUM.
+
+## Words to know
+
+| Term            | Meaning                                                             |
+| --------------- | ------------------------------------------------------------------- |
+| Anti-join       | Find rows with no match in another table.                           |
+| CTE             | Common Table Expression: a named subquery with `WITH`.              |
+| Window function | A calculation over related rows that keeps every row.               |
+| Index           | A sorted structure that helps find rows fast.                       |
+| Composite index | An index on several columns.                                        |
+| Covering index  | An index that has all columns the query needs.                      |
+| Selectivity     | How few rows a filter matches. High selectivity = good for indexes. |
+| Execution plan  | The steps the database chooses to run a query.                      |
+| MVCC            | Keeping several row versions so readers and writers do not block.   |
+| Deadlock        | Two transactions wait for each other's locks.                       |
+| Bloat           | Wasted space from old row versions that are not cleaned up.         |
+| Denormalization | Copying data on purpose to make reads faster.                       |

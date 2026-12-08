@@ -1,188 +1,266 @@
 # Core Spring: DI, scopes, lifecycle, CGLIB vs JDK proxying
 
-Spring is the dominant Java framework. The core abstraction is the **container** — a registry that creates objects (beans), wires their dependencies, applies cross-cutting concerns, and manages their lifecycle. Senior interviews test whether you understand what the container does for you and what to do when its magic surprises you.
+## In one line
 
-## Dependency injection — the foundation
+Spring creates your objects (beans), connects them together (dependency injection), and wraps them in proxies to add features like transactions and security.
 
-Dependency Injection (DI) means an object **declares** what it needs; the container **provides** it. The class does not call `new`, does not pull from a static factory, does not know how dependencies are constructed.
+## Why interviewers ask this
 
-**Three injection styles**:
+- Almost every Java backend job uses Spring Boot, so these questions come in every round.
+- Many real bugs come from not knowing how Spring works inside. The famous one: "Why does my `@Transactional` not work?"
+- At 4–6 years, interviewers expect you to explain proxies, bean lifecycle and auto-configuration, not just list annotations.
+
+## Dependency injection
+
+**Inversion of Control (IoC)** means you do not create your dependencies with `new`. The Spring **container** creates them and gives them to you. This is called **dependency injection (DI)**.
 
 ```java
-// 1. Constructor injection — preferred
 @Service
-class OrderService {
-    private final InventoryService inventory;
-    private final PaymentGateway payments;
+public class OrderService {
+    private final PaymentClient paymentClient;
+    private final OrderRepository repo;
 
-    public OrderService(InventoryService inventory, PaymentGateway payments) {
-        this.inventory = inventory;
-        this.payments = payments;
+    // Constructor injection. @Autowired is optional with one constructor.
+    public OrderService(PaymentClient paymentClient, OrderRepository repo) {
+        this.paymentClient = paymentClient;
+        this.repo = repo;
     }
-}
-
-// 2. Setter injection — for optional dependencies
-@Component
-class CacheService {
-    private MetricsClient metrics;
-
-    @Autowired(required = false)
-    public void setMetrics(MetricsClient metrics) { this.metrics = metrics; }
-}
-
-// 3. Field injection — discouraged
-@Service
-class BadService {
-    @Autowired private InventoryService inventory;   // hard to test, no immutability
 }
 ```
 
-**Always prefer constructor injection**:
+### Why DI helps
 
-- Dependencies are required and explicit at construction time.
-- Fields can be `final`, so the object is immutable after construction.
-- No reflection-based test setup needed — pass mocks directly.
-- Circular dependencies fail loudly at startup instead of mysteriously at runtime.
+- Classes depend on interfaces, not on concrete classes, so the code is **loosely coupled**.
+- In tests, you can pass a mock or a fake into the constructor.
+- Spring manages the object's life, so you get features like transactions for free.
+
+### Three types of injection
+
+| Type        | Example                         | Recommendation                                    |
+| ----------- | ------------------------------- | ------------------------------------------------- |
+| Constructor | Dependencies in the constructor | **Use this.** Fields can be `final`, easy to test |
+| Setter      | `@Autowired` on a setter        | Only for optional dependencies                    |
+| Field       | `@Autowired` on a private field | Avoid. Hard to test, hides dependencies           |
+
+### When there are two beans of the same type
+
+- `@Primary` marks the default bean.
+- `@Qualifier("name")` picks a specific bean at the injection point.
+- You can also inject `List<PaymentClient>` to get all of them.
+
+### Circular dependencies
+
+- A circular dependency is when bean A needs B and B needs A.
+- Since Spring Boot 2.6, they are **not allowed by default**, and startup fails.
+- The fix is a better design: move the shared logic to a third bean, or use events.
+
+## The ApplicationContext
+
+- The `ApplicationContext` is the Spring container. It holds all bean definitions and created beans.
+- At startup, Spring scans packages (`@ComponentScan`) and reads `@Configuration` classes.
+- It builds **bean definitions** (recipes), then creates singleton beans in the right order.
+
+### Stereotype annotations
+
+| Annotation        | Layer           | Extra behaviour                                            |
+| ----------------- | --------------- | ---------------------------------------------------------- |
+| `@Component`      | General         | None                                                       |
+| `@Service`        | Business logic  | None (only shows intent)                                   |
+| `@Repository`     | Data access     | Translates DB exceptions to Spring's `DataAccessException` |
+| `@Controller`     | Web (views)     | Handles requests                                           |
+| `@RestController` | Web (JSON APIs) | `@Controller` + `@ResponseBody`                            |
 
 ## Bean scopes
 
-| Scope         | Lifetime                                     | Use                               |
-| ------------- | -------------------------------------------- | --------------------------------- |
-| `singleton`   | One per container (default)                  | Stateless services, repositories  |
-| `prototype`   | New instance on every injection or `getBean` | Stateful builders, mutable config |
-| `request`     | One per HTTP request                         | Request-scoped state              |
-| `session`     | One per HTTP session                         | User-scoped state                 |
-| `application` | One per ServletContext                       | App-wide singletons               |
-| `websocket`   | One per WebSocket session                    | WS-scoped state                   |
+| Scope         | One instance per           | Typical use                      |
+| ------------- | -------------------------- | -------------------------------- |
+| `singleton`   | Container (**default**)    | Services, repositories, clients  |
+| `prototype`   | Every time it is requested | Stateful helper objects          |
+| `request`     | HTTP request               | Request-specific data (web apps) |
+| `session`     | HTTP session               | User session data (web apps)     |
+| `application` | `ServletContext`           | Rarely used                      |
 
-```java
-@Component
-@Scope("prototype")
-class CommandBuilder { ... }
-```
+### Singleton beans must be thread-safe
 
-**Trap**: a singleton holding a reference to a prototype only gets one instance — the prototype is created once at injection time, not on each access. Use `Provider<CommandBuilder>` or method injection if you need a fresh prototype on every call.
+- One singleton instance serves **all** requests at the same time.
+- So never keep request data in a field of a singleton bean. Keep it in local variables.
+
+### Prototype inside a singleton
+
+- If a singleton gets a prototype bean through its constructor, it gets **only one** instance, created once.
+- To get a new instance each time, inject `ObjectProvider<MyBean>` and call `getObject()`.
 
 ## Bean lifecycle
 
 ```mermaid
-flowchart LR
-  Inst["Instantiate (constructor)"] --> Pop["Populate dependencies"]
-  Pop --> Aware["Apply *Aware callbacks (BeanNameAware, ApplicationContextAware)"]
-  Aware --> Pre["BeanPostProcessor.postProcessBeforeInitialization"]
-  Pre --> Init["@PostConstruct / afterPropertiesSet / init-method"]
-  Init --> Post["BeanPostProcessor.postProcessAfterInitialization (proxies wrap here)"]
-  Post --> Ready["Bean ready for injection"]
-  Ready --> Destroy["@PreDestroy / destroy-method on shutdown"]
+flowchart TB
+  A["1. Create instance (constructor)"] --> B["2. Inject dependencies"]
+  B --> C["3. Aware callbacks (BeanNameAware, ...)"]
+  C --> D["4. BeanPostProcessor: before init"]
+  D --> E["5. @PostConstruct, then afterPropertiesSet()"]
+  E --> F["6. BeanPostProcessor: after init (proxies created here)"]
+  F --> G["7. Bean is ready to use"]
+  G --> H["8. On shutdown: @PreDestroy, destroy()"]
 ```
 
-Two lifecycle hooks worth knowing:
-
-- `@PostConstruct` — called after dependencies are injected. Use for initialisation that needs the wired state.
-- `@PreDestroy` — called on graceful shutdown. Use for releasing resources.
+- `@PostConstruct`: run setup after all dependencies are injected. Example: load a cache.
+- `@PreDestroy`: clean up before shutdown. Example: close a connection.
+- A **`BeanPostProcessor`** can change or wrap any bean. Spring uses this step to create **proxies** for `@Transactional`, `@Async`, `@Cacheable` and security.
+- Prototype beans do **not** get `@PreDestroy` calls. Spring does not track them after creation.
 
 ## How `@Configuration` and `@Bean` work
 
 ```java
 @Configuration
-class AppConfig {
+public class AppConfig {
     @Bean
-    public DataSource dataSource() {
-        return new HikariDataSource(...);
-    }
+    public Clock clock() { return Clock.systemUTC(); }
 
     @Bean
-    public OrderService orderService() {
-        return new OrderService(dataSource(), ...);   // calls dataSource() — same instance returned
+    public InvoiceService invoiceService() {
+        return new InvoiceService(clock());   // returns the same Clock bean
     }
 }
 ```
 
-The compiler-generated subclass of `AppConfig` (CGLIB-proxied) intercepts `dataSource()` and returns the cached singleton — even though it looks like a normal method call. Without that interception, you would get two separate `DataSource` instances.
+- Spring creates a **CGLIB subclass** of a `@Configuration` class.
+- When one `@Bean` method calls another, the subclass returns the existing singleton bean instead of creating a new object.
+- With `@Configuration(proxyBeanMethods = false)`, there is no subclass. Startup is a bit faster, but calling `clock()` creates a new object. Spring Boot's own auto-configurations use this mode.
 
-## AOP and proxies — the source of "Why doesn't `@Transactional` work?" bugs
+## AOP and proxies
 
-Spring applies cross-cutting concerns (transactions, security, caching, retries) using **proxies**. When you inject a bean annotated with `@Transactional`, Spring gives you a proxy that wraps the real bean.
+**AOP (Aspect-Oriented Programming)** adds behaviour around your methods without changing their code. Examples: transactions, caching, security checks, logging.
+
+Spring does this with a **proxy**: an object that wraps your bean. Other beans call the proxy, and the proxy calls your method.
 
 ```mermaid
-flowchart LR
-  Caller["Caller injects @Service bean"] --> Proxy["Proxy: starts transaction → calls real method → commits / rolls back"]
-  Proxy --> Real["Real bean: business logic"]
+sequenceDiagram
+  participant C as Controller
+  participant P as Proxy
+  participant S as OrderService (real)
+  C->>P: placeOrder()
+  P->>P: start transaction
+  P->>S: placeOrder()
+  S-->>P: return
+  P->>P: commit (or rollback on exception)
+  P-->>C: return
 ```
 
-Two proxy mechanisms:
+### JDK proxy vs CGLIB proxy
 
-- **JDK dynamic proxy** — uses `java.lang.reflect.Proxy`. Works only for **interfaces**. Default when the bean implements an interface.
-- **CGLIB proxy** — generates a subclass of the bean class via bytecode. Works for plain classes. Spring uses this when no interface is implemented (or when `proxyTargetClass=true`).
+| Type              | How it works                                    | Limits                                                      |
+| ----------------- | ----------------------------------------------- | ----------------------------------------------------------- |
+| JDK dynamic proxy | Implements the same **interface**               | Works only through interfaces                               |
+| CGLIB proxy       | Creates a **subclass** of your class at runtime | Cannot proxy `final` classes or `final` / `private` methods |
 
-| Aspect                   | JDK Proxy | CGLIB Proxy          |
-| ------------------------ | --------- | -------------------- |
-| Requires interface       | Yes       | No                   |
-| Works on `final` classes | N/A       | No (cannot subclass) |
-| Final methods proxied    | N/A       | No (cannot override) |
-| Constructor called twice | No        | Yes (proxy + target) |
-| Generation cost          | Cheap     | More expensive       |
+- Spring Boot uses **CGLIB by default**, even when the bean has an interface.
 
 ### The self-invocation trap
 
 ```java
 @Service
-class OrderService {
-    public void create(Order o) {
-        // ...
-        finalize(o);      // ← BUG: bypasses the proxy, no transaction starts
+public class OrderService {
+    public void placeOrders(List<Order> orders) {
+        orders.forEach(this::saveOne);   // calls this, not the proxy
     }
 
     @Transactional
-    public void finalize(Order o) { ... }
+    public void saveOne(Order order) { ... }   // no transaction here!
 }
 ```
 
-`this.finalize()` is a direct method call inside the same instance. The proxy is bypassed. `@Transactional` does nothing. **Same applies to `@Async`, `@Cacheable`, `@Retryable`, `@PreAuthorize`** — anything proxy-driven.
+- `this.saveOne()` calls the method directly on the real object. It **skips the proxy**, so there is no transaction.
+- The same problem affects `@Async`, `@Cacheable` and `@Retryable`.
+- **Fixes**: move the method to another bean (best), or put `@Transactional` on the outer method.
+- Annotations on `private` methods also do nothing, because the proxy cannot override them.
 
-Fixes:
+## Spring Boot
 
-- Move the method to another bean.
-- Inject `self` (the proxy) and call `self.finalize()`.
-- Use AspectJ weaving instead of proxies (compile-time or load-time bytecode modification — annotations work everywhere).
+Spring Boot is Spring with **sensible defaults**. It sets up most things for you.
 
-## Spring Boot — opinionated startup
+### `@SpringBootApplication`
 
-Spring Boot adds **auto-configuration**: based on what is on the classpath, the framework wires sensible defaults. Add `spring-boot-starter-data-jpa` and you get a `DataSource`, `EntityManagerFactory`, transaction manager, and Hibernate without writing a single bean definition.
+It combines three annotations:
 
-Customisation paths:
+- `@Configuration`: this class can define beans.
+- `@EnableAutoConfiguration`: turn on auto-configuration.
+- `@ComponentScan`: scan this package and its sub-packages for components.
 
-- `application.yml` / `application.properties` for property-driven config.
-- `@ConfigurationProperties` for type-safe binding to Java records.
-- `@Conditional*` annotations to enable beans only when certain classes/properties are present.
+### How auto-configuration works
 
-## Common pitfalls
+```mermaid
+flowchart LR
+  Start["App starts"] --> Read["Read the list of auto-configurations from the classpath"]
+  Read --> Cond["Check conditions on each one"]
+  Cond -->|conditions true| Create["Create the beans"]
+  Cond -->|conditions false| Skip["Skip"]
+```
 
-- **Field injection in production code**. Hard to test, prevents `final`, hides circular dependencies.
-- **Singleton holding mutable state**. One instance, many threads. Either make state immutable, or use a concurrent collection, or change the scope.
-- **Self-invocation bypasses proxies**. The whole class of "annotation does nothing" bugs traces back to this.
-- **Injecting a `Logger` via `@Autowired`**. Use `LoggerFactory.getLogger(getClass())` directly — loggers are not Spring beans.
-- **Mixing Lombok `@RequiredArgsConstructor` with `@Configuration`**. Confusing for new readers and surprises Spring's bean processing in some configurations.
+- Each starter lists its auto-configuration classes in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
+- Each auto-configuration has **conditions**, for example:
+  - `@ConditionalOnClass(DataSource.class)`: only if the class is on the classpath.
+  - `@ConditionalOnMissingBean`: only if you did not define your own bean.
+  - `@ConditionalOnProperty("feature.enabled")`: only if a property is set.
+- So when you define your own bean, Boot's default **backs off**.
+- To see what was applied and why, start with `--debug`, or check the `/actuator/conditions` endpoint.
 
-## Interview answers
+### Starters
 
-_Q: Why prefer constructor injection over field injection?_
-A: Required dependencies are explicit and the bean cannot be constructed without them. Fields can be `final`, so the object is immutable after construction. Tests work without reflection — pass mocks directly to the constructor. Circular dependencies fail at startup instead of at runtime.
+- A **starter** is one dependency that brings a set of libraries and their auto-configuration.
+- Examples: `spring-boot-starter-web`, `spring-boot-starter-data-jpa`, `spring-boot-starter-security`.
 
-_Q: When would you use a prototype scope?_
-A: For stateful objects you want fresh on each injection — command builders, reusable visitor walkers with per-walk state, transient form-binding objects. Singletons cannot hold per-call state safely; prototypes can.
+## Spring Boot 4 and Spring Framework 7
 
-_Q: Why does `@Transactional` sometimes silently do nothing?_
-A: Self-invocation bypasses the proxy. `this.foo()` from inside the same class skips the proxy that adds transaction handling. The fix is to invoke through the proxy — split into a separate bean, inject `self`, or use AspectJ.
+Spring Boot 4 (released November 2025) runs on Spring Framework 7.
 
-_Q: When does Spring use CGLIB instead of JDK dynamic proxies?_
-A: When the bean class does not implement an interface, or when configured explicitly with `@EnableTransactionManagement(proxyTargetClass=true)`, or for `@Configuration` classes (always CGLIB — needed to intercept `@Bean` method calls).
+- **Java 17 is the minimum**, and Java 25 is fully supported.
+- **Jakarta EE 11**: packages are `jakarta.*`, not `javax.*` (this started in Boot 3).
+- **Null-safety with JSpecify** annotations, which helps IDEs and Kotlin find null bugs.
+- **Built-in API versioning** for REST endpoints (covered in the REST API Design topic).
+- **HTTP service clients**: you write a Java interface with `@HttpExchange`, and Spring creates the client.
+- **Resilience in core Spring**: `@Retryable` and `@ConcurrencyLimit` without extra libraries.
+- **Smaller, modular auto-configuration jars**, so apps load less unused code.
 
-_Q: How does Spring resolve circular dependencies between two singletons?_
-A: With setter or field injection it can succeed via early reference exposure (the half-built bean is exposed during creation, populated later). With constructor injection, it fails at startup with a clear error. Constructor injection is preferred precisely because it surfaces the problem immediately.
+## Common mistakes
 
-_Q: What is the difference between `@Component`, `@Service`, `@Repository`, `@Controller`?_
-A: All four are stereotype annotations marking classes for component scanning. `@Component` is generic. `@Service` documents a service-layer bean. `@Repository` adds exception translation (database errors → Spring's `DataAccessException`). `@Controller` marks a Spring MVC controller. Functionally similar; choose for documentation and convention.
+- **Field injection.** It hides dependencies and makes testing hard. Use constructor injection.
+- **Calling a `@Transactional` method from the same class.** The call skips the proxy, so there is no transaction.
+- **Putting `@Transactional` on `private` or `final` methods.** The proxy cannot intercept them.
+- **Keeping request data in fields of singleton beans.** All requests share the same instance, so data mixes between users.
+- **Injecting a prototype into a singleton and expecting new instances.** Use `ObjectProvider`.
+- **Fixing circular dependencies with `@Lazy` everywhere.** It hides a design problem.
 
-_Q: How would you test a Spring service?_
-A: For unit tests, instantiate the class directly with mocked dependencies — no Spring context needed because of constructor injection. For slice tests, use `@WebMvcTest`, `@DataJpaTest`, or `@JsonTest` to bring up only the slice you need. For full integration, `@SpringBootTest` boots the whole context.
+## How to answer in the interview
+
+_Q: What is dependency injection, and why use constructor injection?_
+A: Dependency injection means the Spring container creates the objects my class needs and passes them in, instead of my class creating them with `new`. This keeps classes loosely coupled and easy to test. I use constructor injection because the dependencies can be `final`, they are clearly visible, and in a unit test I can pass mocks directly without Spring.
+
+_Q: Explain the Spring bean lifecycle._
+A: Spring first creates the instance and injects its dependencies. Then it runs `BeanPostProcessor` hooks and init methods like `@PostConstruct`. In the last post-processor step, Spring may wrap the bean in a proxy, for example for `@Transactional`. Then the bean is ready, and on shutdown Spring calls `@PreDestroy`.
+
+_Q: Why does `@Transactional` sometimes not work?_
+A: `@Transactional` works through a proxy, so only calls that go through the proxy get a transaction. If a method in the same class calls another `@Transactional` method with `this`, the call skips the proxy. It also does not work on `private` or `final` methods. The clean fix is to move the transactional method into a separate bean.
+
+_Q: What is the difference between a JDK proxy and a CGLIB proxy?_
+A: A JDK dynamic proxy implements the same interface as the bean, so it only works through interfaces. A CGLIB proxy creates a subclass of the class at runtime, so it also works without an interface. The trade-off is that CGLIB cannot proxy `final` classes or `final` methods. Spring Boot uses CGLIB by default.
+
+_Q: How does Spring Boot auto-configuration work?_
+A: Each starter lists auto-configuration classes in a file on the classpath. At startup, Spring Boot checks the conditions on each class, like `@ConditionalOnClass` or `@ConditionalOnMissingBean`. If the conditions are true, it creates the default beans. If I define my own bean, the default backs off, and I can see all decisions in the conditions report.
+
+_Q: Are singleton beans thread-safe?_
+A: Not automatically. A singleton bean is one instance shared by all requests at the same time. So it is safe only if it has no mutable state, which is the normal case for services. If I need request data, I keep it in local variables or method parameters, not in fields.
+
+## Words to know
+
+| Term               | Meaning                                                                    |
+| ------------------ | -------------------------------------------------------------------------- |
+| IoC                | Inversion of Control: the framework creates and connects objects.          |
+| Bean               | An object created and managed by the Spring container.                     |
+| ApplicationContext | The Spring container that holds all beans.                                 |
+| Loose coupling     | Classes depend on interfaces, so parts can change independently.           |
+| Proxy              | A wrapper object that adds behaviour before and after a method call.       |
+| AOP                | Adding behaviour (like transactions) around methods without changing them. |
+| CGLIB              | A library that creates subclasses at runtime for proxies.                  |
+| BeanPostProcessor  | A hook that can change or wrap beans during startup.                       |
+| Auto-configuration | Spring Boot's default beans, created based on conditions.                  |
+| Starter            | One dependency that brings libraries plus their auto-configuration.        |

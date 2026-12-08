@@ -1,208 +1,270 @@
 # Data & Transactions: JPA, JPQL, isolation, propagation, N+1 problem
 
-JPA (Jakarta Persistence API) maps Java objects to relational tables. **Hibernate** is the most-used implementation. The framework promises that you write Java and it generates SQL — but the abstraction leaks, and senior engineers spend a lot of time **looking at the actual SQL** to debug performance.
+## In one line
+
+JPA maps Java objects to database tables, and Hibernate is the usual implementation. Transactions make a group of database changes succeed or fail together.
+
+## Why interviewers ask this
+
+- Almost every Spring Boot service uses JPA, and most performance problems come from bad queries.
+- The **N+1 problem** and `@Transactional` behaviour are asked in nearly every backend interview.
+- Data bugs, like lost updates or wrong rollbacks, cost real money, so interviewers check that you understand isolation and locking.
+
+## JPA, Hibernate and Spring Data JPA
+
+| Layer           | What it is                                                             |
+| --------------- | ---------------------------------------------------------------------- |
+| JPA             | The standard API (`jakarta.persistence`): annotations, `EntityManager` |
+| Hibernate       | The most used JPA implementation. Spring Boot 4 uses Hibernate 7       |
+| Spring Data JPA | Repositories on top of JPA, like `JpaRepository`, with less code       |
+
+## The persistence context
+
+- The **persistence context** is a cache of entities inside one transaction (or one `EntityManager`).
+- Inside it, each database row is **one** Java object. Loading the same ID twice returns the same object.
+- **Dirty checking**: when the transaction ends, Hibernate compares managed entities with their original state and writes the changes. You do not need to call `save()` on a managed entity.
+- **Flush** means sending the pending SQL to the database. It happens before commit, and before some queries.
 
 ## Entity lifecycle states
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Transient: new Entity()
-    Transient --> Managed: persist()
-    Managed --> Detached: detach() / clear() / close()
-    Detached --> Managed: merge()
-    Managed --> Removed: remove()
-    Removed --> [*]: flush + commit
+  [*] --> Transient: new Order()
+  Transient --> Managed: persist()
+  Managed --> Detached: transaction ends / detach()
+  Detached --> Managed: merge()
+  Managed --> Removed: remove()
+  Removed --> [*]: commit
 ```
 
-| State     | Meaning                                               |
-| --------- | ----------------------------------------------------- |
-| Transient | New object, not yet known to the persistence context  |
-| Managed   | In persistence context; changes are auto-flushed      |
-| Detached  | Was managed; persistence context is closed or cleared |
-| Removed   | Marked for deletion on next flush                     |
+| State     | Meaning                                                              |
+| --------- | -------------------------------------------------------------------- |
+| Transient | A new object. JPA does not know about it.                            |
+| Managed   | Tracked by the persistence context. Changes are saved automatically. |
+| Detached  | Was managed, but the context is closed. Changes are not tracked.     |
+| Removed   | Marked for delete. It is deleted on flush.                           |
 
-The persistence context (the `EntityManager`) is essentially a write-behind cache + dirty-checking engine. Mutate a managed entity → on commit (or flush), Hibernate compares to the loaded snapshot and issues `UPDATE` for changed columns only.
+## Queries
 
-## JPQL vs native SQL
+| Option                            | Example                                          | Use it for                            |
+| --------------------------------- | ------------------------------------------------ | ------------------------------------- |
+| Derived query                     | `findByEmailAndActiveTrue(String email)`         | Simple filters                        |
+| JPQL (`@Query`)                   | `select o from Order o where o.status = :status` | Queries on entities, portable         |
+| Native SQL                        | `@Query(value = "...", nativeQuery = true)`      | DB-specific features, complex reports |
+| Projections (interface or record) | `List<OrderSummary> findByCustomerId(...)`       | Read only the columns you need        |
+| Criteria API / Specifications     | Built in code                                    | Dynamic filters from a search form    |
 
-```java
-// JPQL — queries entities, not tables
-List<Order> recent = em.createQuery(
-    "SELECT o FROM Order o WHERE o.status = :status", Order.class)
-    .setParameter("status", OrderStatus.NEW)
-    .getResultList();
+- **JPQL** works on entity and field names, not table and column names.
+- **DTO projections** are faster for read-only screens, because Hibernate does not track the results.
 
-// Native SQL — queries tables, raw SQL
-List<Object[]> stats = em.createNativeQuery(
-    "SELECT date_trunc('day', created_at), COUNT(*) " +
-    "FROM orders GROUP BY 1")
-    .getResultList();
-```
+## Fetching and the N+1 problem
 
-| Choice                 | When                                                |
-| ---------------------- | --------------------------------------------------- |
-| JPQL                   | Domain-level queries, portable across DBs           |
-| Criteria API           | Dynamic queries built at runtime (search filters)   |
-| Native SQL             | Database-specific features (window functions, CTEs) |
-| `@Query` (Spring Data) | Declarative repository methods                      |
+### Default fetch types
 
-## Fetching strategies — the N+1 problem
+| Relationship                | Default |
+| --------------------------- | ------- |
+| `@ManyToOne`, `@OneToOne`   | `EAGER` |
+| `@OneToMany`, `@ManyToMany` | `LAZY`  |
 
-This is the single most important JPA concept to master.
+**Best practice**: make every relationship `LAZY`, and load what you need per query.
+
+### What N+1 is
 
 ```java
-@Entity
-class Order {
-    @Id Long id;
-    @ManyToOne(fetch = FetchType.LAZY)
-    Customer customer;
-    @OneToMany(mappedBy = "order", fetch = FetchType.LAZY)
-    List<LineItem> items;
-}
-
-// Naive controller code
-List<Order> orders = orderRepo.findAll();         // 1 query
+List<Order> orders = orderRepo.findAll();          // 1 query
 for (Order o : orders) {
-    log.info("{} {}", o.getCustomer().getName(),  // N queries (one per order)
-                       o.getItems().size());      // N more queries
+    o.getCustomer().getName();                      // 1 query per order
 }
 ```
 
-For 100 orders, that is **1 + 100 + 100 = 201 queries**. The classic N+1 disaster — pages that load in milliseconds against test data and time out in production.
+- 1 query loads N orders, then N more queries load each customer.
+- With 1,000 orders, that is 1,001 queries. Each one is fast, but together they are very slow.
+- You find it by turning on SQL logs, or by counting queries in tests.
 
-**Fixes**:
+### How to fix N+1
 
 ```java
-// 1. Fetch join — single query
-@Query("SELECT o FROM Order o JOIN FETCH o.customer WHERE o.id IN :ids")
-List<Order> findWithCustomer(@Param("ids") List<Long> ids);
+// Fix 1: JOIN FETCH loads orders and customers in one query.
+@Query("select o from Order o join fetch o.customer where o.status = :status")
+List<Order> findWithCustomer(Status status);
 
-// 2. Entity graph — declarative
-@EntityGraph(attributePaths = {"customer", "items"})
-@Query("SELECT o FROM Order o WHERE o.status = :status")
-List<Order> findActive(@Param("status") OrderStatus status);
-
-// 3. @BatchSize on the association — automatic IN-clause batching
-@OneToMany(mappedBy = "order")
-@BatchSize(size = 50)
-List<LineItem> items;
-
-// 4. Project to a DTO — bypass entity graph entirely
-record OrderSummary(Long id, String customerName, int itemCount) {}
-
-@Query("""
-    SELECT new com.example.OrderSummary(o.id, o.customer.name, SIZE(o.items))
-    FROM Order o WHERE o.status = :status
-""")
-List<OrderSummary> summary(@Param("status") OrderStatus status);
+// Fix 2: EntityGraph, same idea with an annotation.
+@EntityGraph(attributePaths = "customer")
+List<Order> findByStatus(Status status);
 ```
 
-**Always log the actual SQL** during development. Hibernate's `show-sql=true` plus `format-sql=true` plus `use-sql-comments=true` reveals what is actually being executed.
+- **Batch fetching**: `hibernate.default_batch_fetch_size=50` loads lazy items in groups with `IN (...)`. This turns N queries into about N/50.
+- **DTO projection**: select only the fields you need in one query.
+- Be careful: `JOIN FETCH` on a collection plus pagination makes Hibernate paginate **in memory**. For paging, load the IDs first, then fetch the details.
+
+### `LazyInitializationException`
+
+- It happens when you access a lazy field **after** the persistence context is closed.
+- Fix it by fetching the data inside the transaction (`JOIN FETCH`, `EntityGraph`, or a DTO).
+- Spring Boot's `spring.jpa.open-in-view` is `true` by default. It keeps the context open during the whole web request, so lazy loading works in the controller. But it hides N+1 problems and holds a DB connection longer. Many teams set it to `false`.
 
 ## Transactions
 
-A transaction is a unit of work that either fully succeeds or fully fails. JPA + Spring make it almost invisible — but knowing the dials matters.
+A **transaction** groups several operations so they all succeed or all fail. Its guarantees are called **ACID**:
+
+- **Atomicity**: all or nothing.
+- **Consistency**: rules and constraints stay valid.
+- **Isolation**: concurrent transactions do not see each other's partial work.
+- **Durability**: once committed, data is saved, even after a crash.
+
+### `@Transactional` in Spring
+
+```java
+@Service
+class TransferService {
+    @Transactional
+    public void transfer(long fromId, long toId, BigDecimal amount) {
+        Account from = repo.findById(fromId).orElseThrow();
+        Account to = repo.findById(toId).orElseThrow();
+        from.withdraw(amount);
+        to.deposit(amount);          // dirty checking saves both on commit
+    }
+}
+```
+
+- It works through a **proxy**, so self-invocation and `private` methods do not work (see Core Spring).
+- Put it on the **service layer**, not on controllers or repositories.
+- Use `@Transactional(readOnly = true)` for read methods. Hibernate skips dirty checking, and some setups send reads to a replica.
+- Keep transactions **short**. Never call a slow external API inside a transaction, because it holds a DB connection and locks.
 
 ### Isolation levels
 
-| Level            | Prevents             | Allows                         |
-| ---------------- | -------------------- | ------------------------------ |
-| READ UNCOMMITTED | (nothing)            | Dirty reads                    |
-| READ COMMITTED   | Dirty reads          | Non-repeatable reads, phantoms |
-| REPEATABLE READ  | Non-repeatable reads | Phantom reads                  |
-| SERIALIZABLE     | All anomalies        | Lowest concurrency             |
+| Read problem        | What it means                                             |
+| ------------------- | --------------------------------------------------------- |
+| Dirty read          | You read data another transaction has not committed yet.  |
+| Non-repeatable read | You read the same row twice and get different values.     |
+| Phantom read        | You run the same query twice and get new or missing rows. |
 
-- **Dirty read**: read uncommitted data that another transaction may roll back.
-- **Non-repeatable read**: read same row twice, get different values (another tx committed an update in between).
-- **Phantom read**: same range query returns different row sets (another tx inserted matching rows).
+| Isolation level  | Dirty read | Non-repeatable read | Phantom read                                                       |
+| ---------------- | ---------- | ------------------- | ------------------------------------------------------------------ |
+| READ UNCOMMITTED | Possible   | Possible            | Possible                                                           |
+| READ COMMITTED   | No         | Possible            | Possible                                                           |
+| REPEATABLE READ  | No         | No                  | Possible (the standard says so; MySQL and PostgreSQL prevent most) |
+| SERIALIZABLE     | No         | No                  | No                                                                 |
 
-PostgreSQL defaults to READ COMMITTED. MySQL InnoDB defaults to REPEATABLE READ.
+- **PostgreSQL** and **Oracle** default to READ COMMITTED. **MySQL (InnoDB)** defaults to REPEATABLE READ.
+- Higher isolation is safer but slower, because of more locking or more failed transactions.
+- Most apps stay on READ COMMITTED and use **locking** for the few places that need it.
 
-### Propagation behavior
+### Propagation
 
-What happens when a `@Transactional` method calls another `@Transactional` method?
+Propagation decides what happens when a `@Transactional` method calls another one.
 
-| Propagation          | Behaviour                                            |
-| -------------------- | ---------------------------------------------------- |
-| `REQUIRED` (default) | Join existing transaction or create one              |
-| `REQUIRES_NEW`       | Suspend current transaction, start a fresh one       |
-| `SUPPORTS`           | Use existing transaction if present, otherwise none  |
-| `NOT_SUPPORTED`      | Suspend current transaction, run without one         |
-| `MANDATORY`          | Must be in an existing transaction or throw          |
-| `NEVER`              | Must not be in a transaction or throw                |
-| `NESTED`             | Save-point inside existing transaction (not all DBs) |
+| Propagation          | Behaviour                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| `REQUIRED` (default) | Join the current transaction, or start a new one if none exists.                      |
+| `REQUIRES_NEW`       | Pause the current transaction and start a separate one.                               |
+| `NESTED`             | Run inside the current transaction with a savepoint. Can roll back only its own part. |
+| `SUPPORTS`           | Join a transaction if there is one; otherwise run without one.                        |
+| `MANDATORY`          | Must run inside an existing transaction, or it throws.                                |
+| `NOT_SUPPORTED`      | Pause any transaction and run without one.                                            |
+| `NEVER`              | Throws if a transaction exists.                                                       |
 
-```java
-@Transactional
-public void placeOrder(Order o) {
-    inventory.reserve(o);
-    try {
-        audit.log(o);                 // call into another bean
-    } catch (Exception ignored) { }
-    payment.charge(o);
-}
-
-// In AuditService — runs in its own tx so failures here don't roll back the order
-@Transactional(propagation = REQUIRES_NEW)
-public void log(Order o) { ... }
-```
+- Typical `REQUIRES_NEW` use: write an **audit log** that must be saved even if the main transaction rolls back.
+- The trade-off: `REQUIRES_NEW` uses a **second DB connection**. Under load, this can empty the connection pool.
 
 ### Rollback rules
 
-By default, Spring rolls back on **unchecked** exceptions (`RuntimeException`, `Error`) and **commits** on checked exceptions. Customise:
+- By default, Spring rolls back on **unchecked exceptions** (`RuntimeException`) and `Error`.
+- It does **not** roll back on **checked exceptions**. Use `@Transactional(rollbackFor = Exception.class)` if you need that.
+- If you catch an exception inside the method and do not rethrow it, the transaction **commits**.
+- If an inner `REQUIRED` method throws and the outer method catches it, the commit fails with `UnexpectedRollbackException`, because the shared transaction was already marked rollback-only.
+
+## Locking
+
+### Optimistic locking
 
 ```java
-@Transactional(rollbackFor = IOException.class)
-public void process() throws IOException { ... }
+@Entity
+class Product {
+    @Id Long id;
+    int stock;
+    @Version long version;   // Hibernate checks and increments this
+}
 ```
+
+- Each update runs `... WHERE id = ? AND version = ?`.
+- If another transaction changed the row first, no row matches, and Hibernate throws `OptimisticLockException`.
+- You then retry or show "data changed, please reload".
+- **Use it** when conflicts are rare. No database locks are held.
+
+### Pessimistic locking
+
+```java
+@Lock(LockModeType.PESSIMISTIC_WRITE)       // SELECT ... FOR UPDATE
+@Query("select a from Account a where a.id = :id")
+Optional<Account> findForUpdate(long id);
+```
+
+- The row is **locked** until the transaction ends. Other writers wait.
+- **Use it** when conflicts are common and retries are expensive, like account balances.
+- The trade-off: less concurrency and a risk of deadlocks. Always lock rows in the same order.
+
+### The lost update problem
+
+Two users read stock = 10, both sell 1, and both write 9. The correct value is 8. Fix it with optimistic locking, pessimistic locking, or an atomic SQL update: `UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0`.
 
 ## Caching layers
 
-Hibernate has three levels of caching:
+- **First-level cache**: the persistence context. Always on, per transaction.
+- **Second-level cache**: shared across transactions (with a provider like Ehcache). Good for reference data that rarely changes. It must be invalidated carefully.
+- For most app caching, teams use **Spring Cache with Redis** instead (see the Caching topic).
 
-```mermaid
-flowchart LR
-  App["Application"] --> L1["L1: persistence context (per session)"]
-  L1 -->|miss| L2["L2: 2nd-level cache (per session factory, optional)"]
-  L2 -->|miss| Q["Query cache (optional)"]
-  L2 -->|miss| DB["Database"]
-```
+## Performance tips
 
-- **L1 (persistence context)** — automatic, per-session, dedupes by primary key within one transaction.
-- **L2 (second-level cache)** — shared across sessions, opt-in per entity. Good for read-mostly reference data. Stale on writes from outside JPA — clear or evict.
-- **Query cache** — caches result sets of named queries. Tricky to invalidate; use with caution.
+- Turn on SQL logs in development, and check the number of queries per request.
+- For bulk inserts, set `hibernate.jdbc.batch_size`. Note: `GenerationType.IDENTITY` IDs disable insert batching. A `SEQUENCE` keeps it working.
+- For large bulk updates, use a JPQL or SQL `UPDATE` instead of loading every entity.
+- Use pagination (`Pageable`) for lists. Never load a whole table.
 
-For non-trivial read-mostly data, an external cache (Redis, Caffeine + cache-aside pattern) is usually clearer than the L2 cache.
+## Common mistakes
 
-## Common pitfalls
+- **N+1 queries** from lazy relationships inside a loop.
+- **`EAGER` fetching everywhere.** It loads too much data on every query.
+- **External API calls inside a transaction.** They hold a DB connection and locks for a long time.
+- **Expecting rollback on a checked exception.** Add `rollbackFor`.
+- **Catching an exception and continuing.** The transaction commits, or fails later with `UnexpectedRollbackException`.
+- **`JOIN FETCH` a collection with pagination.** Hibernate paginates in memory.
+- **No locking on counters and balances.** You get lost updates.
 
-- **N+1 queries**. The most common JPA bug. Always profile generated SQL during development.
-- **`OneToMany` with `EAGER` fetch**. Loads the whole collection on every entity load — explosion in joins. Default to `LAZY` and use fetch joins on demand.
-- **Modifying a detached entity**. Changes are not auto-persisted. `merge` returns a managed copy; the original detached entity stays detached.
-- **`@Transactional` on a `private` method**. Spring's proxy cannot intercept private calls. The transaction silently does nothing.
-- **Self-invocation of `@Transactional`**. Calling `this.foo()` bypasses the proxy. See Core Spring topic.
-- **Putting business logic in equals/hashCode**. Hibernate calls `equals` and `hashCode` heavily during cascades; make them based on a stable business key, not on the database id (which is null for transient entities).
-- **`save()` on every change in a loop**. Hibernate batches automatically when configured. Use `saveAll` or set `hibernate.jdbc.batch_size` and flush periodically.
+## How to answer in the interview
 
-## Interview answers
+_Q: What is the N+1 problem, and how do you fix it?_
+A: It happens when one query loads a list of N entities, and then a lazy relationship triggers one more query for each item. So instead of one or two queries, we run N+1, which is slow under load. I fix it with `JOIN FETCH` or an `@EntityGraph` to load the data in one query. For large lists, batch fetching or a DTO projection also works, and I check SQL logs to confirm the query count.
 
-_Q: How would you debug a slow endpoint that hits a JPA repository?_
-A: Enable SQL logging first. Look for: (1) N+1 — many similar `SELECT` for child entities; (2) `SELECT *` when you only need a few columns — switch to a DTO projection; (3) missing index — `EXPLAIN ANALYZE` against the database; (4) huge fetched result sets — paginate with `Pageable`. Optimise where the SQL is slow, not where the Java is slow.
+_Q: How does `@Transactional` decide when to roll back?_
+A: By default, it rolls back on unchecked exceptions and errors, but not on checked exceptions. If I need rollback on a checked exception, I set `rollbackFor`. Also, if I catch the exception inside the method and do not rethrow it, Spring commits. And because it works through a proxy, calls from inside the same class do not start a transaction.
 
-_Q: When does `@Transactional` not actually start a transaction?_
-A: When the method is private, when called via self-invocation (bypassing the proxy), when `propagation = NEVER` and there is no current transaction, or when the bean is not a Spring-managed component. In all these cases the annotation is silently ignored.
+_Q: Explain isolation levels and which one you would use._
+A: Isolation levels control what one transaction can see from other concurrent transactions. Read Committed stops dirty reads, Repeatable Read also stops non-repeatable reads, and Serializable stops all anomalies but is the slowest. I usually keep the database default, which is Read Committed in PostgreSQL. For the few critical places, like balances, I add optimistic or pessimistic locking.
 
-_Q: What is optimistic locking and when do you use it?_
-A: Add a `@Version` field to the entity. On update, Hibernate adds `WHERE version = :oldVersion` and increments `version`. If the row was modified by another transaction in the meantime, the update affects 0 rows and Hibernate throws `OptimisticLockException`. Use it for any concurrent edit scenario where blocking pessimistic locks would harm throughput.
+_Q: What is the difference between `REQUIRED` and `REQUIRES_NEW`?_
+A: `REQUIRED` joins the existing transaction, so everything commits or rolls back together. `REQUIRES_NEW` pauses the outer transaction and starts a new, independent one. I use `REQUIRES_NEW` for things like audit logs that must be saved even if the main work fails. The trade-off is that it needs a second database connection, so overusing it can empty the pool.
 
-_Q: When would you pick pessimistic locking over optimistic?_
-A: When conflicts are frequent (many concurrent writers on the same row) and retry cost is high. Pessimistic locking (`SELECT ... FOR UPDATE`) prevents the conflict at the cost of blocking. Use sparingly — easy to deadlock.
+_Q: Optimistic vs pessimistic locking. When do you use each?_
+A: Optimistic locking uses a `@Version` column, and the update fails if someone else changed the row first. It holds no locks, so it is good when conflicts are rare. Pessimistic locking uses `SELECT ... FOR UPDATE` and blocks other writers until commit. I use it when conflicts are frequent and a retry is expensive, like updating an account balance.
 
-_Q: How does the persistence context know an entity changed?_
-A: When an entity is loaded, Hibernate stores a snapshot of its state. On flush (commit, query that needs current state, or explicit), it compares the snapshot to the live entity field by field. Changed fields are sent in an `UPDATE`. This is **dirty checking** and is why entities should not be modified without intent.
+_Q: What is `LazyInitializationException`?_
+A: It happens when code accesses a lazy relationship after the persistence context is closed, for example in the controller after the service method returned. The fix is to load the needed data inside the transaction, with `JOIN FETCH`, an entity graph, or a DTO. I avoid relying on open-in-view, because it hides N+1 problems and keeps a database connection open longer.
 
-_Q: Why is `OpenSessionInView` controversial?_
-A: It keeps the persistence context open through the controller and view rendering, so lazy loads work. The cost: hidden N+1 queries fire while rendering, and the database connection is held longer than needed. Production systems disable it and force fetch decisions in the service layer.
+## Words to know
 
-_Q: How does `JOIN FETCH` differ from a regular `JOIN` in JPQL?_
-A: A regular JPQL `JOIN` is for filtering — the joined entities are not initialised, so accessing them later still triggers lazy loads. `JOIN FETCH` initialises the association in the same query, populating the field. Without `FETCH`, you do not solve N+1.
+| Term                | Meaning                                                        |
+| ------------------- | -------------------------------------------------------------- |
+| Entity              | A Java class mapped to a database table.                       |
+| Persistence context | The set of managed entities in one transaction.                |
+| Dirty checking      | Hibernate finds changed entities and updates them on flush.    |
+| Flush               | Sending pending SQL to the database before commit.             |
+| N+1 problem         | One query for a list, then one extra query per item.           |
+| ACID                | Atomicity, Consistency, Isolation, Durability.                 |
+| Isolation level     | How much one transaction can see of others' changes.           |
+| Propagation         | How a transactional method behaves when called inside another. |
+| Optimistic locking  | Detect conflicts with a version column at update time.         |
+| Pessimistic locking | Lock the row so others must wait.                              |
+| Lost update         | Two writes overwrite each other, and one change disappears.    |
+| Connection pool     | A set of reusable DB connections (HikariCP in Spring Boot).    |
