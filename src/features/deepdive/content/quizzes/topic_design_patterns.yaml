@@ -1,0 +1,416 @@
+topic: topic_design_patterns
+status: draft
+questions:
+  - id: pattern-types
+    type: single
+    difficulty: recall
+    source: the-eight-to-know
+    prompt: Decorator, adapter, facade and proxy all belong to which group of patterns?
+    choices:
+      - Structural, about how objects fit together
+      - Creational, about creating objects
+      - Behavioural, about how objects share work
+      - Concurrency patterns
+    answer: 0
+    explanation: |
+      Singleton, factory and builder are creational. Strategy and observer are behavioural.
+
+  - id: enum-singleton
+    type: single
+    difficulty: recall
+    source: singleton
+    prompt: Outside a framework, what is the simplest thread-safe singleton in Java?
+    choices:
+      - An `enum` with a single value
+      - A class with a public static field set in `main`
+      - A class with a `synchronized` constructor
+      - A record with no fields
+    answer: 0
+    explanation: |
+      The JVM creates enum values once, safely. In a Spring app you don't need either: beans are
+      singletons by default.
+
+  - id: bean-factory
+    type: single
+    difficulty: recall
+    source: factory
+    prompt: In Spring, what plays the role of a factory?
+    choices:
+      - A `@Bean` method inside a `@Configuration` class
+      - A `@RestController`
+      - The `application.yml` file
+      - A `@Transactional` method
+    answer: 0
+    explanation: |
+      The method decides how the object is built, and callers just inject the result.
+
+  - id: cglib-fill
+    type: fill
+    difficulty: recall
+    source: proxy
+    prompt: Spring Boot creates proxies by default with the ____ library, which makes a subclass of your bean at runtime.
+    accept: ['CGLIB']
+    explanation: |
+      JDK dynamic proxies (`java.lang.reflect.Proxy`) are the other kind, and work only with
+      interfaces.
+
+  - id: proxy-annotations
+    type: multi
+    difficulty: recall
+    source: proxy
+    prompt: Which Spring annotations work through proxies? Select all that apply.
+    choices:
+      - '`@Transactional`'
+      - '`@Cacheable`'
+      - '`@Async`'
+      - '`@Value`'
+    answer: [0, 1, 2]
+    explanation: |
+      The proxy adds work before and after the real call. `@Value` is resolved when the bean is
+      created and needs no proxy.
+
+  - id: global-state
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: Why is a hand-written singleton called **global state**?
+    choices:
+      - Any code can reach it and change it, so dependencies on it are hidden
+      - It is stored in a global database
+      - It is shared between all servers in a cluster
+      - It can only be created in the `main` method
+    answer: 0
+    explanation: |
+      Hidden dependencies are hard to see in code review and hard to replace with a fake in tests.
+
+  - id: transactional-listener
+    type: single
+    difficulty: recall
+    source: observer
+    prompt: What does `@TransactionalEventListener` add compared with `@EventListener`?
+    choices:
+      - The listener runs only after the transaction commits
+      - The listener runs in its own new transaction before the publisher's
+      - The listener runs on another server
+      - The event is saved to a database table
+    answer: 0
+    explanation: |
+      This avoids, for example, sending a confirmation for an order that was rolled back.
+
+  - id: builder-fit
+    type: single
+    difficulty: apply
+    source: builder
+    prompt: Which class most needs a builder?
+    choices:
+      - An HTTP request with a URI, an optional timeout, optional headers and an optional body
+      - '`record Point(int x, int y)`, where both fields are always required'
+      - A service with one constructor dependency
+      - An enum with three values
+    answer: 0
+    explanation: |
+      Builders help when there are many optional fields. A small record with required fields is
+      simpler as it is.
+
+  - id: shipping-strategy
+    type: single
+    difficulty: apply
+    source: strategy
+    prompt: The checkout must price shipping as flat rate, by weight, or free, chosen per customer. Which pattern fits?
+    choices:
+      - Strategy, with a `ShippingCost` interface and one class per pricing rule
+      - Singleton
+      - Adapter
+      - Facade
+    answer: 0
+    explanation: |
+      The checkout calls `shipping.calculate(order)` and doesn't know which rule is used. A new rule is
+      a new class.
+
+  - id: lambda-strategy
+    type: single
+    difficulty: apply
+    source: strategy
+    prompt: The strategy is one small method with no state or dependencies. What is the lighter option in modern Java?
+    choices:
+      - A `Function<Order, Money>`, passed as a lambda
+      - An abstract class with one subclass per rule
+      - A factory that returns singletons
+      - A proxy around each rule
+    answer: 0
+    explanation: |
+      A functional interface is a strategy. Use your own interface when the strategy has several
+      methods, state or its own dependencies.
+
+  - id: wrap-output
+    type: output
+    difficulty: apply
+    source: decorator
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        public class Wrap {
+            interface Text { String render(); }
+
+            record Plain(String s) implements Text {
+                public String render() { return s; }
+            }
+            record Bold(Text inner) implements Text {
+                public String render() { return "<b>" + inner.render() + "</b>"; }
+            }
+            record Italic(Text inner) implements Text {
+                public String render() { return "<i>" + inner.render() + "</i>"; }
+            }
+
+            public static void main(String[] args) {
+                Text t = new Italic(new Bold(new Plain("hi")));
+                System.out.println(t.render());
+            }
+        }
+    choices:
+      - <i><b>hi</b></i>
+      - <b><i>hi</i></b>
+      - <i>hi</i><b>hi</b>
+      - hi
+    answer: 0
+    explanation: |
+      The outermost decorator runs first and wraps everything inside it. Each decorator has the same
+      interface, so they stack in any order.
+
+  - id: java-io-decorator
+    type: single
+    difficulty: apply
+    source: decorator
+    prompt: Which pattern does this Java IO code use?
+    code:
+      lang: java
+      text: |
+        InputStream file = new FileInputStream("data.gz");
+        InputStream buffered = new BufferedInputStream(file);
+        InputStream unzipped = new GZIPInputStream(buffered);
+    choices:
+      - Decorator; each wrapper adds one feature and keeps the same interface
+      - Adapter; each class changes the interface
+      - Factory; each line creates a new kind of stream
+      - Facade; one call hides the subsystem
+    answer: 0
+    explanation: |
+      With inheritance, you'd need a class for every mix of buffering, unzipping and more. Decorators
+      build the mix at runtime.
+
+  - id: legacy-adapter
+    type: single
+    difficulty: apply
+    source: adapter
+    prompt: Your code expects `UserRepository.findById(String)`. An old DAO has `getUser(int)` and returns a `Map`. Which pattern connects them?
+    choices:
+      - Adapter; a class implements `UserRepository` and converts calls to the DAO
+      - Facade
+      - Observer
+      - Builder
+    answer: 0
+    explanation: |
+      When the old system is replaced, only the adapter changes. The rest of the code never sees the
+      old shape.
+
+  - id: checkout-facade
+    type: single
+    difficulty: apply
+    source: facade
+    prompt: Placing an order needs inventory, payments, shipping and notifications, called in the right order. Controllers keep repeating this sequence. Which pattern helps?
+    choices:
+      - Facade; one `placeOrder` method hides the four services and their order
+      - Adapter
+      - Decorator
+      - Singleton
+    answer: 0
+    explanation: |
+      A facade simplifies many things into one entry point. An adapter changes the shape of one thing.
+
+  - id: self-call-output
+    type: output
+    difficulty: apply
+    source: the-self-call-trap
+    prompt: This JDK proxy prints a line for each call it sees. What does the program print?
+    code:
+      lang: java
+      text: |
+        import java.lang.reflect.Proxy;
+
+        public class SelfCall {
+            interface ReportService {
+                void runAll();
+                void save();
+            }
+
+            static class RealReportService implements ReportService {
+                public void runAll() { System.out.println("runAll"); save(); }
+                public void save() { System.out.println("save"); }
+            }
+
+            public static void main(String[] args) {
+                ReportService real = new RealReportService();
+                ReportService proxy = (ReportService) Proxy.newProxyInstance(
+                    ReportService.class.getClassLoader(),
+                    new Class<?>[] { ReportService.class },
+                    (p, method, a) -> {
+                        System.out.println("proxy: " + method.getName());
+                        return method.invoke(real, a);
+                    });
+                proxy.runAll();
+            }
+        }
+    choices:
+      - 'proxy: runAll, runAll, save (one per line)'
+      - 'proxy: runAll, runAll, proxy: save, save (one per line)'
+      - runAll, save (one per line)
+      - 'proxy: runAll, proxy: save, runAll, save (one per line)'
+    answer: 0
+    explanation: |
+      `save()` inside `runAll` is a call on `this`, the real object, so the proxy never sees it. That is
+      why `@Transactional` on `save` does nothing when called from `runAll`.
+
+  - id: self-call-fix
+    type: single
+    difficulty: apply
+    source: the-self-call-trap
+    prompt: '`runAll()` calls `this.save()`, and `save` has `@Transactional`, but no transaction starts. What fixes it?'
+    choices:
+      - Move `save` to another bean, or put `@Transactional` on `runAll`
+      - Make `save` `private`
+      - Make `save` `static`
+      - Add `@Transactional` twice
+    answer: 0
+    explanation: |
+      A call has to pass through the proxy for the annotation to work. A private or static method
+      can't be proxied at all.
+
+  - id: singleton-in-spring
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: A Spring app has `CurrencyRates.getInstance()` called from twelve classes. Tests can't replace it with fixed rates. What is the fix?
+    choices:
+      - Make `CurrencyRates` a bean and inject it through constructors, so tests can pass a fake
+      - Add a `setInstance` method for tests
+      - Make `getInstance` synchronized
+      - Copy the class into each test package
+    answer: 0
+    explanation: |
+      Spring beans are already singletons. Injection makes the dependency visible and replaceable.
+
+  - id: event-before-commit
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: An `@EventListener` sends "order confirmed" emails, but sometimes the order's transaction rolls back afterwards. What should change?
+    choices:
+      - Use `@TransactionalEventListener`, so the listener runs only after the commit
+      - Publish the event twice
+      - Make the listener `@Async`
+      - Put the listener in the same class as the publisher
+    answer: 0
+    explanation: |
+      `@EventListener` runs right away, inside the transaction. Side effects that depend on saved data
+      should wait for the commit.
+
+  - id: adapter-facade-decorator
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Which summary of adapter, facade and decorator is correct?
+    choices:
+      - Adapter changes the shape of one thing; facade simplifies many things; decorator adds behaviour with the same interface
+      - All three add behaviour to one object
+      - Adapter simplifies many things; facade changes shape; decorator creates objects
+      - They are the same pattern with different names
+    answer: 0
+    explanation: |
+      All three wrap something, which is why people mix them up. The intent is what tells them apart.
+
+  - id: over-engineered
+    type: single
+    difficulty: analyse
+    source: when-patterns-hurt
+    prompt: 'A 10-line pricing function becomes an interface, an abstract base class, a factory and a factory provider, with only one pricing rule. What is the best review comment?'
+    choices:
+      - Which change does each layer make cheaper? With one rule, the plain function is clearer; add a pattern when a second rule or a test fake needs it
+      - Good use of SOLID, approve
+      - Add a singleton too, for consistency
+      - Replace the factory with an abstract factory
+    answer: 0
+    explanation: |
+      Patterns have a cost in files and indirection. Each layer must earn its place.
+
+  - id: event-chains
+    type: single
+    difficulty: analyse
+    source: when-patterns-hurt
+    prompt: 'A bug report says "points were added twice". The flow goes through five `@EventListener`s, each publishing another event, across eight files. What is the design problem?'
+    choices:
+      - Long event chains hide the flow, so nobody can follow or debug it; keep important steps as direct calls and use events for side effects
+      - Events should be replaced with singletons
+      - There should be more listeners to split the work further
+      - The events need longer class names
+    answer: 0
+    explanation: |
+      Observer makes it easy to add listeners, but the trade-off is that the call isn't visible in the
+      code. Chains multiply that cost.
+
+  - id: interview-transactional
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How does Spring''s `@Transactional` use the proxy pattern?" Which answer is strongest?'
+    choices:
+      - Spring wraps the bean in a proxy, usually a CGLIB subclass; each call goes through it, so it starts a transaction, calls the real method, then commits or rolls back; that's why a call from inside the same class skips the proxy and the annotation does nothing
+      - Spring rewrites the method's bytecode to add a transaction at compile time
+      - The database starts a transaction whenever it sees the annotation
+      - It uses the observer pattern to notify the database
+    answer: 0
+    explanation: |
+      The strong answer explains the mechanism and the real bug it causes.
+
+  - id: interview-strategy-switch
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When does a strategy beat a `switch` statement?" Which answer is strongest?'
+    choices:
+      - When new cases come often, or each case has its own state and dependencies; a new case is then a new class; for two simple stable cases a `switch` is clearer, and a `switch` over a sealed interface is also fine because the compiler checks every case
+      - Always, because `switch` statements break Open/Closed
+      - Never, because `switch` is faster
+      - Only when there are more than ten cases
+    answer: 0
+    explanation: |
+      The strong answer gives the conditions where each wins, not a blanket rule.
+
+  - id: interview-singleton
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"Is the singleton pattern still useful?" Which answer is strongest?'
+    choices:
+      - The idea is, but I rarely write it by hand; Spring beans are singletons by default and I inject them, which keeps dependencies visible and testable; outside a framework, I use a one-value `enum`
+      - Yes, I use `getInstance()` for every service
+      - No, singletons are never needed
+      - Only with double-checked locking
+    answer: 0
+    explanation: |
+      The strong answer separates the idea (one instance) from the hand-written implementation and its
+      problems.
+
+  - id: observer-to-kafka
+    type: single
+    difficulty: apply
+    source: observer
+    prompt: How does the observer pattern relate to an event-driven system with Kafka?
+    choices:
+      - Observer is the in-process version; across services, the same idea becomes events on a broker, where publishers don't know their consumers
+      - They are unrelated
+      - Kafka replaces the need for the observer pattern inside a service
+      - Observer only works across services
+    answer: 0
+    explanation: |
+      In both cases, adding listeners is easy, but following the flow and handling failures is harder.
