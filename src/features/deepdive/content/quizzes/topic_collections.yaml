@@ -1,0 +1,429 @@
+topic: topic_collections
+status: draft
+questions:
+  - id: hashmap-power-of-two
+    type: single
+    difficulty: recall
+    source: how-put-works
+    prompt: Why is a `HashMap`'s capacity always a power of two?
+    choices:
+      - So `hash & (capacity - 1)` can replace the slower `%` when finding the bucket
+      - So a resize never has to move any existing entries
+      - So a bucket can turn into a red-black tree when it gets long
+      - Because the 0.75 load factor only works with powers of two
+    answer: 0
+    explanation: |
+      With a power-of-two capacity, `hash & (capacity - 1)` keeps exactly the low bits, which is the
+      same as `hash % capacity` but cheaper. Resizing still moves every entry to the new table; the
+      power of two only makes the index maths fast.
+
+  - id: hashmap-put-steps
+    type: order
+    difficulty: recall
+    source: how-put-works
+    prompt: Put the steps of `HashMap.put` in order.
+    choices:
+      - Call `key.hashCode()`
+      - Mix the high bits into the low bits (`h ^ (h >>> 16)`)
+      - Find the bucket with `hash & (capacity - 1)`
+      - Walk the bucket, comparing hash and `equals()`
+      - Replace the matching node's value, or add a new node
+    explanation: |
+      The hash comes first, then the bit mixing so keys spread better, then the bucket index. Only
+      inside the bucket does `equals()` run, which is why a correct `hashCode` matters before
+      `equals` is ever called.
+
+  - id: treeify-threshold
+    type: fill
+    difficulty: recall
+    source: collisions
+    prompt: Since Java 8, a `HashMap` bucket turns into a red-black tree once it holds ____ or more entries (if the table has at least 64 buckets).
+    accept: ['8', 'eight']
+    explanation: |
+      At 8 entries the bucket's linked list becomes a red-black tree, so lookups in it cost
+      O(log n) instead of O(n). This guards against bad hash functions and hash-flooding attacks.
+
+  - id: load-factor-default
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: The default load factor of a `HashMap` is ____.
+    accept: ['0.75', '.75', '75%', '3/4']
+    explanation: |
+      When the size goes past capacity × 0.75, the map doubles its capacity. A higher load factor
+      saves memory but makes collisions more likely; a lower one does the opposite.
+
+  - id: chm-empty-bucket-cas
+    type: single
+    difficulty: recall
+    source: how-it-works-java-8
+    prompt: How does `ConcurrentHashMap` (Java 8+) add a node to an **empty** bucket?
+    choices:
+      - With a CAS (compare-and-swap), taking no lock
+      - By locking the first node of the bucket with `synchronized`
+      - By locking one of 16 fixed segments of the map
+      - By taking a single lock for the whole map
+    answer: 0
+    explanation: |
+      An empty bucket is filled with CAS, with no lock at all. A non-empty bucket is locked through
+      its first node. The "16 segments" design is how `ConcurrentHashMap` worked before Java 8.
+
+  - id: chm-no-null
+    type: single
+    difficulty: recall
+    source: how-to-answer-in-the-interview
+    prompt: Why does `ConcurrentHashMap` refuse `null` keys and values?
+    choices:
+      - A `null` from `get` would be ambiguous, and checking with `containsKey` isn't safe because another thread can change the map in between
+      - All `null` keys would land in bucket 0 and make that bucket a hot spot for locking
+      - CAS operations can't compare `null` references
+      - It saves one field per node, which matters for very large maps
+    answer: 0
+    explanation: |
+      In a single-threaded `HashMap` you can call `containsKey` to tell "missing" from "value is
+      null". In a concurrent map the answer can change between the two calls, so the designers
+      removed the ambiguity by banning `null`. CAS works fine with `null`; that is not the reason.
+
+  - id: blockingqueue-wait-methods
+    type: single
+    difficulty: recall
+    source: blockingqueue
+    prompt: Which `BlockingQueue` methods **wait** until there is space (when adding) or an item (when removing)?
+    choices:
+      - '`put` and `take`'
+      - '`offer` and `poll`'
+      - '`add` and `remove`'
+      - '`offer(e, timeout)` and `poll(timeout)`'
+    answer: 0
+    explanation: |
+      `put` and `take` block until they can finish. `offer` and `poll` return `false` or `null` at
+      once, the timeout versions wait only up to the timeout, and `add` and `remove` throw.
+
+  - id: treemap-structure
+    type: single
+    difficulty: recall
+    source: treemap-and-concurrentskiplistmap
+    prompt: What is `TreeMap` built on, and what do its operations cost?
+    choices:
+      - A red-black tree; O(log n)
+      - A skip list; O(log n)
+      - A hash table plus a sorted linked list; O(1)
+      - A binary heap; O(log n)
+    answer: 0
+    explanation: |
+      `TreeMap` is a red-black tree, so keys stay sorted and each operation is O(log n). The skip
+      list is `ConcurrentSkipListMap`, the thread-safe sorted map. A heap keeps only the smallest
+      item easy to reach; it doesn't keep all keys in order.
+
+  - id: chm-iterator-cme
+    type: truefalse
+    difficulty: recall
+    source: fail-fast-iterators
+    prompt: Iterating a `ConcurrentHashMap` while another thread writes to it can throw `ConcurrentModificationException`.
+    answer: false
+    explanation: |
+      Concurrent collections have weakly consistent iterators: they never throw, but they may not
+      show the very latest changes. Fail-fast iterators, which do throw, belong to the
+      non-concurrent collections such as `ArrayList` and `HashMap`.
+
+  - id: queue-in-single-thread
+    type: single
+    difficulty: apply
+    source: arraylist-vs-linkedlist
+    prompt: You need a FIFO queue in single-threaded code. Which class is the best default?
+    choices:
+      - '`ArrayDeque`'
+      - '`LinkedList`'
+      - '`ArrayList`, removing from index 0'
+      - '`PriorityQueue`'
+    answer: 0
+    explanation: |
+      `ArrayDeque` is O(1) at both ends and cache-friendly. `LinkedList` works but allocates a node
+      per item and is slower in practice. `ArrayList.remove(0)` shifts every element, so it is O(n).
+      `PriorityQueue` orders by priority, not by arrival.
+
+  - id: price-tier-lookup
+    type: single
+    difficulty: apply
+    source: treemap-and-concurrentskiplistmap
+    prompt: |
+      Discount tiers start at order amounts 0, 500 and 1000. Given an amount such as 730, you need
+      the tier it falls in. Which approach fits best?
+    choices:
+      - A `TreeMap` keyed by the start amount, using `floorEntry(amount)`
+      - A `HashMap` keyed by the start amount, using `get(amount)`
+      - A `LinkedHashMap`, scanning entries in insertion order
+      - A `PriorityQueue` of tiers, polling until the amount is passed
+    answer: 0
+    explanation: |
+      `floorEntry(730)` returns the entry with the largest key ≤ 730, which is the 500 tier, in
+      O(log n). `HashMap.get(730)` finds nothing because 730 isn't a key. Scanning or polling works
+      but is O(n) and, for the queue, destroys the data.
+
+  - id: equals-without-hashcode
+    type: output
+    difficulty: apply
+    source: the-equals-and-hashcode-contract
+    prompt: '`Point` overrides `equals` but not `hashCode`. What does this print?'
+    code:
+      lang: java
+      text: |
+        class Point {
+            final int x, y;
+            Point(int x, int y) { this.x = x; this.y = y; }
+            @Override public boolean equals(Object o) {
+                return o instanceof Point p && p.x == x && p.y == y;
+            }
+        }
+
+        Map<Point, String> points = new HashMap<>();
+        points.put(new Point(1, 2), "a");
+        System.out.println(points.get(new Point(1, 2)));
+    choices: ['null', 'a', 'Point(1, 2)', 'It throws NullPointerException']
+    answer: 0
+    explanation: |
+      The two `Point` objects are equal but keep the default, identity-based `hashCode`, so their
+      hashes differ. `get` looks in the wrong place (and `HashMap` compares hashes before calling
+      `equals`), so it returns `null`. Overriding both methods, or using a record, fixes it.
+
+  - id: mutable-list-key
+    type: output
+    difficulty: apply
+    source: mutable-keys
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        List<Integer> key = new ArrayList<>(List.of(1, 2));
+        Map<List<Integer>, String> map = new HashMap<>();
+        map.put(key, "v");
+        key.add(3);
+        System.out.println(map.get(key) + " " + map.size());
+    choices: ['null 1', 'v 1', 'null 0', 'v 2']
+    answer: 0
+    explanation: |
+      A list's `hashCode` depends on its contents. After `key.add(3)` the key's hash changes, so
+      `get` looks for a different hash and finds nothing. The entry is still in the map, so the size
+      is 1: it is "lost" but still uses memory. Use immutable keys.
+
+  - id: chm-check-then-act-fix
+    type: multi
+    difficulty: apply
+    source: common-mistakes
+    prompt: |
+      This code runs on a shared `ConcurrentHashMap`. Which changes make "store a value for the key
+      only if it is missing" a single atomic step? Select all that apply.
+    code:
+      lang: java
+      text: |
+        if (!map.containsKey(key)) {
+            map.put(key, load(key));
+        }
+    choices:
+      - Replace it with `map.computeIfAbsent(key, k -> load(k))`
+      - Replace it with `map.putIfAbsent(key, load(key))`
+      - Check `map.get(key) == null` instead of `containsKey`
+      - Declare the `map` field `volatile`
+    answer: [0, 1]
+    explanation: |
+      Both `computeIfAbsent` and `putIfAbsent` check and insert in one atomic step. They differ in
+      that `putIfAbsent` calls `load` every time, even when the key exists, while `computeIfAbsent`
+      calls it only when needed. Checking with `get` is still check-then-act, and `volatile` on the
+      field only affects the reference, not the map's operations.
+
+  - id: bounded-job-queue
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: |
+      Worker threads take jobs from a queue. At peak, jobs arrive faster than the workers can finish
+      them. Which queue should you use?
+    choices:
+      - An `ArrayBlockingQueue` with a fixed capacity
+      - A `LinkedBlockingQueue` created without a capacity
+      - A `PriorityBlockingQueue`
+      - A `CopyOnWriteArrayList` that the workers poll in a loop
+    answer: 0
+    explanation: |
+      A bounded queue gives back-pressure: when it is full, producers wait, so memory stays safe.
+      A `LinkedBlockingQueue` without a capacity is effectively unbounded and grows until the app
+      runs out of memory. `PriorityBlockingQueue` is unbounded too.
+
+  - id: copy-on-write-fit
+    type: single
+    difficulty: apply
+    source: copyonwritearraylist
+    prompt: Which list is a good fit for `CopyOnWriteArrayList`?
+    choices:
+      - Event listeners, registered at startup and read on every event
+      - A buffer that many threads append log lines to
+      - A shopping cart that changes on every click
+      - A work list that consumers remove items from
+    answer: 0
+    explanation: |
+      Every write copies the whole array, so it only pays off when reads vastly outnumber writes.
+      Listeners change rarely and are iterated constantly, with no lock and no
+      `ConcurrentModificationException`. The other three write often, so each write would cost O(n).
+
+  - id: remove-in-for-each
+    type: output
+    difficulty: apply
+    source: common-mistakes
+    prompt: What happens when this runs?
+    code:
+      lang: java
+      text: |
+        List<String> names = new ArrayList<>(List.of("ana", "bob", "cy"));
+        for (String n : names) {
+            if (n.startsWith("a")) names.remove(n);
+        }
+        System.out.println(names);
+    choices:
+      - It throws `ConcurrentModificationException`
+      - It prints `[bob, cy]`
+      - It prints `[ana, bob, cy]`
+      - It prints `[cy]`
+    answer: 0
+    explanation: |
+      The for-each loop uses the list's fail-fast iterator. `names.remove(n)` changes the list
+      behind the iterator's back, so the next `next()` call throws. Use
+      `names.removeIf(n -> n.startsWith("a"))` or `iterator.remove()` instead.
+
+  - id: lru-access-order
+    type: output
+    difficulty: apply
+    source: linkedhashmap
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        Map<String, Integer> cache = new LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) {
+                return size() > 2;
+            }
+        };
+        cache.put("a", 1);
+        cache.put("b", 2);
+        cache.get("a");
+        cache.put("c", 3);
+        System.out.println(cache.keySet());
+    choices: ['[a, c]', '[b, c]', '[a, b]', '[c, a]']
+    answer: 0
+    explanation: |
+      `true` turns on access order, so `get("a")` moves `a` to the end: the order is `b, a`. Adding
+      `c` makes the size 3, so the eldest entry, `b`, is removed, leaving `[a, c]`. In insertion
+      order (`false`) the answer would have been `[b, c]`.
+
+  - id: unmodifiable-view-vs-copy
+    type: output
+    difficulty: apply
+    source: modern-collection-apis
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        List<String> base = new ArrayList<>(List.of("x"));
+        List<String> view = Collections.unmodifiableList(base);
+        List<String> copy = List.copyOf(base);
+        base.add("y");
+        System.out.println(view.size() + " " + copy.size());
+    choices: ['2 1', '1 1', '2 2', 'It throws UnsupportedOperationException']
+    answer: 0
+    explanation: |
+      `unmodifiableList` is a read-only view: you can't change it, but changes to `base` show
+      through, so its size is 2. `List.copyOf` made a real copy when it was called, so it still has
+      1 item. Nothing throws, because `base` itself is a normal `ArrayList`.
+
+  - id: synchronized-map-contention
+    type: single
+    difficulty: apply
+    source: why-not-collectionssynchronizedmap-or-hashtable
+    prompt: |
+      32 threads read and update a shared map of counters, held in `Collections.synchronizedMap`.
+      Profiling shows threads blocked waiting for the map. What helps most?
+    choices:
+      - Switch to `ConcurrentHashMap`, which locks one bucket at a time and doesn't lock reads
+      - Switch to `Hashtable`, which uses finer-grained locks
+      - Switch to a plain `HashMap`, which has no locking overhead
+      - Give the synchronized map a larger initial capacity so it resizes less
+    answer: 0
+    explanation: |
+      `synchronizedMap` and `Hashtable` both lock the whole map on every call, so only one thread
+      works at a time. `ConcurrentHashMap` lets threads work on different buckets in parallel. A
+      plain `HashMap` would remove the waiting but corrupt the data.
+
+  - id: compute-if-absent-slow-loader
+    type: single
+    difficulty: analyse
+    source: things-to-know
+    prompt: |
+      A cache uses `map.computeIfAbsent(key, k -> callRemoteService(k))` on a `ConcurrentHashMap`.
+      The remote call takes 2 seconds. Under load, some unrelated writes also stall for 2 seconds.
+      Why?
+    choices:
+      - The function runs while the bucket is locked, so other writes to keys in that bucket wait for it
+      - '`computeIfAbsent` locks the whole map while the function runs'
+      - Every `get` on the map waits until the function returns
+      - The function is retried in a CAS loop until it finishes faster
+    answer: 0
+    explanation: |
+      `computeIfAbsent` holds the bucket's lock while your function runs. Other keys that hash to
+      the same bucket can't be written until it finishes. It doesn't lock the whole map, and reads
+      don't lock. That is why the page says to keep the function short.
+
+  - id: hash-flooding-cost
+    type: single
+    difficulty: analyse
+    source: collisions
+    prompt: |
+      An attacker sends 10,000 `String` keys that all have the same `hashCode`, and they all land in
+      one `HashMap` bucket. On Java 8+, roughly what does a lookup in that bucket cost?
+    choices:
+      - O(log n), because the bucket has become a red-black tree
+      - O(n), because the bucket is a linked list
+      - O(1), because the map resizes and spreads the keys out
+      - O(n log n), because the bucket is re-sorted on every lookup
+    answer: 0
+    explanation: |
+      Once a bucket has 8 or more entries (and the table has at least 64 buckets), it becomes a
+      red-black tree, so lookups drop from O(n) to O(log n). Resizing doesn't help: keys with equal
+      hashes always land in the same bucket, whatever the capacity.
+
+  - id: hashset-keeps-equal-objects
+    type: multi
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: |
+      A `HashSet<Customer>` ends up holding two customers that `equals()` says are equal. Which of
+      these could cause that? Select all that apply.
+    choices:
+      - '`Customer` overrides `equals` but not `hashCode`'
+      - A field used in `hashCode` changed after the first customer was added
+      - '`Customer` is a record'
+      - The set passed its load factor and resized
+    answer: [0, 1]
+    explanation: |
+      Both real causes put equal objects in different places: a missing `hashCode` gives them
+      different identity hashes, and a changed field leaves the first one filed under its old hash.
+      Records generate matching `equals` and `hashCode`, and a resize re-files every entry by its
+      current hash without creating duplicates.
+
+  - id: unbounded-queue-oom
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: |
+      A thread pool's work queue is a `LinkedBlockingQueue` created without a capacity. During a
+      traffic spike, latency climbs for minutes, then the JVM dies with `OutOfMemoryError`. What
+      happened?
+    choices:
+      - The queue was effectively unbounded, so tasks piled up with no back-pressure until memory ran out
+      - The queue rejected tasks once full, and the rejected tasks leaked memory
+      - The queue copied its whole array on every insert, like `CopyOnWriteArrayList`
+      - Each `put` blocked the producers, which held their requests in memory
+    answer: 0
+    explanation: |
+      Without a capacity, the limit is `Integer.MAX_VALUE`, so producers never wait. Tasks queue up
+      faster than workers finish them, latency grows with the queue, and finally memory runs out. A
+      bounded queue would have slowed producers down (back-pressure) or rejected work early.
