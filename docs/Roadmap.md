@@ -156,7 +156,7 @@ Waves follow the path order (Game_Design §8). Optional topics come last.
 | 1    | Backend & Java                           | 16     | Drafted, awaiting review |
 | 2    | Frontend & React                         | 12     | Drafted, awaiting review |
 | 3    | System Design                            | 17     | Drafted, awaiting review |
-| 4    | Senior Skills                            | 6      | [ ]                      |
+| 4    | Senior Skills                            | 6      | Drafted, awaiting review |
 | 5    | DevOps/Cloud/AI and Systems Fundamentals | 6      | [ ]                      |
 | 6    | DSA (tier 1, then tier 2)                | 11     | [ ]                      |
 | 7    | Optional topics                          | 8      | [ ]                      |
