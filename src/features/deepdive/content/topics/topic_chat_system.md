@@ -1,249 +1,248 @@
 # Walkthrough: chat / messaging system (WhatsApp-lite)
 
-A chat system is the canonical "real-time" system design problem. The interesting parts: persistent connections at scale, message ordering, offline delivery, group fanout, and presence.
+## In one line
 
-## Step 1 — Clarify requirements
+A chat system delivers messages between users in real time and keeps them in order. It also stores them, so offline users get them later. The hard parts are millions of open connections, ordering, and delivery that never loses a message.
 
-**Functional**:
+## Why interviewers ask this
 
-- 1:1 chat between users.
-- Group chat (small, large).
-- Delivery receipts ("delivered" check mark).
-- Read receipts ("read" check mark).
-- Online / offline presence.
-- Message history (read on demand).
-- Optional: typing indicators, media (images, videos), end-to-end encryption.
+- It is the standard real-time design. It tests long-lived connections, routing between servers and delivery guarantees.
+- Many details have a clear right answer, like "save first, then deliver". Interviewers check that you know them.
+- It leads into good follow-ups: groups, presence, many devices, receipts and encryption.
 
-**Non-functional**:
+## Requirements
 
-- Send-to-receive latency < 200ms.
-- Messages ordered within a chat.
-- Messages durable (not lost on crash).
-- Delivery to offline users when they reconnect.
+**Functional:**
 
-## Step 2 — Estimate
+- One-to-one chat and group chat (up to about 1,000 members).
+- Delivery status: sent, delivered, read.
+- Online status ("last seen").
+- Message history on every device.
+- Push notifications for offline users.
 
-```
-DAU                    = 50M
-Messages per user/day  = 40
-Total messages/day     = 2B
+**Non-functional:**
 
-Avg send QPS  = 2B / 86,400 ≈ 23K
-Peak send QPS = ~70K (3x)
+- Message delivery under 200 ms when both users are online.
+- Order is correct inside each chat.
+- No message is ever lost after the sender sees "sent".
+- High availability: chat must work during partial failures.
 
-Messages per chat = avg 100 (rough)
-Avg message size  = 200 bytes
-Daily storage     = 2B × 200 = 400 GB/day
-Yearly            = 145 TB
-With 3x replica   = 440 TB/year
-```
+## Estimates
 
-50M concurrent connections at peak = 50M open sockets. Each WebSocket holds OS resources (file descriptors, memory). Sizing the connection layer is half the problem.
-
-## Step 3 — Architecture
-
-```mermaid
-flowchart TD
-  C1[Client A] -.WebSocket.-> GW1[Gateway 1]
-  C2[Client B] -.WebSocket.-> GW2[Gateway 2]
-  C3[Client C] -.WebSocket.-> GW3[Gateway 3]
-
-  GW1 --> MSGSVC[Message service]
-  GW2 --> MSGSVC
-  GW3 --> MSGSVC
-
-  MSGSVC --> KV[(Cassandra: messages)]
-  MSGSVC --> Kafka[Kafka: chat topics]
-
-  Reg[(Redis: user → connection registry)]
-  GW1 -.-> Reg
-  GW2 -.-> Reg
-  GW3 -.-> Reg
-
-  Kafka --> GW1
-  Kafka --> GW2
-  Kafka --> GW3
-
-  Pres[(Redis: presence)]
-  GW1 -.-> Pres
+```text
+DAU                         = 50 million
+Messages per user per day   = 40
+Messages per day            = 2 billion  ≈ 23,000/s (peak ≈ 70,000/s)
+Message size                ≈ 200 bytes
+Storage per day             ≈ 400 GB, ≈ 145 TB per year (×3 replicas ≈ 440 TB)
+Online at peak              ≈ 15 million open connections
 ```
 
-| Component                   | Responsibility                                              |
-| --------------------------- | ----------------------------------------------------------- |
-| Gateway nodes               | Hold persistent WebSockets; forward to message svc          |
-| Connection registry (Redis) | Map `user_id → gateway_node, connection_id`                 |
-| Message service             | Validates, persists, publishes to Kafka                     |
-| Cassandra                   | Stores messages keyed by `(chat_id, ts, msg_id)`            |
-| Kafka                       | Per-chat topic; gateways subscribe to deliver to live users |
-| Presence (Redis)            | TTL-based online status                                     |
-| Push gateway                | APNs / FCM for offline notifications                        |
+- Message rate is moderate. The harder number is **15 million open connections**.
+- If one server holds about 100,000 connections, we need about 150 connection servers, plus spare.
 
-## Step 4 — Connection layer
-
-WebSockets give bidirectional persistent connections — necessary for low-latency push. Each gateway node holds many connections (10K-100K depending on box size).
-
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant LB as Load balancer
-    participant GW as Gateway
-    participant Reg as Connection registry
-    C->>LB: WSS connect (with auth token)
-    LB->>GW: routes to a gateway (sticky or hash-on-userId)
-    GW->>GW: validate token
-    GW->>Reg: SET user:42 → {gateway:gw7, conn:c123}
-    GW-->>C: connected
-    Note over C,GW: heartbeats every 30s
-```
-
-**Sticky load balancing** (or consistent hash on user_id) ensures the same user always lands on the same gateway, avoiding stale registry entries.
-
-**Heartbeats**: client sends ping every 30s; if gateway misses 3 in a row, mark connection dead and clean up registry.
-
-## Step 5 — Sending a message
-
-```mermaid
-sequenceDiagram
-    participant A as Sender (User A)
-    participant GW1 as Gateway 1
-    participant MS as Message service
-    participant DB as Cassandra
-    participant K as Kafka chat topic
-    participant GW2 as Gateway 2
-    participant B as Receiver (User B)
-    A->>GW1: send "hi" to chat_42
-    GW1->>MS: forward
-    MS->>DB: INSERT (chat_42, ts, msg_id, sender, body)
-    DB-->>MS: ack (durable)
-    MS->>K: publish msg to topic chat_42
-    MS-->>GW1: ack
-    GW1-->>A: delivered (single check)
-    K->>GW2: deliver to subscribed gateway
-    GW2->>B: push msg over WebSocket
-    B-->>GW2: ack
-    GW2->>MS: receipt: B received msg_id
-    MS->>DB: update receipt
-```
-
-**Critical order**: persist first, then fan out. If the system crashes after persist but before fan-out, the recipient gets the message on next sync. If you fan out first and crash, the message is lost.
-
-## Step 6 — Ordering
-
-Message order matters per-chat, not globally. To preserve order:
-
-- Use `chat_id` as the partition key in Kafka. All messages for one chat go to one partition; one partition is consumed in order.
-- Use `chat_id` as the partition key in Cassandra. Rows in the partition are sorted by clustering column (`timestamp` or `msg_id`).
-- Each message has a `msg_id` generated by Snowflake (monotonic per-shard 64-bit ID with embedded timestamp).
-
-Cross-chat order is undefined and users do not care.
-
-## Step 7 — Storage schema (Cassandra)
-
-```cql
-CREATE TABLE messages (
-    chat_id     UUID,
-    msg_id      BIGINT,           -- Snowflake-style; sortable
-    sender_id   UUID,
-    body        TEXT,
-    created_at  TIMESTAMP,
-    PRIMARY KEY ((chat_id), msg_id)
-) WITH CLUSTERING ORDER BY (msg_id DESC);
-```
-
-Partition key = `chat_id` → all messages for one chat in one partition. Clustering key = `msg_id` desc → newest first, fast pagination.
-
-For large chats, partition can grow huge. Partition by `(chat_id, year_month)` to bound partition size.
-
-## Step 8 — Read receipts and presence
-
-**Read receipts**:
-
-```
-chat_id, user_id, last_read_msg_id
-```
-
-Each user maintains their own "read up to" pointer per chat. Updates are very frequent (every chat scroll). Store in Redis for speed; snapshot to Cassandra periodically.
-
-**Presence**:
-
-```
-SET presence:user:42 "online" EX 60
-```
-
-Each gateway updates the user's presence with TTL. If gateway crashes, presence expires — user shown offline within 60s. Subscribers pull or get notified.
-
-## Step 9 — Offline delivery
-
-Recipient is offline when message arrives. Two approaches:
-
-| Strategy          | How                                                                           |
-| ----------------- | ----------------------------------------------------------------------------- |
-| Pull on reconnect | Client says "give me messages after msg_id X"; server queries Cassandra       |
-| Push notification | OS-level (APNs / FCM) for "you have N new messages"; client pulls when opened |
-
-The persistent message store is the source of truth. WebSocket delivery is a fast path; if missed, the message is still there to fetch.
-
-## Step 10 — Group fanout
+## High-level design
 
 ```mermaid
 flowchart LR
-  subgraph "Small group (≤ 500)"
-    S1["Send to chat_42"] --> Fan1["Fanout-on-write: copy to each member's inbox"]
-  end
-  subgraph "Large group / channel (10K+)"
-    S2["Send to channel_777"] --> Fan2["Fanout-on-read: members poll the shared topic on view"]
-  end
+  A["Client A"] <-->|WebSocket| G1["Chat gateway 1"]
+  B["Client B"] <-->|WebSocket| G2["Chat gateway 2"]
+  G1 --> M["Message service"]
+  G2 --> M
+  M --> DB[("Cassandra: messages")]
+  M --> Reg[("Redis: user to gateway")]
+  M -->|deliver| G2
+  M --> Push["Push service (APNs, FCM)"]
 ```
 
-| Fanout          | When                    | Cost                                 |
-| --------------- | ----------------------- | ------------------------------------ |
-| On-write (push) | Small groups (≤ 500-1K) | Sender pays; receivers see instantly |
-| On-read (pull)  | Large groups, channels  | Receivers pay on view                |
-| Hybrid          | Mixed sizes             | Per-group threshold logic            |
+| Part                | Job                                                             |
+| ------------------- | --------------------------------------------------------------- |
+| Chat gateway        | Holds WebSocket connections. No business logic.                 |
+| Connection registry | Redis map: user and device → which gateway holds the connection |
+| Message service     | Checks, numbers, saves and routes each message                  |
+| Message store       | Cassandra, partitioned by chat                                  |
+| Push service        | Sends a notification through APNs or FCM to offline devices     |
 
-Twitter's "celebrity problem" applies here — a celebrity with 10M followers cannot fanout-on-write because every tweet triggers 10M writes. Fanout-on-read for big audiences.
+## Connections
 
-## Step 11 — End-to-end encryption (optional discussion)
+- The client opens a **WebSocket** over TLS and sends its auth token.
+- The gateway checks the token and writes `user:device → gateway-7` into the registry, with a TTL.
+- Client and server send a **heartbeat** every 30 seconds or so. Missed heartbeats mean the connection is dead, and the registry entry is removed.
+- Any gateway can hold any user. The registry, not the load balancer, says where each user is.
 
-If you do E2E (Signal Protocol):
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant LB as Load balancer
+  participant G as Gateway
+  participant R as Registry
+  C->>LB: Open WebSocket with token
+  LB->>G: Pick any healthy gateway
+  G->>G: Check token
+  G->>R: user 42, phone is on gateway 7
+  G-->>C: Connected
+  Note over C,G: Heartbeat every 30 seconds
+```
 
-- Server never sees plaintext. Stores encrypted blobs.
-- Each chat has a session key managed via Double Ratchet protocol.
-- Group chat has more complex key management (Sender Keys or MLS).
-- Push notifications cannot include the message body — only "new message."
+When a gateway is deployed, its connections drop. Clients reconnect with a random delay, so they do not all hit the other gateways at once.
 
-E2E rules out server-side search and many features; trade-off worth naming.
+## Sending a message
 
-## Common pitfalls
+```mermaid
+sequenceDiagram
+  participant A as Sender
+  participant G1 as Gateway 1
+  participant M as Message service
+  participant DB as Message store
+  participant G2 as Gateway 2
+  participant B as Receiver
+  A->>G1: send (client msg id, chat 7, "hi")
+  G1->>M: forward
+  M->>DB: save with next sequence number
+  M-->>A: sent (one tick)
+  M->>G2: deliver (registry says B is on gateway 2)
+  G2->>B: push over WebSocket
+  B-->>M: delivered (two ticks)
+```
 
-- **No persistent connection registry**. Sender's gateway does not know which gateway holds the receiver. Either broadcast (wasteful) or maintain a registry (do this).
-- **Synchronous fanout to all group members**. A 500-member group means 500 WebSocket pushes from one gateway. Use Kafka so each gateway pulls only its connected users.
-- **Single hot partition for popular chats**. A celebrity Q&A with millions of viewers overloads one Kafka partition. Use multiple partitions for the hot chat and a coordinator to merge order.
-- **Lost messages on gateway crash**. If the gateway crashes after acking the sender but before persisting, the message is gone. Always persist first.
-- **Read receipts stored in main message table**. High-frequency updates on a hot row collapse the DB. Separate fast store (Redis) + periodic snapshot.
+### Save first, then deliver
 
-## Interview answers
+- The service saves the message **before** it says "sent" or delivers it.
+- If it crashes after saving, the receiver still gets the message on the next sync.
+- If it delivered first and then crashed, the message could be shown once and then be lost forever.
 
-_Q: Why use Kafka between the message service and the gateways?_
-A: Decoupling. The message service does not know which gateway holds each receiver. Kafka gives a per-chat topic; each gateway subscribes to topics for its connected users and pushes to the WebSocket. Adds reliability — if a gateway dies, replacements pick up from the offset where the previous left off.
+### No duplicates on retry
 
-_Q: How do you guarantee message order within a chat?_
-A: Single partition per chat in Kafka (`partition = hash(chat_id)`). Single consumer reads partition serially. Cassandra uses `chat_id` as partition key with `msg_id` as clustering column. Snowflake-style monotonic IDs ensure globally consistent order even if multiple workers ingest.
+- The client creates a unique **client message id** for each message.
+- If the network drops, the client sends the same message again with the same id.
+- The service stores the id with a unique constraint, so the retry does not create a second message.
 
-_Q: How do you handle the celebrity problem?_
-A: Fanout-on-read for very large audiences. Each follower's client pulls from the celebrity's topic instead of receiving a personal copy. Cost shifts from sender (1 write × M followers) to receivers (each pulls on view). Threshold based on follower count: small accounts use fanout-on-write, large use fanout-on-read.
+## Ordering
 
-_Q: A user is offline for a week. How do they get all the messages?_
-A: Messages are durable in Cassandra with `chat_id` partition. On reconnect, the client says "I last saw msg_id X for chat_42." Server queries Cassandra `WHERE chat_id = 42 AND msg_id > X` and streams down. Push notification (APNs/FCM) tells the OS-level client there are new messages so the app can connect.
+Order matters **inside one chat**, not across chats.
 
-_Q: How would you implement typing indicators?_
-A: Pure ephemeral state. Sender publishes "user:42 typing in chat:7" to Redis pub/sub with 5s TTL. Subscribers (other chat members' gateways) receive and forward to clients. Never persisted. If lost, no harm.
+- Each chat has a **sequence number** that grows by one for each message.
+- One owner assigns it: the message service instance that owns that chat, or a conditional update on a per-chat counter.
+- Clients sort by sequence number, not by their own clock, because phone clocks are often wrong.
+- A gap in the numbers tells the client that it missed a message. It then fetches the missing range.
 
-_Q: How do you handle a user logging in on multiple devices?_
-A: Connection registry maps `user_id → set of (gateway, connection_id)`. On send, fanout to all connections. On read receipt, clarify which device read — store device-aware receipt or use the most-recent-read across devices.
+If you use Kafka between services, use `chat_id` as the message key. Then all messages of one chat stay in one partition, in order.
 
-_Q: How would you scale presence to millions of online users?_
-A: Redis `SET user:N "online" EX 60` per user. With 50M users at peak, ~50M keys at 100 bytes each = 5 GB Redis. Sharded Redis cluster handles it. Pub/sub for presence change notifications. Avoid querying presence on every message — cache locally or batch presence updates.
+## Storage
 
-_Q: How does this differ from a notification system like an email service?_
-A: Chat is real-time, bidirectional, ordered. Email is asynchronous, one-shot, no real-time delivery. Chat needs persistent connections, fanout topics, presence. Email needs SMTP, queueing, retry with backoff, DKIM. Different protocols, different SLAs.
+```sql
+-- Cassandra: one partition per chat and month, newest first
+CREATE TABLE messages (
+  chat_id     uuid,
+  month       text,
+  seq         bigint,
+  sender_id   uuid,
+  client_id   uuid,
+  body        blob,
+  created_at  timestamp,
+  PRIMARY KEY ((chat_id, month), seq)
+) WITH CLUSTERING ORDER BY (seq DESC);
+```
+
+- The **partition key** `(chat_id, month)` keeps one chat's messages together, and the month stops a partition from growing forever.
+- The **clustering key** `seq` sorts messages inside the partition, so "the last 50 messages" is one fast read.
+- Cassandra fits because the workload is mostly writes, and every read is "messages of one chat, by range".
+
+## Offline users
+
+1. The registry has no live connection for the receiver.
+2. The message is already saved, so nothing is lost.
+3. The push service sends a notification through **APNs** (Apple) or **FCM** (Google).
+4. When the app opens, it asks: "give me chat 7 after sequence 1,042". The service reads the range and sends it.
+
+The message store is the **source of truth**. The WebSocket push is only the fast path.
+
+## Groups
+
+- A group message is saved **once**, in the group's partition. It is not copied into each member's inbox.
+- For delivery, the service gets the member list and finds each online member in the registry.
+- It sends one batch to each gateway, with all of that gateway's members in it. A gateway then pushes to its local connections.
+- Offline members get a push notification and fetch the message later.
+
+For very large channels, like 100,000 followers, do not push to everyone. Members fetch new messages when they open the channel. This is **fan-out on read**.
+
+## Receipts and presence
+
+### Receipts
+
+- One tick: the server saved the message.
+- Two ticks: the receiver's device got it.
+- Read: the receiver opened the chat.
+
+Store receipts as "read up to sequence N" for each user and chat, not one row per message. One update then covers many messages.
+
+### Presence
+
+- Each gateway refreshes `presence:user:42` in Redis with a TTL of about 60 seconds.
+- If the gateway dies, the key expires, and the user shows as offline within a minute.
+- Only send presence changes to users who have that chat open. Sending every change to every contact creates huge traffic.
+
+## Many devices
+
+- The registry stores one entry for each device, not each user.
+- A message goes to every online device of the receiver, and to the sender's other devices.
+- Each device keeps its own "synced up to" sequence, so it can fetch what it missed.
+
+## End-to-end encryption
+
+With **end-to-end encryption (E2EE)**, only the devices can read messages. The server stores and forwards encrypted data.
+
+- WhatsApp and Signal use the Signal protocol for one-to-one chats.
+- Groups need extra key management. **MLS** (Messaging Layer Security, RFC 9420) is the newer standard for large groups.
+- The trade-off: the server cannot search messages, and push notifications cannot show the text unless the device decrypts it.
+
+## Common mistakes
+
+- **Delivering before saving.** A crash in between loses the message.
+- **No client message id.** Network retries create duplicate messages.
+- **Sorting by device time.** Phone clocks are wrong; use a server sequence number.
+- **One Kafka topic per chat.** Millions of topics overload Kafka. Use a key, not a topic, per chat.
+- **Copying group messages into every member's inbox.** Storage and write load grow with group size.
+- **Sending every presence change to every contact.** It creates more traffic than the messages.
+
+## How to answer in the interview
+
+_Q: How does a message reach a user connected to another server?_
+A: When a user connects, the gateway writes "this user and device is on gateway 7" into a Redis registry. The message service saves the message, looks up the receiver in the registry, and sends it to that gateway. The gateway pushes it over the user's WebSocket. If the registry has no entry, the user is offline, so we send a push notification instead.
+
+_Q: How do you make sure no message is lost?_
+A: The service saves the message to a replicated store before it tells the sender "sent". Delivery over the WebSocket is only the fast path. If it fails, the device gets the message on its next sync, by asking for everything after its last sequence number. So the store is the source of truth, and a crash cannot lose an acknowledged message.
+
+_Q: How do you keep messages in order?_
+A: I order inside each chat with a sequence number that the server assigns. One owner assigns numbers for a chat, so there are no ties or clock problems. Clients sort by that number, and a gap tells them to fetch the missing messages. I never trust phone clocks for order.
+
+_Q: How do you avoid duplicate messages when the client retries?_
+A: The client gives each message a unique id before it sends it. A retry after a timeout uses the same id. The server stores that id with a unique constraint, so the second copy is detected and only acknowledged again. This makes sending idempotent.
+
+_Q: How does group chat work at scale?_
+A: The message is saved once, in the group's partition, not copied per member. Then the service finds the online members in the registry and sends one batch to each gateway. Offline members get a push and fetch later. For huge channels, members pull new messages when they open the channel, instead of the server pushing to everyone.
+
+_Q: How do you handle millions of open connections?_
+A: Gateways only hold connections, so each one can keep about 100,000 of them. I scale them out behind a load balancer, and keep routing data in the registry, not on the gateway. Heartbeats find dead connections. On deploys, clients reconnect with a random delay, so the other gateways are not flooded.
+
+_Q: Why Cassandra for messages?_
+A: The workload is mostly writes, and almost every read is "the latest messages of one chat". With the chat id in the partition key and the sequence as the clustering key, that read is one fast range scan. Cassandra also scales writes by adding nodes and replicates across zones. I add the month to the partition key, so very active chats do not create huge partitions.
+
+## Words to know
+
+| Term                | Meaning                                                         |
+| ------------------- | --------------------------------------------------------------- |
+| WebSocket           | A two-way connection between client and server that stays open. |
+| Gateway             | A server that only holds client connections.                    |
+| Connection registry | A map from each user's device to the gateway that holds it.     |
+| Heartbeat           | A small regular message that proves a connection is alive.      |
+| Sequence number     | A number per chat that grows by one for each message.           |
+| Client message id   | A unique id the client gives a message, to detect retries.      |
+| Idempotent          | Doing it twice gives the same result as doing it once.          |
+| Partition key       | The part of the key that decides where a row is stored.         |
+| Clustering key      | The part of the key that sorts rows inside a partition.         |
+| Fan-out             | Sending one message to many receivers.                          |
+| Push notification   | A message sent through Apple or Google to wake the app.         |
+| Presence            | Whether a user is online right now.                             |
+| E2EE                | End-to-end encryption: only the devices can read the messages.  |
+| Source of truth     | The one place that holds the correct data.                      |
