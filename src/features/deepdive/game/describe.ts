@@ -1,4 +1,3 @@
-import { format } from 'date-fns'
 import { dayToDate, daysBetween } from '@/features/deepdive/game/day'
 import type { TopicStatus } from '@/features/deepdive/game/selectors'
 import type {
@@ -44,10 +43,25 @@ const QUEST_LABELS: Record<QuestSlot, string> = {
   stretch: 'Stretch quest',
 }
 
+// Intl rather than date-fns keeps the date library out of the main bundle.
+const shortDateParts = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+})
+
+/** "Fri 11 Dec" for a game day. */
+export const shortDayText = (day: GameDay): string => {
+  const parts = Object.fromEntries(
+    shortDateParts.formatToParts(dayToDate(day)).map((part) => [part.type, part.value])
+  )
+  return `${parts.weekday} ${parts.day} ${parts.month}`
+}
+
 /** "today", "tomorrow", "in 3 days (Fri 11 Dec)", or "3 days ago (…)" for a game day. */
 export const dueText = (day: GameDay, today: GameDay): string => {
   const gap = daysBetween(today, day)
-  const date = format(dayToDate(day), 'EEE d MMM')
+  const date = shortDayText(day)
   if (gap === 0) return 'today'
   if (gap === 1) return 'tomorrow'
   if (gap === -1) return 'yesterday'

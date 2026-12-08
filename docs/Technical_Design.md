@@ -248,3 +248,8 @@ Vitest (with `jsdom` for the few React-facing tests).
 - Quiz banks load lazily per topic (§6.1).
 - Mermaid stays lazy-loaded (already the case).
 - Target: main bundle under 500 KB minified; Today screen interactive in under 1 s on a warm cache.
+- Every route is lazy, the Reader included, so the markdown stack loads with the first page that renders markdown.
+- Code highlighting uses `highlight.js/lib/core` with only the languages the content uses (`utils/highlight.ts`), not rehype-highlight, which bundles 37 grammars.
+- The command palette (with its fuzzy search) and the theme dropdown load the first time they open.
+- `describe.ts` formats dates with `Intl`, so date-fns loads only with the chart pages.
+- Measured (December 2026): main chunk 474 KB minified (154 KB gzip), down from 1,010 KB.

@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ROUTES } from '@/constants/routes.constant'
-import { CommandPalette } from '@/features/deepdive/components/reader/CommandPalette'
 import { KeyboardHelpOverlay } from '@/features/deepdive/components/reader/KeyboardHelpOverlay'
 import {
   useShortcuts,
@@ -12,6 +11,26 @@ import {
 import { flattenShortcuts, useShortcutStore, type ShortcutBinding } from '@/stores/shortcuts.store'
 
 const CHORD_TIMEOUT_MS = 700
+
+// The palette (and its fuzzy search) loads the first time it opens.
+const CommandPalette = lazy(() =>
+  import('@/features/deepdive/components/reader/CommandPalette').then((mod) => ({
+    default: mod.CommandPalette,
+  }))
+)
+
+/** Mounts the palette once it has been opened, and keeps it mounted after. */
+function LazyCommandPalette() {
+  const open = useShortcutStore((state) => state.paletteOpen)
+  const [wanted, setWanted] = useState(open)
+  if (open && !wanted) setWanted(true)
+  if (!wanted) return null
+  return (
+    <Suspense fallback={null}>
+      <CommandPalette />
+    </Suspense>
+  )
+}
 
 export function AppShortcuts() {
   const navigate = useNavigate()
@@ -177,7 +196,7 @@ export function AppShortcuts() {
 
   return (
     <>
-      <CommandPalette />
+      <LazyCommandPalette />
       <KeyboardHelpOverlay />
     </>
   )

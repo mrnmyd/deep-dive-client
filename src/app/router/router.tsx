@@ -2,11 +2,15 @@ import { Suspense, lazy } from 'react'
 import { Navigate, createBrowserRouter } from 'react-router-dom'
 import { ROUTES } from '@/constants/routes.constant'
 import { RootLayout } from '@/app/router/RootLayout'
-import { ReaderPage } from '@/features/deepdive/components/reader/ReaderPage'
 import { DeepDiveLayout } from '@/features/deepdive/components/deepdive-layout'
-import NotFoundPage from '@/pages/NotFoundPage'
 import { HomeRoute } from '@/app/router/HomeRoute'
 
+const ReaderPage = lazy(() =>
+  import('@/features/deepdive/components/reader/ReaderPage').then((mod) => ({
+    default: mod.ReaderPage,
+  }))
+)
+const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
 const ProblemsPage = lazy(() =>
   import('@/features/deepdive/pages/ProblemsPage').then((mod) => ({ default: mod.ProblemsPage }))
 )
@@ -39,7 +43,14 @@ const router = createBrowserRouter([
   {
     element: <RootLayout />,
     children: [
-      { path: ROUTES.READER, element: <ReaderPage /> },
+      {
+        path: ROUTES.READER,
+        element: (
+          <Suspense fallback={fallback('the reader')}>
+            <ReaderPage />
+          </Suspense>
+        ),
+      },
       {
         element: <DeepDiveLayout />,
         children: [
@@ -91,7 +102,14 @@ const router = createBrowserRouter([
       { path: ROUTES.STUDY, element: <Navigate to={ROUTES.READER} replace /> },
       { path: ROUTES.SYLLABUS, element: <Navigate to={ROUTES.READER} replace /> },
       { path: ROUTES.SYLLABUS_DETAIL, element: <Navigate to={ROUTES.READER} replace /> },
-      { path: ROUTES.NOT_FOUND, element: <NotFoundPage /> },
+      {
+        path: ROUTES.NOT_FOUND,
+        element: (
+          <Suspense fallback={fallback('page')}>
+            <NotFoundPage />
+          </Suspense>
+        ),
+      },
     ],
   },
 ])

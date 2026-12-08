@@ -1,10 +1,10 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import rehypeHighlight from 'rehype-highlight'
 import rehypeSlug from 'rehype-slug'
 import { Check, Copy, Link2 } from 'lucide-react'
 import { MermaidBlock } from '@/features/deepdive/components/mermaid-block'
+import { highlightCode } from '@/features/deepdive/utils/highlight'
 import { cn } from '@/lib/utils'
 import 'highlight.js/styles/github-dark.css'
 
@@ -16,7 +16,7 @@ export function MarkdownContent({ content, className }: { content: string; class
     <div className={cn('markdown-body', className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeSlug, [rehypeHighlight, { ignoreMissing: true }]]}
+        rehypePlugins={[rehypeSlug]}
         components={{
           h1: (props) => <Heading level={1} {...props} />,
           h2: (props) => <Heading level={2} {...props} />,
@@ -98,13 +98,23 @@ function CodeBlock({ inline, className, children, ...rest }: CodeProps) {
     return <MermaidBlock code={text.trim()} />
   }
 
+  const html = highlightCode(text.replace(/\n$/, ''), className.replace(/^language-/, ''))
+
   return (
     <div className="relative my-4 overflow-hidden rounded-md border bg-zinc-950 text-zinc-100">
       <CopyButton text={text} />
       <pre className="overflow-x-auto p-4 text-[0.85rem] leading-6">
-        <code className={className} {...rest}>
-          {children}
-        </code>
+        {html === null ? (
+          <code className={className} {...rest}>
+            {children}
+          </code>
+        ) : (
+          <code
+            className={cn(className, 'hljs')}
+            {...rest}
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        )}
       </pre>
     </div>
   )
