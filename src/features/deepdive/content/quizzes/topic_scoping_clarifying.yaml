@@ -1,0 +1,356 @@
+topic: topic_scoping_clarifying
+status: draft
+questions:
+  - id: constraint-meaning
+    type: single
+    difficulty: recall
+    source: three-kinds-of-input
+    prompt: '"It must run on our existing Postgres." What kind of input is this?'
+    choices:
+      - A constraint, a limit you can't change
+      - A requirement, a feature the system must have
+      - An assumption you made yourself
+      - An edge case
+    answer: 0
+    explanation: |
+      Requirements say what the system must do or how well. Assumptions are things you decide and say
+      out loud when they aren't given.
+
+  - id: assumption-meaning
+    type: single
+    difficulty: recall
+    source: three-kinds-of-input
+    prompt: When should you make an **assumption** instead of asking?
+    choices:
+      - When the interviewer doesn't know or doesn't care; say it out loud and move on
+      - Never; every detail must be asked about
+      - Only after the design is finished
+      - Only for coding questions
+    answer: 0
+    explanation: |
+      For example: "I'll assume text messages only for now." Write it where the interviewer can see it.
+
+  - id: design-scoping-time
+    type: single
+    difficulty: recall
+    source: scoping-a-system-design-question
+    prompt: How long should you spend scoping in a 45-minute system design round?
+    choices:
+      - About 5 minutes, and never more than 10
+      - About 20 minutes
+      - About 30 seconds
+      - As long as it takes to get every answer
+    answer: 0
+    explanation: |
+      That leaves time for the high-level design, one or two deep dives and a wrap-up.
+
+  - id: hidden-constraints
+    type: single
+    difficulty: recall
+    source: what-scoping-gives-you
+    prompt: Which is one thing scoping gives you in an interview?
+    choices:
+      - It uncovers hidden constraints that the interviewer keeps until you ask
+      - It shortens the interview
+      - It lets you skip the design
+      - It guarantees a hire decision
+    answer: 0
+    explanation: |
+      Scoping also gives agreement on what's in and out, and choosing the right questions is itself part
+      of the score.
+
+  - id: nfr-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: A quality like speed, uptime, security or cost is a ____-functional requirement.
+    accept: ['non']
+    explanation: |
+      Functional requirements are features: what the system does.
+
+  - id: scoping-flow
+    type: order
+    difficulty: recall
+    source: scoping-a-system-design-question
+    prompt: Put the scoping areas for a system design question in order.
+    choices:
+      - Users and scale
+      - Features in and out
+      - Latency, consistency and availability
+      - Constraints
+      - Summary
+    explanation: |
+      The summary closes scoping and gives the interviewer one last chance to add something.
+
+  - id: behavioural-one-question
+    type: single
+    difficulty: recall
+    source: scoping-a-behavioural-question
+    prompt: How many clarifying questions should you ask before a broad behavioural question?
+    choices:
+      - One at most, then tell the story
+      - Three to five
+      - None ever
+      - As many as needed
+    answer: 0
+    explanation: |
+      For example: "Would you like a conflict inside my team, or with another team?" More sounds like
+      avoiding the question.
+
+  - id: coding-questions
+    type: multi
+    difficulty: apply
+    source: scoping-a-coding-question
+    prompt: You're asked to "find pairs that sum to a target" in an array. Which questions are worth asking? Select all that apply.
+    choices:
+      - How large can the array be?
+      - Can there be duplicates?
+      - Must the output be in a certain order?
+      - Which IDE will the code run in?
+    answer: [0, 1, 2]
+    explanation: |
+      Ask only what changes your solution. Size changes the algorithm, duplicates change the edge cases,
+      and order may need sorting.
+
+  - id: clear-problem
+    type: single
+    difficulty: apply
+    source: how-much-to-scope
+    prompt: The coding question is "reverse a linked list", clearly stated with an example. How much should you scope?
+    choices:
+      - One or two questions, like whether to do it in place, then code
+      - Ten minutes of questions
+      - Five questions about scale and latency
+      - None, and don't state any assumptions
+    answer: 0
+    explanation: |
+      Scope in proportion to how unclear the problem is. Too many questions on a clear problem look like
+      stalling.
+
+  - id: state-assumption
+    type: single
+    difficulty: apply
+    source: scoping-a-coding-question
+    prompt: 'Before coding, which statement is the best way to state an assumption?'
+    choices:
+      - '"I''ll assume the array fits in memory and has at least one element. If it could be empty, I''ll return an empty list. Is that okay?"'
+      - '"I''ll just start and see what happens."'
+      - '"Inputs are always valid, right?"'
+      - '"I assume nothing."'
+    answer: 0
+    explanation: |
+      The good statement names the assumption, the fallback and invites a quick correction.
+
+  - id: pick-questions
+    type: single
+    difficulty: apply
+    source: scoping-a-system-design-question
+    prompt: The design area table has eight areas. How many should you cover?
+    choices:
+      - The five or six that change the design most
+      - All eight, always
+      - Only one
+      - Whichever the interviewer brings up
+    answer: 0
+    explanation: |
+      You don't need every answer. Pick the questions whose answers change your choices.
+
+  - id: chat-summary
+    type: single
+    difficulty: apply
+    source: example-design-a-chat-system
+    prompt: After scoping a chat system, which summary is best?
+    choices:
+      - '"A global, text-only chat for 50 million daily users, with one-to-one chats and groups up to 200, receipts and online status, delivery under 200 ms in order per chat; encryption is out of scope. I''ll start with the high-level design."'
+      - '"Okay, let''s design WhatsApp."'
+      - '"I have enough information."'
+      - '"So it''s a chat app. Any other questions before I start?"'
+    answer: 0
+    explanation: |
+      The summary confirms agreement, lists what's out of scope and commits to the next step.
+
+  - id: data-rules
+    type: single
+    difficulty: apply
+    source: scoping-a-system-design-question
+    prompt: You're designing a checkout. Which scoping question is most likely to change the design?
+    choices:
+      - Do we handle card data ourselves, which brings PCI DSS rules?
+      - Which colour is the checkout button?
+      - What is the company's office address?
+      - Which logging library do you prefer?
+    answer: 0
+    explanation: |
+      Payments, personal data and data that must stay in one country all change storage and
+      architecture.
+
+  - id: you-decide
+    type: single
+    difficulty: apply
+    source: how-much-to-scope
+    prompt: You ask about daily users, and the interviewer says "you decide". What do you do?
+    choices:
+      - Assume a reasonable number, like 10 million, say it out loud, write it down and move on
+      - Refuse to continue without a number
+      - Ask the same question again later
+      - Design for every possible scale
+    answer: 0
+    explanation: |
+      If the assumption turns out to matter, you can change it later and show how the design changes.
+
+  - id: conflict
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: 'The interviewer wants very low latency worldwide and strong consistency across regions. What should you do?'
+    choices:
+      - Point out the conflict, explain the trade-off in a sentence or two, suggest a choice and ask which wins
+      - Promise both without comment
+      - Choose one silently
+      - Ignore consistency, because latency matters more
+    answer: 0
+    explanation: |
+      Naming the conflict turns a hidden problem into a clear decision.
+
+  - id: offline-hint
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: 'Halfway through, the interviewer says, "Oh, and it must work offline." What should you do?'
+    choices:
+      - Change the plan at once, saying what the new constraint changes in the design
+      - Continue as planned and mention it at the end
+      - Say offline is out of scope
+      - Start over from scratch without comment
+    answer: 0
+    explanation: |
+      Interviewers add constraints on purpose. Ignoring hints is a common mistake.
+
+  - id: real-work
+    type: single
+    difficulty: apply
+    source: scoping-in-real-work
+    prompt: Before starting a feature at work, what should a short scoping document cover?
+    choices:
+      - The problem and success measure, what's in and out of scope, the constraints and the main risks
+      - The class diagram
+      - The full test plan
+      - The names of everyone on the team
+    answer: 0
+    explanation: |
+      Most project problems come from people having different scopes in their heads. Writing it down
+      and sharing it fixes that.
+
+  - id: real-work-review
+    type: single
+    difficulty: apply
+    source: scoping-in-real-work
+    prompt: You have written a scoping document for a new feature. What is the most useful next step?
+    choices:
+      - Review it with the product manager and one other engineer before building
+      - Start building and share the document at the end
+      - Keep it private as personal notes
+      - Send it to the whole company for approval
+    answer: 0
+    explanation: |
+      An hour of review often removes a week of wrong work, and gives you something to point to when new
+      requests arrive.
+
+  - id: memorised-script
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'For "design a batch job that sends monthly invoices", a candidate asks about read/write ratio and p99 read latency. What does this suggest?'
+    choices:
+      - A memorised script; the questions don't fit a batch job, so they don't change the design
+      - Excellent preparation
+      - Strong system design knowledge
+      - Nothing; those questions fit every problem
+    answer: 0
+    explanation: |
+      Better questions here: how many invoices, by when, what if a run fails halfway, and how to avoid
+      sending twice.
+
+  - id: too-many-questions
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A candidate spends 15 minutes of a 45-minute round asking questions, with no design yet. How does that usually look to the interviewer?
+    choices:
+      - Like stalling; scoping should end in a plan after about 5 minutes
+      - Very thorough and senior
+      - Neutral
+      - Like strong product sense
+    answer: 0
+    explanation: |
+      After a few questions, summarise and commit, making assumptions for the rest.
+
+  - id: no-questions
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A candidate hears "design a URL shortener" and starts drawing at once. 20 minutes in, they learn it needs custom aliases and click analytics. What was the cost?'
+    choices:
+      - Key parts of the design must be redone, and the interviewer saw no scoping, a clear junior signal
+      - Nothing; designs always change
+      - Only a few minutes
+      - It shows confidence, which scores well
+    answer: 0
+    explanation: |
+      Finding a key requirement late means redoing work. Asking early is cheaper.
+
+  - id: interview-stalling
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you avoid looking like you are stalling?" Which answer is strongest?'
+    choices:
+      - Every question should change my design or code; after a few, I summarise and commit to a plan, making assumptions for the rest; stalling produces questions without a plan, while scoping always ends in one
+      - I never ask questions
+      - I ask questions quickly
+      - I ask the interviewer if I'm stalling
+    answer: 0
+    explanation: |
+      The strong answer gives a test for each question and a clear end to scoping.
+
+  - id: interview-first-questions
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What questions do you ask first in a system design round?" Which answer is strongest?'
+    choices:
+      - Users and scale, then must-have features; then latency, consistency and availability, because they drive the biggest choices; then special data like payments; then a summary
+      - Which database the company uses
+      - Which programming language to use
+      - How much time is left
+    answer: 0
+    explanation: |
+      The strong answer gives an order and explains why those areas come first.
+
+  - id: interview-real-work
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you scope work in your current job?" Which answer is strongest?'
+    choices:
+      - I write a short document with the problem, success measure, scope in and out, and risks; I review it with the PM and one engineer; it takes about an hour and often saves a week
+      - I start coding and adjust as feedback comes in
+      - My manager does the scoping
+      - I ask the team in a chat message
+    answer: 0
+    explanation: |
+      The strong answer is concrete about what's written, who reviews it and the payoff.
+
+  - id: no-summary
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A candidate asks good questions, then goes straight into drawing boxes. What did they miss?
+    choices:
+      - A short summary, which confirms you agree and gives the interviewer a last chance to add something
+      - More questions
+      - A capacity estimate before any questions
+      - A coffee break
+    answer: 0
+    explanation: |
+      The summary is often the most valuable minute of the round.
