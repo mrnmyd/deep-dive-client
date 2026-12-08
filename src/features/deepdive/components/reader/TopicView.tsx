@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, BookmarkCheck, CheckCircle2, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { syllabus } from '@/features/deepdive/data/syllabus'
@@ -55,6 +56,16 @@ export function TopicView({ topicId, onNavigate }: TopicViewProps) {
   useEffect(() => {
     scrollContainerRef.current?.scrollTo({ top: 0 })
   }, [topicId])
+
+  // A link to one section (`#slug`, e.g. from quiz results) scrolls there once the page is in.
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (guide.status !== 'ready' || !hash) return
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: 'start' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [guide.status, hash, topicId])
 
   // Fetch the next guide in the background once this one is showing.
   useEffect(() => {

@@ -5,6 +5,7 @@ import { RootLayout } from '@/app/router/RootLayout'
 import { ReaderPage } from '@/features/deepdive/components/reader/ReaderPage'
 import { DeepDiveLayout } from '@/features/deepdive/components/deepdive-layout'
 import NotFoundPage from '@/pages/NotFoundPage'
+import { ReaderRedirect } from '@/app/router/ReaderRedirect'
 
 const DashboardPage = lazy(() =>
   import('@/features/deepdive/pages/DashboardPage').then((mod) => ({
@@ -43,6 +44,7 @@ const router = createBrowserRouter([
   {
     element: <RootLayout />,
     children: [
+      { path: ROUTES.ROOT, element: <ReaderRedirect /> },
       { path: ROUTES.READER, element: <ReaderPage /> },
       {
         element: <DeepDiveLayout />,

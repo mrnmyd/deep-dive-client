@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { ROUTES } from '@/constants/routes.constant'
 import { BookOpen, CalendarCheck, Flame, PlayCircle, Target } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -36,7 +37,7 @@ export function DashboardPage() {
         description={`Choose a session, study the material here, and mark topics complete. ${new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(dayToDate(gameDay()))}`}
         action={
           <Button asChild>
-            <Link to="/">
+            <Link to={ROUTES.READER}>
               <PlayCircle className="h-4 w-4" />
               Open Reader
             </Link>
@@ -163,7 +164,7 @@ export function DashboardPage() {
                   : 'Start a focused session and study up to 3 modules.'}
               </p>
               <Button className="mt-4 w-full" asChild>
-                <Link to="/">Open Reader</Link>
+                <Link to={ROUTES.READER}>Open Reader</Link>
               </Button>
             </CardContent>
           </Card>

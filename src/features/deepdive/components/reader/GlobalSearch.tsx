@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search } from 'lucide-react'
-import { ROUTES } from '@/constants/routes.constant'
+import { readerPath } from '@/features/deepdive/utils/links'
 import { useSettings } from '@/features/deepdive/hooks/useDeepDive'
 import { searchTopics } from '@/features/deepdive/utils/search'
 import { paperColorTokens } from '@/features/deepdive/utils/paper-color'
@@ -52,7 +52,7 @@ export function GlobalSearch() {
   }
 
   const jumpTo = (topicId: string) => {
-    navigate(`${ROUTES.READER}?topic=${topicId}`)
+    navigate(readerPath(topicId))
     updateSetting('lastReadTopicId', topicId)
     setOpen(false)
     setQuery('')

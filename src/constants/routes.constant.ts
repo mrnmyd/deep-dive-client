@@ -1,7 +1,7 @@
 export const ROUTES = {
   NOT_FOUND: '*',
   ROOT: '/',
-  READER: '/',
+  READER: '/read',
   DASHBOARD: '/dashboard',
   SYLLABUS: '/syllabus',
   SYLLABUS_DETAIL: '/syllabus/:paperId',

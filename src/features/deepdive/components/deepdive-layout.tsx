@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { ROUTES } from '@/constants/routes.constant'
 import { BarChart3, BookOpen, FileText, LayoutDashboard, ListChecks, Settings } from 'lucide-react'
 import { ThemeToggle } from '@/components/shared/theme-toggle'
 import { cn } from '@/lib/utils'
 import { useSettings } from '@/features/deepdive/hooks/useDeepDive'
 
 const navItems = [
-  { label: 'Reader', path: '/', icon: BookOpen },
+  { label: 'Reader', path: ROUTES.READER, icon: BookOpen },
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
   { label: 'Problems', path: '/problems', icon: ListChecks },
   { label: 'Progress', path: '/progress', icon: BarChart3 },

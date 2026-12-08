@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { ROUTES } from '@/constants/routes.constant'
+import { readerPath } from '@/features/deepdive/utils/links'
 import { paperColorTokens } from '@/features/deepdive/utils/paper-color'
 import { searchTopics, type SearchRecord } from '@/features/deepdive/utils/search'
 import { useSettings } from '@/features/deepdive/hooks/useDeepDive'
@@ -256,7 +257,7 @@ export function CommandPalette() {
       ),
       group: 'Topics',
       run: () => {
-        navigate(`${ROUTES.READER}?topic=${record.topicId}`)
+        navigate(readerPath(record.topicId))
         updateSetting('lastReadTopicId', record.topicId)
         togglePalette(false)
       },
