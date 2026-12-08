@@ -1,176 +1,234 @@
 # Searching & Sorting: binary search on answer, quick sort, merge sort
 
-Search and sort algorithms are the most reused tools in your toolkit. Senior interviews care less about reciting the code and more about **picking the right one** and **explaining the invariant** that makes it correct.
+## In one line
+
+Binary search finds a boundary in O(log n) by halving the range each step. Sorting puts data in order so that other steps, like two pointers or binary search, become possible.
+
+## Why interviewers ask this
+
+- Binary search looks easy, but off-by-one bugs are very common. Interviewers watch how you choose the bounds and the loop condition.
+- "Binary search on the answer" is a strong pattern for medium and hard problems. Many people do not spot it.
+- Knowing how quick sort and merge sort work explains real choices, like why Java sorts objects with a stable algorithm.
 
 ## Binary search
 
-Binary search works any time you have a **monotonic predicate** over a range — values transition from `false → true` exactly once, and you want the boundary. The classic case is a sorted array, but the technique applies far more broadly.
+Binary search needs a **monotonic condition**. This is a test that is `false` at first, then `true` to the end. You search for the point where it switches.
 
-```mermaid
-flowchart LR
-  subgraph "Sorted array search"
-    A1["lo=0  hi=8"] --> A2["mid=4 too small"] --> A3["lo=5  hi=8"]
-    A3 --> A4["mid=6 too big"] --> A5["lo=5  hi=5  found"]
-  end
+```text
+index:      0      1      2      3     4     5
+a[i] >= 7:  false  false  false  true  true  true
+                                 ^ first true: the answer
 ```
 
-```java
-// Find target in a sorted array; return index or -1
-int binarySearch(int[] a, int target) {
-    int lo = 0, hi = a.length - 1;
-    while (lo <= hi) {
-        int mid = lo + (hi - lo) / 2;     // not (lo + hi) / 2 — overflow risk
-        if (a[mid] == target) return mid;
-        if (a[mid] < target) lo = mid + 1;
-        else                 hi = mid - 1;
-    }
-    return -1;
-}
-```
+A sorted array is the classic case. But the same idea works on any range where such a test exists.
 
-The classic bug: `mid = (lo + hi) / 2` overflows when both are near `Integer.MAX_VALUE`. Always use `lo + (hi - lo) / 2`.
+### One template for everything
 
-## Binary search on the answer
-
-The harder pattern: the **answer space** itself is the search range. The question becomes "what is the smallest (or largest) value `x` such that some predicate `can(x)` is true?"
-
-Classic problem: Koko has `piles[]` of bananas. She eats `k` bananas per hour from one pile. What is the smallest `k` so she finishes in `h` hours?
+This template finds the **first index where the condition is true**. It uses a half-open range `[lo, hi)`.
 
 ```java
-int minEatingSpeed(int[] piles, int h) {
-    int lo = 1, hi = Arrays.stream(piles).max().getAsInt();
+// First index i in [0, n) where a[i] >= target; returns n if none
+int lowerBound(int[] a, int target) {
+    int lo = 0, hi = a.length;           // answer is somewhere in [lo, hi]
     while (lo < hi) {
-        int mid = lo + (hi - lo) / 2;
-        long hours = 0;
-        for (int p : piles) hours += (p + mid - 1) / mid;  // ceiling division
-        if (hours <= h) hi = mid;            // feasible — try smaller
-        else            lo = mid + 1;
+        int mid = lo + (hi - lo) / 2;    // avoids int overflow
+        if (a[mid] >= target) hi = mid;  // mid could be the answer
+        else lo = mid + 1;               // the answer is to the right
     }
     return lo;
 }
 ```
 
-The hard part is writing `can(x)` correctly. Once that is right, the search itself is mechanical: find the boundary between "cannot do it" and "can do it."
+- To find an exact value, call `lowerBound` and check `a[i] == target`.
+- To find the last occurrence, find the first index where `a[i] > target`, then subtract one.
+- `(lo + hi) / 2` can overflow when both are large. `lo + (hi - lo) / 2` cannot.
 
-This pattern solves: "split array into k subarrays, minimise the max sum"; "ship packages within `D` days"; "smallest divisor"; "minimise maximum distance to gas stations." Always look for `if can(x), then can(x+1) too` — that monotonicity is the precondition.
+Learn one template well and use it every time. Mixing `lo <= hi` and `lo < hi` styles is the main source of bugs.
 
-## Sorting
+### Rotated sorted arrays
 
-You will not implement these from memory in production — `Arrays.sort` exists. You **will** have to reason about which one runs underneath, what the worst case is, and when it matters.
+In a sorted array rotated at some point, like `[4, 5, 6, 7, 0, 1, 2]`, one half around `mid` is always sorted.
 
-| Algorithm      | Average      | Worst        | Space      | Stable | In-place | Real-world note                        |
-| -------------- | ------------ | ------------ | ---------- | ------ | -------- | -------------------------------------- |
-| Quick sort     | `O(n log n)` | `O(n²)`      | `O(log n)` | No     | Yes      | Cache-friendly, very fast in practice  |
-| Merge sort     | `O(n log n)` | `O(n log n)` | `O(n)`     | Yes    | No       | Linked lists, external sort            |
-| Heap sort      | `O(n log n)` | `O(n log n)` | `O(1)`     | No     | Yes      | Worst-case bound, weak constants       |
-| Tim sort       | `O(n log n)` | `O(n log n)` | `O(n)`     | Yes    | No       | Java/Python default, fast on real data |
-| Counting/Radix | `O(n + k)`   | `O(n + k)`   | `O(n + k)` | Yes    | No       | When key universe is bounded           |
+- Compare `a[mid]` with `a[hi]` to find which half is sorted.
+- If the target is inside the sorted half's range, search there. Otherwise, search the other half.
+- To find the minimum, use the same comparison: if `a[mid] > a[hi]`, the minimum is to the right of `mid`.
+
+## Binary search on the answer
+
+Sometimes you do not search an array. You search the range of **possible answers**.
+
+Ask: "Is the answer at most `x`?" If yes for `x`, then also yes for every value above `x`. That is a monotonic condition, so binary search works.
+
+**Example: Koko eating bananas.** Koko eats `k` bananas per hour from one pile. Find the smallest `k` that lets her finish all piles in `h` hours.
+
+```java
+// Smallest speed k that finishes all piles within h hours
+int minEatingSpeed(int[] piles, int h) {
+    int lo = 1, hi = Arrays.stream(piles).max().getAsInt();
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (hoursNeeded(piles, mid) <= h) hi = mid;   // fast enough; try slower
+        else lo = mid + 1;                            // too slow
+    }
+    return lo;
+}
+
+long hoursNeeded(int[] piles, int k) {
+    long hours = 0;
+    for (int p : piles) hours += (p + k - 1) / k;     // ceiling of p / k
+    return hours;
+}
+```
+
+The search is always the same. The real work is the **check function**, here `hoursNeeded`.
+
+Signs that a problem uses this pattern:
+
+- "Find the minimum largest..." or "the maximum smallest..."
+- The answer is a number in a known range, and checking one candidate is easy.
+
+Examples are "ship packages within D days" and "split an array to minimise the largest sum".
+
+**Cost:** O(n × log(range)). For Koko, that is O(n × log(max pile)).
+
+## Sorting algorithms
+
+| Algorithm     | Average    | Worst      | Extra space | Stable | Notes                                 |
+| ------------- | ---------- | ---------- | ----------- | ------ | ------------------------------------- |
+| Quick sort    | O(n log n) | O(n²)      | O(log n)    | No     | Fast in practice; works in place      |
+| Merge sort    | O(n log n) | O(n log n) | O(n)        | Yes    | Good for linked lists and huge files  |
+| Heap sort     | O(n log n) | O(n log n) | O(1)        | No     | Guaranteed bound; slower in practice  |
+| Timsort       | O(n log n) | O(n log n) | O(n)        | Yes    | Very fast on partly sorted data       |
+| Counting sort | O(n + k)   | O(n + k)   | O(n + k)    | Yes    | Only for small integer keys (range k) |
+
+A **stable** sort keeps equal items in their original order. This matters when you sort by one field after another, like by date and then by name.
+
+### What Java uses
+
+- `Arrays.sort(int[])` and other primitive arrays use **dual-pivot quick sort**. Recent JDKs fall back to heap sort when the recursion gets too deep, which avoids the O(n²) worst case.
+- `Arrays.sort(Object[])`, `List.sort` and `Collections.sort` use **Timsort**, which is stable.
+- Stability does not matter for primitives, because two equal `int` values cannot be told apart.
+
+Comparison sorts cannot beat O(n log n) in the worst case. Counting sort and radix sort are faster only because they do not compare items.
 
 ## Quick sort
 
-Pick a pivot, partition the array so smaller values go left and larger go right, recurse on both halves.
+Pick a **pivot**. Move smaller items to its left and bigger items to its right. Then sort each side the same way.
 
 ```java
+// Quick sort with a random pivot (Hoare-style partition)
 void quickSort(int[] a, int lo, int hi) {
     if (lo >= hi) return;
-    int pivot = a[lo + (int) (Math.random() * (hi - lo + 1))];  // random pivot
+    int pivot = a[ThreadLocalRandom.current().nextInt(lo, hi + 1)];
     int i = lo, j = hi;
     while (i <= j) {
         while (a[i] < pivot) i++;
         while (a[j] > pivot) j--;
-        if (i <= j) { swap(a, i, j); i++; j--; }
+        if (i <= j) swap(a, i++, j--);
     }
-    quickSort(a, lo, j);
-    quickSort(a, i, hi);
+    quickSort(a, lo, j);   // left part: values <= pivot
+    quickSort(a, i, hi);   // right part: values >= pivot
 }
 ```
 
-The worst case `O(n²)` happens when the pivot is consistently the smallest or largest. **Random pivot** or median-of-three makes that vanishingly rare for adversarial inputs.
+- The worst case, O(n²), happens when the pivot is always the smallest or largest item. A fixed first-element pivot on sorted input does exactly this.
+- A **random pivot** makes the worst case very unlikely for any input.
+- **Quickselect** uses the same partition but recurses into one side only. It finds the k-th smallest item in O(n) on average.
 
 ## Merge sort
 
-Recursively split the array, sort each half, then merge.
-
-```java
-int[] mergeSort(int[] a) {
-    if (a.length <= 1) return a;
-    int mid = a.length / 2;
-    int[] left = mergeSort(Arrays.copyOfRange(a, 0, mid));
-    int[] right = mergeSort(Arrays.copyOfRange(a, mid, a.length));
-    return merge(left, right);
-}
-
-int[] merge(int[] a, int[] b) {
-    int[] out = new int[a.length + b.length];
-    int i = 0, j = 0, k = 0;
-    while (i < a.length && j < b.length) {
-        out[k++] = a[i] <= b[j] ? a[i++] : b[j++];   // <= preserves stability
-    }
-    while (i < a.length) out[k++] = a[i++];
-    while (j < b.length) out[k++] = b[j++];
-    return out;
-}
-```
-
-Merge sort guarantees `O(n log n)` even on adversarial inputs. The cost is `O(n)` extra memory. The merge step also lets you count inversions, find the kth smallest across two sorted arrays, and run external sort on data that does not fit in memory.
+Split the array in half, sort each half, then **merge** the two sorted halves.
 
 ```mermaid
 flowchart TD
-  Root["[7, 3, 5, 1, 8, 2]"]
-  Root --> L1["[7, 3, 5]"]
-  Root --> R1["[1, 8, 2]"]
-  L1 --> L2["[7]"]
-  L1 --> L3["[3, 5]"]
-  L3 --> L3a["[3]"]
-  L3 --> L3b["[5]"]
-  R1 --> R2["[1]"]
-  R1 --> R3["[8, 2]"]
-  R3 --> R3a["[8]"]
-  R3 --> R3b["[2]"]
-  L3a --> M1["merge → [3, 5]"]
-  L3b --> M1
-  L2 --> M2["merge → [3, 5, 7]"]
-  M1 --> M2
-  R3a --> M3["merge → [2, 8]"]
-  R3b --> M3
-  R2 --> M4["merge → [1, 2, 8]"]
-  M3 --> M4
-  M2 --> Final["merge → [1, 2, 3, 5, 7, 8]"]
-  M4 --> Final
+  A["[7, 3, 5, 1]"] --> B["[7, 3]"]
+  A --> C["[5, 1]"]
+  B --> D["[3, 7]"]
+  C --> E["[1, 5]"]
+  D --> F["merge: [1, 3, 5, 7]"]
+  E --> F
 ```
 
-## Picking a sort
+```java
+// Merge sort: sorts a[lo..hi) using a shared buffer
+void mergeSort(int[] a, int[] buf, int lo, int hi) {
+    if (hi - lo < 2) return;
+    int mid = lo + (hi - lo) / 2;
+    mergeSort(a, buf, lo, mid);
+    mergeSort(a, buf, mid, hi);
+    int i = lo, j = mid, k = lo;
+    while (i < mid && j < hi) {
+        buf[k++] = (a[i] <= a[j]) ? a[i++] : a[j++];   // <= keeps it stable
+    }
+    while (i < mid) buf[k++] = a[i++];
+    while (j < hi) buf[k++] = a[j++];
+    System.arraycopy(buf, lo, a, lo, hi - lo);
+}
+```
 
-- Default to your language's built-in sort. Java's `Arrays.sort` uses dual-pivot quick sort for primitives and Tim sort for objects (stable).
-- Need stability (preserve order of equal keys)? Tim sort or merge sort.
-- Sorting linked lists? Merge sort (no random access).
-- Worst-case `O(n log n)` guaranteed? Merge sort or heap sort.
-- Small bounded keys (e.g. ages 0–120)? Counting sort, `O(n)`.
-- Strings or fixed-width integers? Radix sort.
+- It is always O(n log n): there are log n levels, and each level does O(n) work to merge.
+- It needs O(n) extra memory for arrays. For linked lists it needs no extra array, so it is the usual way to sort a list.
+- The merge step can also **count inversions**: pairs where a bigger item comes before a smaller one.
+
+### Sorting data that does not fit in memory
+
+**External merge sort** handles files bigger than RAM:
+
+1. Read a chunk that fits in memory, sort it, and write it to disk as a sorted "run".
+2. Repeat until the whole file is in sorted runs.
+3. Merge all runs at once with a min-heap that holds the next item from each run.
+
+Databases use this for large `ORDER BY` queries.
+
+## Choosing a sort
+
+- Use the built-in sort by default. It is well tested and fast.
+- Need equal items to keep their order? Use a stable sort, like Timsort for objects.
+- Sorting a linked list? Use merge sort.
+- Need only the top k items? Use a heap, which is O(n log k), not a full sort.
+- Keys are small integers, like ages from 0 to 120? Use counting sort, which is O(n + k).
 
 ## Common mistakes
 
-- **Off-by-one in binary search bounds**. The "while `lo <= hi`" vs "while `lo < hi`" pattern depends on whether you converge on a single index or a half-open boundary. Pick a template, stick to it.
-- **Forgetting that `Arrays.sort` on primitives is not stable**. Use `List<Integer>` or sort objects if stability matters.
-- **Using sort when partial sort suffices**. "Top k" should use a heap, not a full sort.
-- **Mutating during merge**. Stable merge requires `<=` not `<`; flipping it loses stability and may violate correctness in some adapter algorithms.
+- **Mixing binary search templates.** Choose one style of bounds and loop condition, and use it everywhere.
+- **Overflow in `(lo + hi) / 2`.** Use `lo + (hi - lo) / 2`.
+- **Infinite loops.** With `lo < hi` and `hi = mid`, always use `lo = mid + 1` on the other side.
+- **A check function that is not monotonic.** Binary search on the answer then gives wrong results.
+- **Sorting the whole list for "top k".** A heap of size k is faster.
+- **A comparator that subtracts values, like `a - b`.** It can overflow. Use `Integer.compare(a, b)`.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: Why does binary search converge in `O(log n)`?_
-A: Each step halves the search range. Starting from `n`, after `log₂(n)` halvings the range is one element. Each step is constant work, so total time is `O(log n)`.
+_Q: How do you avoid off-by-one errors in binary search?_
+A: I use one template every time: find the first index where a condition is true, over a half-open range. The loop runs while `lo < hi`. If the condition holds at `mid`, I set `hi = mid`, and otherwise `lo = mid + 1`. When the loop ends, `lo` is the answer, and I test the template on arrays of size zero, one and two.
 
-_Q: When is quick sort `O(n²)`?_
-A: When the pivot is consistently extreme — already sorted (or reverse-sorted) input with a fixed first-element pivot. Random pivot or median-of-three brings expected complexity to `O(n log n)` with vanishingly low probability of degeneracy.
+_Q: What is binary search on the answer?_
+A: Instead of searching an array, I search the range of possible answers. It works when a check like "can we finish with capacity x?" is monotonic: once true, it stays true for bigger x. I binary search for the smallest x where the check passes. The cost is the check time multiplied by the log of the range.
 
-_Q: How would you sort 1 TB of data on a machine with 4 GB of RAM?_
-A: External merge sort. Split into chunks that fit in RAM, sort each in memory, write back to disk as runs. Then k-way merge using a min-heap of run pointers, streaming through the data once. Most database engines and `sort -u` work this way.
+_Q: When is quick sort O(n²), and how do you avoid it?_
+A: It happens when each pivot is the smallest or largest item, so each split removes only one item. A fixed first-element pivot on sorted input causes this. A random pivot makes it very unlikely for any input. Java's primitive sort also switches to heap sort if the recursion gets too deep.
 
-_Q: When would you prefer merge sort over Tim sort?_
-A: Implementing it yourself, or sorting linked lists where Tim sort's array-based runs do not apply. In practice, Tim sort wins on partially sorted real-world data because it identifies and uses existing runs in `O(n)`.
+_Q: Why does Java use a stable sort for objects but not for primitives?_
+A: For objects, stability matters, because equal items can still differ in other fields. Users expect a sort by one field to keep an earlier order for ties. For primitives, two equal values cannot be told apart, so stability changes nothing. That lets Java use a faster quick sort for primitive arrays.
 
-_Q: Walk me through "find first occurrence of target in a sorted array with duplicates."_
-A: Binary search variant. Replace `if a[mid] == target return mid` with: keep narrowing `hi = mid` when `a[mid] >= target`; narrow `lo = mid + 1` when `a[mid] < target`. Loop while `lo < hi`. Final `lo` is the first index where `a[lo] >= target` — verify equality before returning.
+_Q: How would you sort 1 TB of data with 8 GB of RAM?_
+A: I would use external merge sort. I read chunks that fit in memory, sort each one, and write it to disk as a sorted run. Then I merge all runs in one pass with a min-heap holding the next item of each run. This reads and writes the data only a few times, which matters because disk is the slow part.
 
-_Q: What sort would you choose if the keys are strings of length up to 64?_
-A: Radix sort if the comparison cost dominates and memory allows — `O(n * L)` where `L` is the max length. Tim sort otherwise — its run detection plus stable merge plays well with real string data and the standard library is well-tuned.
+_Q: How do you find the minimum in a rotated sorted array?_
+A: I binary search and compare `a[mid]` with `a[hi]`. If `a[mid]` is bigger, the rotation point is to the right, so `lo = mid + 1`. Otherwise the minimum is at `mid` or to its left, so `hi = mid`. When the loop ends, `lo` points to the minimum, in O(log n) time.
+
+## Words to know
+
+| Term                        | Meaning                                                      |
+| --------------------------- | ------------------------------------------------------------ |
+| Binary search               | Finding a value or boundary by halving the range each step.  |
+| Monotonic condition         | A test that switches from false to true once and stays true. |
+| Lower bound                 | The first index whose value is at least the target.          |
+| Binary search on the answer | Binary search over possible answers, using a check function. |
+| Pivot                       | The item quick sort uses to split the array.                 |
+| Partition                   | Moving items to the correct side of the pivot.               |
+| Quickselect                 | Finding the k-th smallest item with quick sort's partition.  |
+| Stable sort                 | A sort that keeps equal items in their original order.       |
+| Timsort                     | The stable merge-based sort Java uses for objects.           |
+| External sort               | Sorting data that is bigger than memory, using disk.         |
+| Inversion                   | A pair of items that is in the wrong order.                  |
