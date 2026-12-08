@@ -1,43 +1,64 @@
 # Bit Manipulation: tricks, XOR patterns, bitmask DP, set operations
 
-Bit manipulation treats integers as arrays of binary flags. Each bit is a yes/no, member/not-member, on/off. Operating on whole words at once gives constant-time set operations on small universes, parity tricks, and the magic behind hash tables, Bloom filters, and CPU instructions like `popcnt`.
+## In one line
 
-For interviews, the goal is to read these expressions fluently, not to write them under pressure. Memorise the table; the rest is composition.
+Bit manipulation treats an integer as a row of on/off flags. A few operators test, set and combine those flags in one CPU step. This gives fast tricks and compact sets.
 
-## Operator cheat sheet
+## Why interviewers ask this
 
-| Trick                            | Expression                                | Meaning / use               |
-| -------------------------------- | ----------------------------------------- | --------------------------- |
-| Test bit `i`                     | `(x >> i) & 1`                            | Is bit `i` on?              |
-| Set bit `i`                      | `x \| (1 << i)`                           | Turn bit `i` on             |
-| Clear bit `i`                    | `x & ~(1 << i)`                           | Turn bit `i` off            |
-| Toggle bit `i`                   | `x ^ (1 << i)`                            | Flip bit `i`                |
-| Lowest set bit                   | `x & -x`                                  | Isolate the rightmost 1     |
-| Drop lowest set bit              | `x & (x - 1)`                             | Used in Hamming weight loop |
-| Is power of two?                 | `x > 0 && (x & (x - 1)) == 0`             | Single bit set              |
-| Count set bits (popcount)        | `Integer.bitCount(x)`                     | Hamming weight              |
-| Iterate non-empty subsets of `m` | `for (int s = m; s > 0; s = (s - 1) & m)` | Subset DP                   |
+- Some classic problems have a short bit trick as the best answer, like "single number" with XOR.
+- Bitmask DP is the standard way to handle subsets when there are at most about 20 items.
+- Real code uses bits for permission flags, Bloom filters, hashing and network addresses.
 
-```mermaid
-flowchart LR
-  In["x = 0b10110"] --> A["x - 1 = 0b10101"]
-  A --> B["x & (x-1) = 0b10100  (lowest 1 dropped)"]
-  In --> C["-x = 0b...01010"]
-  C --> D["x & -x = 0b00010  (lowest 1 isolated)"]
+## Operators
+
+| Operator | Name                 | Example (4-bit)                       |
+| -------- | -------------------- | ------------------------------------- |
+| `&`      | AND                  | `1100 & 1010 = 1000`                  |
+| `\|`     | OR                   | `1100 \| 1010 = 1110`                 |
+| `^`      | XOR (exclusive or)   | `1100 ^ 1010 = 0110`                  |
+| `~`      | NOT (flip every bit) | `~1100 = 0011`                        |
+| `<<`     | Shift left           | `0011 << 1 = 0110`                    |
+| `>>`     | Signed shift right   | Copies the sign bit in from the left  |
+| `>>>`    | Unsigned shift right | Fills with zeros from the left (Java) |
+
+Java stores negative numbers in **two's complement**: `-x` equals `~x + 1`. This is why some tricks below work.
+
+## Common tricks
+
+| Task                         | Expression                    | Note                       |
+| ---------------------------- | ----------------------------- | -------------------------- |
+| Is bit `i` set?              | `((x >> i) & 1) == 1`         | Brackets matter            |
+| Set bit `i`                  | `x \| (1 << i)`               |                            |
+| Clear bit `i`                | `x & ~(1 << i)`               |                            |
+| Flip bit `i`                 | `x ^ (1 << i)`                |                            |
+| Keep only the lowest set bit | `x & -x`                      | Used by Fenwick trees      |
+| Remove the lowest set bit    | `x & (x - 1)`                 | Loop until 0 to count bits |
+| Is x a power of two?         | `x > 0 && (x & (x - 1)) == 0` | Exactly one bit is set     |
+| Count set bits               | `Integer.bitCount(x)`         | Often one CPU instruction  |
+
+```text
+x         = 0101 1000
+x - 1     = 0101 0111   (the lowest 1 becomes 0, the zeros below become 1)
+x & (x-1) = 0101 0000   (lowest 1 removed)
+-x        = 1010 1000
+x & -x    = 0000 1000   (only the lowest 1 kept)
 ```
 
-## XOR identities
+## XOR patterns
 
-XOR is the quiet superpower. Properties:
+XOR has three useful rules:
 
-- `a ^ a = 0` — XOR with self cancels.
-- `a ^ 0 = a` — identity.
-- XOR is commutative and associative — order does not matter.
+- `a ^ a = 0`: a value cancels itself.
+- `a ^ 0 = a`: zero changes nothing.
+- Order does not matter: `a ^ b ^ a = b`.
 
-These give:
+### Single number
+
+Every value appears twice except one. XOR all of them: the pairs cancel, and the single value remains.
 
 ```java
-// Find the only number appearing once when all others appear twice
+// Single number: O(n) time, O(1) space
 int singleNumber(int[] nums) {
     int x = 0;
     for (int n : nums) x ^= n;
@@ -45,107 +66,137 @@ int singleNumber(int[] nums) {
 }
 ```
 
-XOR all `n` numbers; pairs cancel. Whatever survives is the unique value. `O(n)` time, `O(1)` space.
+### Two single numbers
 
-The harder variant: every number appears three times except one. XOR no longer cancels triples cleanly. Use two registers:
+Every value appears twice except two, `a` and `b`.
+
+1. XOR everything to get `a ^ b`. It is not zero, because `a` and `b` differ.
+2. Take any set bit of that result, like `diff = xor & -xor`. At this bit, `a` and `b` differ.
+3. Split the numbers by whether that bit is set. XOR each group to get `a` and `b`.
+
+```mermaid
+flowchart LR
+  A["XOR all numbers"] --> B["x = a ^ b"]
+  B --> C["diff = x & -x"]
+  C --> D["Group 1: bit set"]
+  C --> E["Group 2: bit not set"]
+  D --> F["XOR group 1 = a"]
+  E --> G["XOR group 2 = b"]
+```
+
+### Missing number
+
+The array holds `0..n` with one value missing. XOR all indexes `0..n` with all values. Every present value cancels, and the missing one remains.
+
+## Sets as bitmasks
+
+With up to 32 items, an `int` can be a set. Bit `i` is 1 if item `i` is in the set. Use `long` for up to 64 items.
+
+| Set operation       | Bitmask               |
+| ------------------- | --------------------- |
+| Union               | `a \| b`              |
+| Intersection        | `a & b`               |
+| Difference (a − b)  | `a & ~b`              |
+| Size                | `Integer.bitCount(a)` |
+| Full set of n items | `(1 << n) - 1`        |
 
 ```java
-int singleNumberThree(int[] nums) {
-    int ones = 0, twos = 0;
-    for (int n : nums) {
-        ones = (ones ^ n) & ~twos;
-        twos = (twos ^ n) & ~ones;
+// Every subset of n items: masks from 0 to 2^n - 1
+List<List<Integer>> subsets(int[] nums) {
+    List<List<Integer>> out = new ArrayList<>();
+    for (int mask = 0; mask < (1 << nums.length); mask++) {
+        List<Integer> s = new ArrayList<>();
+        for (int i = 0; i < nums.length; i++) {
+            if (((mask >> i) & 1) == 1) s.add(nums[i]);
+        }
+        out.add(s);
     }
-    return ones;
+    return out;
 }
 ```
 
-Each bit cycles: 0 → 1 (in `ones`) → 2 (in `twos`) → 0. The bit that ends in `ones` is the lone occurrence.
+To loop over every subset of a given mask `m`, use `for (int s = m; s > 0; s = (s - 1) & m)`. Doing this for every mask costs O(3ⁿ) in total.
 
-**XOR of `[1..n]`** has a simple closed form (useful for "find the missing number" variants):
+## Bitmask DP
 
-```java
-int xorOneToN(int n) {
-    return switch (n % 4) {
-        case 0 -> n;
-        case 1 -> 1;
-        case 2 -> n + 1;
-        default -> 0;
-    };
-}
-```
+When the state is "which items have I used so far?", a bitmask can be the DP index. With n items there are 2ⁿ masks, so this works for n up to about 20.
 
-## Bitmask DP — small universe enumeration
+**Travelling salesman (TSP):** visit every city once and return to the start, with the lowest total distance.
 
-When `n ≤ 20`, you can index DP states by a bitmask of which elements are included.
-
-**Travelling Salesman** with bitmask DP:
+State: `dp[mask][last]` is the cheapest route from city 0 that visits exactly the cities in `mask` and ends at `last`.
 
 ```java
-int tsp(int[][] dist) {
-    int n = dist.length;
+// TSP with bitmask DP: O(n² × 2^n) time
+int tsp(int[][] d) {
+    int n = d.length, FULL = (1 << n) - 1, INF = Integer.MAX_VALUE / 2;
     int[][] dp = new int[1 << n][n];
-    for (int[] row : dp) Arrays.fill(row, Integer.MAX_VALUE / 2);
-    dp[1][0] = 0;     // start at city 0, having visited only it
-    for (int mask = 1; mask < (1 << n); mask++) {
-        for (int u = 0; u < n; u++) {
-            if ((mask & (1 << u)) == 0) continue;
-            for (int v = 0; v < n; v++) {
-                if ((mask & (1 << v)) != 0) continue;
-                int next = mask | (1 << v);
-                dp[next][v] = Math.min(dp[next][v], dp[mask][u] + dist[u][v]);
+    for (int[] row : dp) Arrays.fill(row, INF);
+    dp[1][0] = 0;                                   // only city 0 visited, standing at 0
+    for (int mask = 1; mask <= FULL; mask++)
+        for (int last = 0; last < n; last++) {
+            if (dp[mask][last] == INF) continue;
+            for (int next = 0; next < n; next++) {
+                if ((mask & (1 << next)) != 0) continue;   // already visited
+                int nm = mask | (1 << next);
+                dp[nm][next] = Math.min(dp[nm][next], dp[mask][last] + d[last][next]);
             }
         }
-    }
-    int best = Integer.MAX_VALUE;
-    for (int u = 1; u < n; u++) best = Math.min(best, dp[(1 << n) - 1][u] + dist[u][0]);
+    int best = INF;
+    for (int last = 1; last < n; last++) best = Math.min(best, dp[FULL][last] + d[last][0]);
     return best;
 }
 ```
 
-Time: `O(n² 2ⁿ)`. For `n = 18`, about 85 million iterations — runs in seconds.
+For n = 16 this is about 16 million steps, which is fast. For n = 30 it is far too slow, and you need another method.
 
-**Subset enumeration** of mask `m`:
+## Bits in real systems
 
-```java
-for (int s = m; s > 0; s = (s - 1) & m) {
-    // process subset s of m
-}
-// total subset iterations across all masks: O(3^n) — handy for "split into two halves" DPs
-```
-
-## Real-world use cases
-
-- **Bloom filters**: `k` hash functions set `k` bits in a bit array. Membership check tests those bits. Compact and fast for "definitely not in set" queries.
-- **Permission flags**: storing many booleans in one integer. Linux file permissions, OAuth scopes, feature flags.
-- **Chess engines**: bitboards represent the board as one 64-bit integer per piece type. Move generation becomes bit shifts.
-- **Compression**: variable-length encoding (Huffman, Arithmetic) packs codes at the bit level.
-- **CPU intrinsics**: `popcnt`, `bsf`, `tzcnt` — modern processors have dedicated instructions for these tricks.
+- **Flags and permissions:** Unix file modes, like `rwx`, are bits. Many APIs pack options into one integer.
+- **Bloom filters:** a large bit array where each item sets a few bits. The probabilistic data structures page covers them.
+- **Hash tables:** Java's `HashMap` keeps its size a power of two. It finds the bucket with `hash & (size - 1)` instead of a slower `%`.
+- **Networking:** a subnet mask like `/24` is a bitmask. `ip & mask` gives the network address.
+- **Bitmap indexes:** some databases keep one bit per row for each value, and answer filters with AND and OR.
 
 ## Common mistakes
 
-- **Java integer overflow on `1 << 31`**. The result is `Integer.MIN_VALUE` (negative). For 32+ bits, use `1L << bit`.
-- **Operator precedence**. `(x >> i) & 1 == 0` evaluates as `(x >> i) & (1 == 0)` because `==` binds tighter than `&`. Always parenthesise: `((x >> i) & 1) == 0`.
-- **Signed vs unsigned right shift**. `>>` preserves the sign bit (arithmetic shift). `>>>` shifts zero in. Use `>>>` when treating an `int` as unsigned bits.
-- **Negative masks**. `~5` in Java is `-6`, not `0xFFFFFFFA`. Same bit pattern, different printed value. Mind your `toBinaryString` output.
-- **Bitmask DP for `n > 25`**. The exponential explodes; switch to a different paradigm.
+- **`1 << 31` and above with `int`.** `1 << 31` is negative, and `1 << 32` wraps to `1`. Use `1L << i` for 64-bit masks.
+- **Missing brackets.** `==` binds tighter than `&`. In Java, `x & 1 == 1` does not compile; in C or JavaScript it is a silent bug. Write `(x & 1) == 1`.
+- **`>>` on negative numbers.** It copies the sign bit, so the result stays negative. Use `>>>` to shift in zeros.
+- **Checking `(x & (x - 1)) == 0` without `x > 0`.** Zero passes the check, but it is not a power of two.
+- **Bitmask DP with too many items.** 2ⁿ grows very fast. Check the limit on n first.
+- **Clever bit tricks in normal business code.** Prefer clear code, like `EnumSet`, unless speed or memory really matters.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: How does `x & -x` isolate the lowest set bit?_
-A: Two's complement makes `-x = ~x + 1`. Bits below the lowest 1 are unchanged by the +1; bits above are flipped by `~`. AND of `x` and `-x` keeps only the bit that is 1 in both, which is exactly the lowest set bit of `x`.
+_Q: How does `x & (x - 1)` work, and what is it used for?_
+A: Subtracting one turns the lowest set bit into 0 and all the zeros below it into 1. ANDing with the original clears that lowest bit and leaves the rest. Repeating it until x is zero counts the set bits in O(number of set bits). It also tests for a power of two: the result is zero only when exactly one bit was set.
+
+_Q: How do you find the one number that appears once when all others appear twice?_
+A: I XOR all the numbers together. Equal numbers cancel because `a ^ a` is zero, and XOR order does not matter. What remains is the single number. This is O(n) time and O(1) space, with no hash set.
+
+_Q: How do you find two numbers that each appear once?_
+A: XOR of everything gives `a ^ b`, which is not zero. I take its lowest set bit with `x & -x`; `a` and `b` differ at that bit. I split all numbers into two groups by that bit and XOR each group. Each group then holds exactly one of the two numbers.
 
 _Q: When is bitmask DP the right tool?_
-A: When state can be encoded as a subset of a small universe (`n ≤ 20`) and transitions naturally extend the subset. TSP, assignment problem, partition into k subsets, count Hamiltonian paths. Bigger `n` needs a different idea.
+A: When the state is a subset of a small set of items, usually 20 or fewer. Examples are the travelling salesman problem, assigning n workers to n jobs, and splitting items into groups. The table has 2ⁿ rows, so I check the limit on n first. If n is larger, I look for another structure in the problem.
 
-_Q: How would you find the two numbers that appear once when all others appear twice?_
-A: XOR everything → `x = a ^ b`, where `a` and `b` are the unique numbers. Find any set bit in `x` (e.g. `x & -x`) — `a` and `b` differ at that bit. Partition the array by that bit; XOR each half independently to get `a` and `b`.
+_Q: Why does Java's `HashMap` use a power-of-two size?_
+A: With a power-of-two size, `hash & (size - 1)` gives the bucket index, which is cheaper than `hash % size`. To make low bits well mixed, `HashMap` also XORs the high 16 bits of the hash into the low bits. Doubling the size on resize also splits each bucket cleanly into two. It is a good example of a bit trick in production code.
 
-_Q: Why is `Integer.bitCount(x)` faster than counting in a loop?_
-A: It is implemented as a parallel "divide and conquer" count using bitmask tricks (or in JIT-compiled code, the `popcnt` instruction). Linear loop is `O(bits)`; the parallel trick is `O(log bits)`. On modern CPUs `popcnt` is one cycle.
+_Q: What is the difference between `>>` and `>>>` in Java?_
+A: `>>` is a signed shift: it fills from the left with copies of the sign bit, so negative numbers stay negative. `>>>` is an unsigned shift: it always fills with zeros. I use `>>>` when I treat an `int` as raw bits, like in hash functions. I also use `(l + r) >>> 1` as a safe midpoint, because it cannot go negative on overflow.
 
-_Q: Walk me through subset-sum with bitmask DP._
-A: For `n` items, `dp[mask]` = whether the subset indicated by `mask` sums to `target`. Transition: for each item `i` in `mask`, check `dp[mask ^ (1 << i)]` for `target - nums[i]`. Or iterate masks in order and toggle bits. `O(2ⁿ * n)` time. Beats `O(n * target)` when `target` is huge but `n` is tiny.
+## Words to know
 
-_Q: How do bit operations show up in production code beyond interviews?_
-A: Network code (parsing IP headers), database internals (Bloom filters in Cassandra/Postgres, bitmap indexes), compression libraries, hash table sizing (round up to the next power of two), GPU shaders (lots of bit packing), and concurrent algorithms (CAS-based lock-free flags).
+| Term             | Meaning                                                           |
+| ---------------- | ----------------------------------------------------------------- |
+| Bit              | A single 0 or 1.                                                  |
+| Bitmask          | An integer used as a set of on/off flags.                         |
+| XOR              | Exclusive or: 1 when the two bits differ.                         |
+| Two's complement | The way computers store negative integers; `-x = ~x + 1`.         |
+| Lowest set bit   | The rightmost 1 bit of a number.                                  |
+| Popcount         | The number of 1 bits in a number.                                 |
+| Signed shift     | A right shift that copies the sign bit (`>>`).                    |
+| Unsigned shift   | A right shift that fills with zeros (`>>>`).                      |
+| Bitmask DP       | Dynamic programming whose state includes a subset stored as bits. |
+| Bitmap index     | A database index with one bit per row for each value.             |
