@@ -97,14 +97,30 @@ export const quizModeFor = (mastery: TopicMastery | undefined, today: GameDay): 
   return isCleared(mastery) ? 'practice' : 'clear'
 }
 
-/** Share of a paper's topics that are cleared or mastered, 0–100. */
+/** Share of a paper's core topics that are cleared or mastered, 0–100 (Game_Design §8). */
 export const paperCompletion = (
   topics: GameState['topics'],
   paperId: string,
   catalog: Catalog
 ): number => {
-  const ids = catalog.order.filter((topicId) => catalog.topics[topicId].paperId === paperId)
+  const ids = catalog.order.filter(
+    (topicId) =>
+      catalog.topics[topicId].paperId === paperId && catalog.topics[topicId].tier === 'core'
+  )
   if (ids.length === 0) return 0
   const cleared = ids.filter((topicId) => isCleared(topics[topicId])).length
   return Math.round((cleared / ids.length) * 100)
+}
+
+/**
+ * A module or paper is complete when every core topic in it is cleared
+ * (Game_Design §8). One with no core topics is never complete.
+ */
+export const isGroupComplete = (
+  topics: GameState['topics'],
+  catalog: Catalog,
+  belongs: (topicId: TopicId) => boolean
+): boolean => {
+  const core = catalog.order.filter((id) => catalog.topics[id].tier === 'core' && belongs(id))
+  return core.length > 0 && core.every((id) => isCleared(topics[id]))
 }

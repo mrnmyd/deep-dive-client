@@ -132,7 +132,7 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 - [x] **4.2** Ranks, at-risk and demotion (`game/ranks.ts`) with tests.
 - [x] **4.3** Daily quests per intensity (`game/quests.ts`) and `DAY_OPENED` handling.
 - [x] **4.4** Streak and freezes (`game/streak.ts`).
-- [ ] **4.5** `recommend.ts`: path order and Next up.
+- [x] **4.5** `recommend.ts`: path order and Next up.
 - [ ] **4.6** Session timer sends `FOCUS_MINUTES`; problems send `PROBLEM_SOLVED`.
 - [ ] **4.7** **Today** page (new home).
 - [ ] **4.8** **Profile** page: rank ladder and next-rank checklist, XP history, mastery by paper, 14-day review forecast, heatmap.

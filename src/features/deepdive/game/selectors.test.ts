@@ -78,9 +78,11 @@ describe('topic status for the reader', () => {
     })
   })
 
-  test('paper completion counts cleared and mastered topics', () => {
+  test('paper completion counts cleared and mastered core topics', () => {
     const paperId = catalog.topics[first].paperId
-    const total = catalog.order.filter((id) => catalog.topics[id].paperId === paperId).length
+    const total = catalog.order.filter(
+      (id) => catalog.topics[id].paperId === paperId && catalog.topics[id].tier === 'core'
+    ).length
     const topics = {
       [first]: cleared(1, '2026-05-21'),
       [second]: { ...emptyMastery(), state: 'reading' as const },

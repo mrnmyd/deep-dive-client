@@ -14,6 +14,8 @@ import { MasteryIcon } from '@/features/deepdive/components/game/MasteryIcon'
 import { TopicQuizActions } from '@/features/deepdive/components/reader/TopicQuizActions'
 import { GAME_CONFIG } from '@/features/deepdive/game/config'
 import { statusText } from '@/features/deepdive/game/describe'
+import { CATALOG } from '@/features/deepdive/game/catalog'
+import { isOffPath } from '@/features/deepdive/game/recommend'
 import { quizModeFor, topicStatus } from '@/features/deepdive/game/selectors'
 import { useToday } from '@/features/deepdive/hooks/useNow'
 import { hasBank } from '@/features/deepdive/quiz/banks'
@@ -51,6 +53,7 @@ export function TopicView({ topicId, onNavigate }: TopicViewProps) {
   )
 
   const mastery = useGame((game) => (topic ? game.topics[topic.id] : undefined))
+  const offPath = useGame((game) => (topic ? isOffPath(game.topics, topic.id, CATALOG) : false))
   const today = useToday()
   const status = topicStatus(mastery, today, GAME_CONFIG)
   const quizMode = quizModeFor(mastery, today)
@@ -158,6 +161,8 @@ export function TopicView({ topicId, onNavigate }: TopicViewProps) {
             </h1>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {topic.tier === 'optional' && <StatusBadge label="Optional" tone="purple" />}
+            {offPath && <StatusBadge label="Off path" tone="gray" />}
             <StatusBadge
               label={topic.priority}
               tone={

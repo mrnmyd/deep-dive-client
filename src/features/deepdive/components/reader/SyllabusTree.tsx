@@ -1,12 +1,12 @@
 import { useEffect, useMemo } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { syllabus } from '@/features/deepdive/data/syllabus'
 import { useLocalStorage } from '@/features/deepdive/hooks/useLocalStorage'
 import { MasteryIcon } from '@/features/deepdive/components/game/MasteryIcon'
 import { CATALOG } from '@/features/deepdive/game/catalog'
 import { GAME_CONFIG } from '@/features/deepdive/game/config'
-import { paperCompletion, topicStatus } from '@/features/deepdive/game/selectors'
+import { isGroupComplete, paperCompletion, topicStatus } from '@/features/deepdive/game/selectors'
 import { useToday } from '@/features/deepdive/hooks/useNow'
 import { useGame } from '@/features/deepdive/store/game.store'
 import { paperColorTokens } from '@/features/deepdive/utils/paper-color'
@@ -98,6 +98,16 @@ export function SyllabusTree({ currentTopicId, onSelect }: SyllabusTreeProps) {
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 )}
                 <span className="flex-1 truncate font-medium">{paper.title}</span>
+                {isGroupComplete(
+                  topics,
+                  CATALOG,
+                  (id) => CATALOG.topics[id].paperId === paper.id
+                ) && (
+                  <CheckCircle2
+                    className="h-4 w-4 shrink-0 text-green-600"
+                    aria-label="Paper complete"
+                  />
+                )}
                 <span className="text-xs tabular-nums text-muted-foreground">{completion}%</span>
               </button>
 
@@ -120,6 +130,16 @@ export function SyllabusTree({ currentTopicId, onSelect }: SyllabusTreeProps) {
                           <span className="flex-1 truncate text-sm text-muted-foreground">
                             {module.title}
                           </span>
+                          {isGroupComplete(
+                            topics,
+                            CATALOG,
+                            (id) => CATALOG.topics[id].moduleId === module.id
+                          ) && (
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 shrink-0 text-green-600"
+                              aria-label="Module complete"
+                            />
+                          )}
                         </button>
 
                         {moduleOpen && (
@@ -151,6 +171,11 @@ export function SyllabusTree({ currentTopicId, onSelect }: SyllabusTreeProps) {
                                       >
                                         {topic.title}
                                       </span>
+                                      {topic.tier === 'optional' && (
+                                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[0.65rem] text-muted-foreground">
+                                          Optional
+                                        </span>
+                                      )}
                                     </button>
                                   </div>
                                 </li>

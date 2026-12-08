@@ -16,7 +16,10 @@ import {
   MobileRailButton,
   MobileTreeButton,
 } from '@/features/deepdive/components/reader/MobileDrawers'
-import { useDailyLog, useStreaks } from '@/features/deepdive/hooks/useDeepDive'
+import { NextUpLink } from '@/features/deepdive/components/game/NextUpLink'
+import { useDailyLog } from '@/features/deepdive/hooks/useDeepDive'
+import { useNextUp } from '@/features/deepdive/hooks/useGameViews'
+import { useGame } from '@/features/deepdive/store/game.store'
 import { useShortcutStore } from '@/stores/shortcuts.store'
 
 export type ReaderTopBarProps = {
@@ -26,7 +29,8 @@ export type ReaderTopBarProps = {
 
 export function ReaderTopBar({ renderTreeDrawer, renderRailDrawer }: ReaderTopBarProps) {
   const dailyLog = useDailyLog()
-  const streak = useStreaks()
+  const streak = useGame((game) => game.streak.current)
+  const next = useNextUp()
   const togglePalette = useShortcutStore((state) => state.togglePalette)
   const minutesToday = dailyLog.todayLog.minutesStudied
 
@@ -36,8 +40,9 @@ export function ReaderTopBar({ renderTreeDrawer, renderRailDrawer }: ReaderTopBa
       <Link to={ROUTES.READER} className="flex items-center gap-2 font-semibold">
         <span className="text-primary">DeepDive</span>
       </Link>
-      <div className="ml-2 hidden flex-1 items-center md:flex">
+      <div className="ml-2 hidden min-w-0 flex-1 items-center gap-3 md:flex">
         <GlobalSearch />
+        <NextUpLink next={next} className="hidden max-w-72 lg:flex" />
       </div>
       <div className="ml-auto flex items-center gap-1 md:gap-2">
         <MobileRailButton render={renderRailDrawer} />
@@ -60,10 +65,10 @@ export function ReaderTopBar({ renderTreeDrawer, renderRailDrawer }: ReaderTopBa
         </span>
         <span
           className="hidden items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs sm:flex"
-          title="Current study streak"
+          title="Current streak: days with at least one quest done"
         >
           <Flame className="h-3.5 w-3.5 text-amber-500" />
-          <span className="font-medium tabular-nums">{streak.currentStreak}</span>
+          <span className="font-medium tabular-nums">{streak}</span>
         </span>
         <Button asChild variant="ghost" size="icon" title="Dashboard">
           <Link to={ROUTES.DASHBOARD}>
