@@ -104,6 +104,8 @@ export type ActiveSession = {
   currentTopicId: string | null
   paperChunkStart: number | null
   startedAsReview: boolean
+  /** Last time the user was seen active while running. Written at most every few seconds. */
+  lastActivityAt?: number
 }
 
 export type TopicProgressMap = Record<string, TopicProgress>

@@ -1,5 +1,10 @@
 import type { ActiveSession } from '@/features/deepdive/types/deepdive.types'
 
+/** A running session with no activity for this long is paused at its last activity. */
+export const IDLE_LIMIT_MS = 5 * 60 * 1000
+/** How often, at most, activity is written to storage while running. */
+export const ACTIVITY_WRITE_INTERVAL_MS = 15_000
+
 export const createSession = (
   paperId: string | null,
   topicId: string | null,
@@ -15,6 +20,7 @@ export const createSession = (
     currentTopicId: topicId,
     paperChunkStart: paperId ? now : null,
     startedAsReview,
+    lastActivityAt: now,
   }
 }
 
@@ -47,7 +53,39 @@ export const resumeSession = (session: ActiveSession, atTime = Date.now()): Acti
     ...session,
     resumedAt: atTime,
     paperChunkStart: session.currentPaperId ? atTime : null,
+    lastActivityAt: atTime,
   }
+}
+
+/**
+ * Record that the user was active at `atTime`. Only moves forward, and skips
+ * the write when the stored time is less than `minGapMs` old.
+ */
+export const touchActivity = (
+  session: ActiveSession,
+  atTime = Date.now(),
+  minGapMs = ACTIVITY_WRITE_INTERVAL_MS
+): ActiveSession => {
+  if (session.resumedAt === null) return session
+  const last = Math.max(session.resumedAt, session.lastActivityAt ?? session.resumedAt)
+  if (atTime <= last || atTime - last < minGapMs) return session
+  return { ...session, lastActivityAt: atTime }
+}
+
+/**
+ * If a running session has seen no activity for `idleMs`, pause it at its
+ * last activity, so the idle stretch is not counted. Sessions saved before
+ * activity was tracked have no last activity and are left alone.
+ */
+export const settleIdle = (
+  session: ActiveSession,
+  atTime = Date.now(),
+  idleMs = IDLE_LIMIT_MS
+): ActiveSession => {
+  if (session.resumedAt === null || session.lastActivityAt === undefined) return session
+  const last = Math.max(session.resumedAt, session.lastActivityAt)
+  if (atTime - last < idleMs) return session
+  return pauseSession(session, last)
 }
 
 export const switchSessionContext = (

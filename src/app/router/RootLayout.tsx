@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { AppShortcuts } from '@/features/deepdive/components/reader/AppShortcuts'
 import { OnboardingModal } from '@/features/deepdive/components/reader/OnboardingModal'
 import { ErrorBoundary } from '@/features/deepdive/components/shared/ErrorBoundary'
+import { SessionIdleWatch } from '@/features/deepdive/components/session/SessionIdleWatch'
 
 export function RootLayout() {
   useEffect(() => {
@@ -26,6 +27,7 @@ export function RootLayout() {
   return (
     <ErrorBoundary>
       <AppShortcuts />
+      <SessionIdleWatch />
       <OnboardingModal />
       <Outlet />
     </ErrorBoundary>

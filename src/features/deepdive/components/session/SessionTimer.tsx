@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { Pause, Play, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { useIdleDetector } from '@/features/deepdive/hooks/useIdleDetector'
 import { useSessionTimer } from '@/features/deepdive/hooks/useSessionTimer'
 import { paperIdForTopic } from '@/features/deepdive/utils/progress'
 import { formatElapsed } from '@/features/deepdive/utils/session'
@@ -22,14 +21,6 @@ export function SessionTimer({ currentTopicId }: SessionTimerProps) {
     const paperId = currentTopicId ? (paperIdForTopic(currentTopicId) ?? null) : null
     switchContext(currentTopicId ?? null, paperId)
   }, [currentTopicId, session, switchContext])
-
-  useIdleDetector(status === 'running', () => {
-    pause()
-    toast.warning('Paused — were you still studying?', {
-      action: { label: 'Resume', onClick: () => resume() },
-      duration: 12_000,
-    })
-  })
 
   const startSession = () => {
     if (!currentTopicId) {

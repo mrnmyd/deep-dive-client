@@ -8,8 +8,11 @@ import {
   dominantPaperId,
   pauseSession,
   resumeSession,
+  settleIdle,
   switchSessionContext,
 } from '@/features/deepdive/utils/session'
+import type { ActiveSession } from '@/features/deepdive/types/deepdive.types'
+import { readStorage, STORAGE_KEYS } from '@/features/deepdive/utils/storage'
 
 const TICK_INTERVAL_MS = 1000
 
@@ -59,8 +62,13 @@ export function useSessionTimer() {
   )
 
   const stop = useCallback(() => {
-    if (!session) return null
-    const finalised = session.resumedAt === null ? session : pauseSession(session)
+    // Read the stored session, not this render's copy: the idle watch may
+    // have paused it a moment ago.
+    const latest = readStorage<ActiveSession | null>(STORAGE_KEYS.activeSession, null)
+    if (!latest) return null
+    const now = Date.now()
+    const settled = settleIdle(latest, now)
+    const finalised = settled.resumedAt === null ? settled : pauseSession(settled, now)
     if (finalised.totalMs <= 0) {
       clearSession()
       return null
@@ -71,7 +79,7 @@ export function useSessionTimer() {
     dailyLog.addMinutesToBlock(block, minutes)
     clearSession()
     return { minutes, block, paperId: winningPaper }
-  }, [session, clearSession, dailyLog])
+  }, [clearSession, dailyLog])
 
   void tick
 
