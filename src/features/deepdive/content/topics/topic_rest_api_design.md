@@ -2,7 +2,7 @@
 
 ## In one line
 
-REST API design is about making APIs that are easy to use, safe to retry, and possible to change later without breaking the clients that already use them.
+REST API design is about making APIs that are easy to use and safe to retry. They should also be possible to change later without breaking existing clients.
 
 ## Why interviewers ask this
 
@@ -73,13 +73,14 @@ In REST, the API is built around **resources** (things), and HTTP methods are th
 
 Use one error shape for the whole API. Spring supports the standard **Problem Details** format (RFC 9457) with `ProblemDetail`.
 
-```json
+```jsonc
+// A Problem Details (RFC 9457) error response
 {
   "type": "https://api.example.com/errors/insufficient-funds",
   "title": "Insufficient funds",
   "status": 422,
   "detail": "Balance is 120.00, but the payment needs 150.00.",
-  "instance": "/payments/9f1c"
+  "instance": "/payments/9f1c",
 }
 ```
 

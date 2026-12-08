@@ -2,7 +2,7 @@
 
 ## In one line
 
-Spring creates your objects (beans), connects them together (dependency injection), and wraps them in proxies to add features like transactions and security.
+Spring creates your objects (beans) and connects them together (dependency injection). It also wraps them in proxies to add features like transactions and security.
 
 ## Why interviewers ask this
 
@@ -15,6 +15,7 @@ Spring creates your objects (beans), connects them together (dependency injectio
 **Inversion of Control (IoC)** means you do not create your dependencies with `new`. The Spring **container** creates them and gives them to you. This is called **dependency injection (DI)**.
 
 ```java
+// Constructor injection: Spring passes in the dependencies
 @Service
 public class OrderService {
     private final PaymentClient paymentClient;
@@ -111,6 +112,7 @@ flowchart TB
 ## How `@Configuration` and `@Bean` work
 
 ```java
+// @Bean methods in a @Configuration class return shared singletons
 @Configuration
 public class AppConfig {
     @Bean
@@ -158,6 +160,7 @@ sequenceDiagram
 ### The self-invocation trap
 
 ```java
+// Self-invocation: this call skips the proxy, so no transaction starts
 @Service
 public class OrderService {
     public void placeOrders(List<Order> orders) {
@@ -233,7 +236,7 @@ Spring Boot 4 (released November 2025) runs on Spring Framework 7.
 ## How to answer in the interview
 
 _Q: What is dependency injection, and why use constructor injection?_
-A: Dependency injection means the Spring container creates the objects my class needs and passes them in, instead of my class creating them with `new`. This keeps classes loosely coupled and easy to test. I use constructor injection because the dependencies can be `final`, they are clearly visible, and in a unit test I can pass mocks directly without Spring.
+A: Dependency injection means the Spring container creates the objects my class needs and passes them in, instead of my class creating them with `new`. This keeps classes loosely coupled and easy to test. I use constructor injection because the dependencies can be `final` and are clearly visible. In a unit test, I can pass fakes or mocks directly, without starting Spring.
 
 _Q: Explain the Spring bean lifecycle._
 A: Spring first creates the instance and injects its dependencies. Then it runs `BeanPostProcessor` hooks and init methods like `@PostConstruct`. In the last post-processor step, Spring may wrap the bean in a proxy, for example for `@Transactional`. Then the bean is ready, and on shutdown Spring calls `@PreDestroy`.

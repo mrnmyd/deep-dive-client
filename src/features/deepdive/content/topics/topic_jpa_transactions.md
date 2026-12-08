@@ -71,6 +71,7 @@ stateDiagram-v2
 ### What N+1 is
 
 ```java
+// The N+1 problem: one query for orders, then one per customer
 List<Order> orders = orderRepo.findAll();          // 1 query
 for (Order o : orders) {
     o.getCustomer().getName();                      // 1 query per order
@@ -115,6 +116,7 @@ A **transaction** groups several operations so they all succeed or all fail. Its
 ### `@Transactional` in Spring
 
 ```java
+// One transaction: both updates commit together or not at all
 @Service
 class TransferService {
     @Transactional
@@ -180,6 +182,7 @@ Propagation decides what happens when a `@Transactional` method calls another on
 ### Optimistic locking
 
 ```java
+// Optimistic locking: a version column detects lost updates
 @Entity
 class Product {
     @Id Long id;
@@ -196,6 +199,7 @@ class Product {
 ### Pessimistic locking
 
 ```java
+// Pessimistic locking: lock the row until the transaction ends
 @Lock(LockModeType.PESSIMISTIC_WRITE)       // SELECT ... FOR UPDATE
 @Query("select a from Account a where a.id = :id")
 Optional<Account> findForUpdate(long id);
@@ -250,7 +254,7 @@ _Q: Optimistic vs pessimistic locking. When do you use each?_
 A: Optimistic locking uses a `@Version` column, and the update fails if someone else changed the row first. It holds no locks, so it is good when conflicts are rare. Pessimistic locking uses `SELECT ... FOR UPDATE` and blocks other writers until commit. I use it when conflicts are frequent and a retry is expensive, like updating an account balance.
 
 _Q: What is `LazyInitializationException`?_
-A: It happens when code accesses a lazy relationship after the persistence context is closed, for example in the controller after the service method returned. The fix is to load the needed data inside the transaction, with `JOIN FETCH`, an entity graph, or a DTO. I avoid relying on open-in-view, because it hides N+1 problems and keeps a database connection open longer.
+A: It happens when code reads a lazy relationship after the persistence context is closed. A common case is the controller, after the service method has returned. The fix is to load the needed data inside the transaction, with `JOIN FETCH`, an entity graph, or a DTO. I avoid relying on open-in-view, because it hides N+1 problems and keeps a database connection open longer.
 
 ## Words to know
 

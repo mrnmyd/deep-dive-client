@@ -183,7 +183,7 @@ flowchart LR
 ## How to answer in the interview
 
 _Q: What is the difference between hashing and encryption?_
-A: Hashing is one-way: you cannot get the original data back, so it is used for integrity checks and passwords. Encryption is two-way: with the right key, you can decrypt the data, so it is used to keep data secret. Encoding, like Base64, is neither; it only changes the format and anyone can reverse it.
+A: Hashing is one-way: you cannot get the original data back, so it is used for integrity checks and passwords. Encryption is two-way: with the right key, you can decrypt the data, so it is used to keep data secret. Encoding, like Base64, is neither: it only changes the format. Anyone can reverse it, so it never protects data.
 
 _Q: How should you store passwords?_
 A: I store them with a slow, salted password hash like Argon2id or BCrypt, never with MD5 or plain SHA-256. The salt makes every hash unique, so rainbow tables do not work. The cost factor makes each guess slow, so brute force is expensive. In Spring, I use the `PasswordEncoder` from Spring Security instead of writing my own.

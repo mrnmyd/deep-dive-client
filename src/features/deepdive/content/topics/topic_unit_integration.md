@@ -2,7 +2,7 @@
 
 ## In one line
 
-Unit tests check one class in isolation, integration tests check that real parts work together, and contract tests check that two services agree on their API.
+Unit tests check one class in isolation, and integration tests check that real parts work together. Contract tests check that two services agree on their API.
 
 ## Why interviewers ask this
 
@@ -38,6 +38,7 @@ flowchart TB
 ## Unit tests with JUnit and Mockito
 
 ```java
+// A unit test with Mockito: no Spring context
 @ExtendWith(MockitoExtension.class)
 class OrderServiceTest {
 
@@ -106,6 +107,7 @@ A **slice** starts only part of the Spring context, so it is much faster than th
 | `@SpringBootTest` | The **whole** application                        | Full integration tests                    |
 
 ```java
+// A web slice test: only the MVC layer, with the service mocked
 @WebMvcTest(OrderController.class)
 class OrderControllerTest {
 
@@ -131,6 +133,7 @@ class OrderControllerTest {
 **Testcontainers** starts real services, like PostgreSQL, Kafka or Redis, in Docker for your tests.
 
 ```java
+// An integration test against a real database in Docker
 @SpringBootTest
 @Testcontainers
 class OrderRepositoryIT {

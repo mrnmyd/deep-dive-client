@@ -2,7 +2,7 @@
 
 ## In one line
 
-This topic covers the Spring Boot features you use every day in a real service: configuration and profiles, global error handling, aspects, health and metrics, and calling other services safely.
+This topic covers the Spring Boot features you use every day in a real service. These are configuration, error handling, aspects, health and metrics, and safe calls to other services.
 
 ## Why interviewers ask this
 
@@ -56,6 +56,7 @@ public record PaymentProperties(@NotBlank String baseUrl, Duration timeout) {}
 Without a global handler, each controller handles errors differently, and clients get inconsistent responses.
 
 ```java
+// One global handler that maps exceptions to error responses
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
@@ -81,6 +82,7 @@ public class ApiExceptionHandler {
 ### Validation errors
 
 ```java
+// @Valid checks the request body before the method runs
 @PostMapping("/orders")
 ResponseEntity<OrderResponse> create(@Valid @RequestBody CreateOrderRequest request) { ... }
 ```
@@ -93,6 +95,7 @@ ResponseEntity<OrderResponse> create(@Valid @RequestBody CreateOrderRequest requ
 An **aspect** adds the same behaviour to many methods, without copying code. Spring uses proxies for this (see Core Spring).
 
 ```java
+// An aspect that times every method in the service layer
 @Aspect
 @Component
 public class TimingAspect {
@@ -177,6 +180,17 @@ public interface CustomerClient {
 - **Retry only safe calls**: `GET`, or `POST` with an idempotency key. Use backoff with jitter, and a small number of attempts.
 - **Circuit breaker**: after many failures, stop calling the service for a while and return a fallback. Resilience4j is the usual library.
 - **Spring Framework 7** has `@Retryable` and `@ConcurrencyLimit` built in, for simple cases without an extra library.
+
+```mermaid
+flowchart LR
+  C["Your service"] --> CB{"Circuit breaker open?"}
+  CB -->|Yes| F["Return a fallback at once"]
+  CB -->|No| R["Call with connect and read timeouts"]
+  R -->|Success| OK["Use the response"]
+  R -->|"Timeout or 5xx"| Rt{"Safe to retry?"}
+  Rt -->|"Yes, attempts left"| B["Wait with backoff and jitter"] --> R
+  Rt -->|No| F
+```
 
 ## Logging
 

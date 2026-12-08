@@ -202,6 +202,7 @@ For an index on `(customer_id, status, created_at)`, the **leftmost prefix rule*
 ## EXPLAIN
 
 ```sql
+-- Show the real plan, with timings, for a slow query
 EXPLAIN ANALYZE
 SELECT * FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 20;
 ```
@@ -263,7 +264,7 @@ _Q: How do you find the second highest salary?_
 A: The simple way is `SELECT MAX(salary)` where salary is less than the overall maximum. It handles ties and returns `NULL` if there is no second value. For the Nth highest, or per department, I use `DENSE_RANK()` in a subquery and filter on the rank. I use `DENSE_RANK` so that equal salaries share the same rank.
 
 _Q: What is the difference between `WHERE` and `HAVING`?_
-A: `WHERE` filters individual rows before grouping, so it cannot use aggregates like `COUNT`. `HAVING` filters groups after `GROUP BY`, so it can. For performance, I filter as much as possible in `WHERE`, because it reduces the rows before the grouping work.
+A: `WHERE` filters individual rows before grouping, so it cannot use aggregates like `COUNT`. `HAVING` filters groups after `GROUP BY`, so it can. For performance, I filter as much as possible in `WHERE`. That reduces the rows before the grouping work starts.
 
 _Q: How do you decide the column order in a composite index?_
 A: An index works from left to right, so a query must filter on the first column to use it. I put the columns used with equality first, and a range column like a date last. I also check the most frequent queries, because one well-designed index can serve several of them. Then I confirm with `EXPLAIN ANALYZE`.

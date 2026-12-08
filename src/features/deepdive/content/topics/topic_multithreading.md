@@ -151,6 +151,7 @@ var page = user.thenCombine(orders, ProfilePage::new).join();
 - In a thread pool, threads are reused. So always clear the value in a `finally` block, or the next request may see the old value.
 
 ```java
+// Set a ThreadLocal for one request, and always clear it
 try {
     RequestContext.set(requestId);
     handle(request);

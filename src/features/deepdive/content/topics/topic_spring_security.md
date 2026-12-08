@@ -37,6 +37,7 @@ flowchart LR
 ### Configuration (Spring Security 6 and 7)
 
 ```java
+// Spring Security 6+/7 setup with a SecurityFilterChain bean
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -198,6 +199,7 @@ sequenceDiagram
 - Your server answers with headers like `Access-Control-Allow-Origin`. Then the browser decides.
 
 ```java
+// CORS: allow one front-end origin for the API paths
 @Bean
 CorsConfigurationSource corsConfigurationSource() {
     var config = new CorsConfiguration();
@@ -216,6 +218,7 @@ CorsConfigurationSource corsConfigurationSource() {
 ## Method-level security
 
 ```java
+// Method-level security: admins, or users reading their own profile
 @PreAuthorize("hasRole('ADMIN') or #userId == authentication.name")
 public UserProfile getProfile(String userId) { ... }
 ```

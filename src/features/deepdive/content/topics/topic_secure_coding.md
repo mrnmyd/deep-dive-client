@@ -2,7 +2,7 @@
 
 ## In one line
 
-Secure coding means writing code that stays safe when input is wrong or malicious: validate what comes in, encode what goes out, protect secrets, and keep dependencies up to date.
+Secure coding means writing code that stays safe when input is wrong or malicious. Validate what comes in, encode what goes out, protect secrets, and keep dependencies up to date.
 
 ## Why interviewers ask this
 
@@ -35,6 +35,7 @@ flowchart LR
 ### Validate at the boundary, on the server
 
 ```java
+// Bean Validation on a request DTO: reject bad input at the edge
 public record CreateUserRequest(
     @NotBlank @Size(max = 100) String name,
     @NotBlank @Email @Size(max = 254) String email,
@@ -153,7 +154,7 @@ Show users a generic message and a request ID. Keep stack traces and SQL errors 
 
 ### Idempotency for writes
 
-Payment and order APIs should accept an **idempotency key**, so retries and duplicate clicks do not create double charges (see REST API Design).
+Payment and order APIs should accept an **idempotency key**. Then retries and double clicks do not create double charges (see REST API Design).
 
 ### Rate limit sensitive endpoints
 

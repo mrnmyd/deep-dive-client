@@ -2,7 +2,7 @@
 
 ## In one line
 
-Modern Java (Java 8 to Java 25) adds features that make code shorter and safer: lambdas and streams for data processing, records for data classes, and sealed types with pattern matching for clear business logic.
+Modern Java (Java 8 to Java 25) adds features that make code shorter and safer. Examples are lambdas and streams, records for data classes, and sealed types with pattern matching.
 
 ## Why interviewers ask this
 
@@ -154,6 +154,7 @@ User user = userRepo.findById(id)
 A **record** is a short way to write an immutable data class (Java 16+).
 
 ```java
+// A record: an immutable data class with validation in the constructor
 public record Money(BigDecimal amount, String currency) {
     public Money {                      // compact constructor for validation
         if (amount.signum() < 0) throw new IllegalArgumentException("negative");
@@ -173,6 +174,7 @@ The compiler generates: private final fields, a constructor, accessors (`amount(
 A **sealed** class or interface lists exactly which classes can extend it (Java 17+).
 
 ```java
+// A sealed interface: the compiler knows every allowed type
 public sealed interface Payment permits Card, Upi, Wallet {}
 public record Card(String last4) implements Payment {}
 public record Upi(String vpa) implements Payment {}
