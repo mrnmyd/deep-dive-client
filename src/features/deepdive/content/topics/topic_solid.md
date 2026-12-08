@@ -1,213 +1,234 @@
 # SOLID principles with Java examples
 
-SOLID is five design principles introduced by Robert C. Martin. They are not laws — they are heuristics that **make change cheaper** by reducing coupling, clarifying intent, and isolating reasons-to-change. Senior code review and design discussions rely on this vocabulary.
+## In one line
 
-| Letter | Principle             | One-liner                                    |
-| ------ | --------------------- | -------------------------------------------- |
-| S      | Single Responsibility | A class has one reason to change             |
-| O      | Open/Closed           | Open for extension, closed for modification  |
-| L      | Liskov Substitution   | Subclasses must work where the parent works  |
-| I      | Interface Segregation | Many small interfaces beat one fat interface |
-| D      | Dependency Inversion  | Depend on abstractions, not concretions      |
+SOLID is five design principles from Robert C. Martin. They make code cheaper to change, because each part has a clear job and depends on as little as possible.
 
-## S — Single Responsibility
+## Why interviewers ask this
 
-A class should have one reason to change. The "reason" is a stakeholder or concern, not a method count.
+- SOLID is the shared language of code review and low-level design. Interviewers use it to see how you think about structure.
+- They want real examples from your work, not textbook definitions.
+- Seniors are expected to know when **not** to apply a principle, because too many layers also make code hard to change.
+
+## The five principles
+
+| Letter | Principle             | In plain words                                     |
+| ------ | --------------------- | -------------------------------------------------- |
+| S      | Single Responsibility | A class has one reason to change                   |
+| O      | Open/Closed           | Add new behaviour without editing tested code      |
+| L      | Liskov Substitution   | A subtype must work anywhere its parent type works |
+| I      | Interface Segregation | Small, focused interfaces instead of one big one   |
+| D      | Dependency Inversion  | Depend on interfaces, not on concrete classes      |
+
+Two words help here:
+
+- **Coupling** is how much one part depends on another. Low coupling is good.
+- **Cohesion** is how well the code inside one part belongs together. High cohesion is good.
+
+## S: Single Responsibility
+
+A class should have **one reason to change**. A "reason" is a group of people or a concern, like billing rules or the database. It is not the number of methods.
 
 ```java
-// Bad — three reasons to change
+// Bad: four reasons to change in one class
 class OrderService {
-    public Order createOrder(...) { ... }       // business logic
-    public void saveToDatabase(Order o) { ... } // persistence
-    public void sendConfirmationEmail(...) { ... } // notification
-    public String formatInvoice(Order o) { ... }  // formatting
+    Order create(OrderRequest request) { ... }   // business rules
+    void save(Order order) { ... }               // database
+    void sendConfirmation(Order order) { ... }   // email
+    String formatInvoice(Order order) { ... }    // invoice layout
 }
 
-// Better — one reason each
-class OrderService { /* business logic */ }
-class OrderRepository { /* persistence */ }
-class NotificationService { /* email */ }
-class InvoiceFormatter { /* formatting */ }
+// Better: one reason each
+class OrderService { ... }
+class OrderRepository { ... }
+class OrderNotifier { ... }
+class InvoiceFormatter { ... }
 ```
 
-The test: when product asks for a tweak to invoice format, you should not have to think about the database. When the DBA changes a column, you should not have to think about email templates.
+A simple test: if the invoice layout changes, you should not need to read database code. If a column is renamed, you should not need to touch email templates.
 
-## O — Open/Closed
+## O: Open/Closed
 
-Software should be open for **extension** but closed for **modification**. Adding a new variant should not require rewriting tested, stable code.
+Code should be **open for extension** and **closed for modification**. Adding a new case should mean adding new code, not editing code that already works.
 
 ```java
-// Bad — every new payment method modifies this class
+// Each payment method is a new class; PaymentService never changes
+interface PaymentMethod {
+    String type();
+    Receipt pay(Money amount);
+}
+
+class CardPayment implements PaymentMethod { ... }
+class UpiPayment implements PaymentMethod { ... }
+
 class PaymentService {
-    public void pay(String type, Money amount) {
-        if ("card".equals(type)) { ... }
-        else if ("paypal".equals(type)) { ... }
-        else if ("crypto".equals(type)) { ... }   // ← edit on every new method
+    private final Map<String, PaymentMethod> methods;
+
+    PaymentService(List<PaymentMethod> all) {
+        this.methods = all.stream().collect(toMap(PaymentMethod::type, m -> m));
+    }
+
+    Receipt pay(String type, Money amount) {
+        return methods.get(type).pay(amount);
     }
 }
-
-// Good — add a new strategy without touching existing code
-interface PaymentStrategy {
-    void pay(Money amount);
-}
-class CardPayment implements PaymentStrategy { ... }
-class PaypalPayment implements PaymentStrategy { ... }
-class CryptoPayment implements PaymentStrategy { ... }   // ← add a class, don't touch existing
 ```
 
-```mermaid
-flowchart TD
-  PS["PaymentService"] --> Strat["PaymentStrategy interface"]
-  Strat --> Card["CardPayment"]
-  Strat --> PP["PaypalPayment"]
-  Strat --> Crypto["CryptoPayment"]
-  Strat --> New["BankTransferPayment (added later)"]
-```
+With Spring, each `PaymentMethod` is a bean. A new method is a new class, and Spring passes it into the list.
 
-## L — Liskov Substitution
+### Sealed types and switch
 
-If `B` is a subclass of `A`, you should be able to use `B` anywhere the code expects `A` without surprises.
+Java 21 has **sealed interfaces** and pattern matching in `switch`. A sealed interface lists all its subtypes, so the compiler checks that a `switch` covers every case.
+
+- Use a sealed type when the set of cases is fixed, and many operations work on it.
+- Use the strategy style above when new cases come often, maybe from other teams.
+
+A `switch` over a sealed type does not break Open/Closed in practice. If you add a case, the compiler shows every place that must change.
+
+## L: Liskov Substitution
+
+If `B` is a subtype of `A`, code that works with `A` must also work with `B`, with no surprises.
 
 ```java
-// Classic violation
+// Square changes the meaning of setWidth, so callers break
 class Rectangle {
     protected int width, height;
-    public void setWidth(int w) { this.width = w; }
-    public void setHeight(int h) { this.height = h; }
-    public int area() { return width * height; }
+    void setWidth(int w) { width = w; }
+    void setHeight(int h) { height = h; }
+    int area() { return width * height; }
 }
 
 class Square extends Rectangle {
-    @Override public void setWidth(int w) { this.width = w; this.height = w; }
-    @Override public void setHeight(int h) { this.width = h; this.height = h; }
+    @Override void setWidth(int w) { width = w; height = w; }
+    @Override void setHeight(int h) { width = h; height = h; }
 }
 
-// Caller that worked for Rectangle now breaks for Square
-void test(Rectangle r) {
+void resize(Rectangle r) {
     r.setWidth(5);
     r.setHeight(10);
-    assert r.area() == 50;   // FAILS for Square — area is 100
+    assert r.area() == 50;   // fails for a Square: area is 100
 }
 ```
 
-The square "is-a" rectangle in math but **not in software**, because the contract of `Rectangle` lets independent dimensions.
+A square is a rectangle in maths. But here the `Rectangle` contract says width and height change separately, and `Square` breaks that promise.
 
-Common LSP violations:
+Signs of a Liskov problem:
 
-- Subclass throws `UnsupportedOperationException` for inherited methods.
-- Subclass strengthens preconditions ("but only if x > 0").
-- Subclass weakens postconditions ("returns null sometimes").
+- A subclass throws `UnsupportedOperationException` for a parent method.
+- A subclass accepts fewer inputs than the parent ("only if x > 0").
+- A subclass returns less than the parent promised, for example `null` where the parent never does.
+- Callers check `instanceof` before they call a method.
 
-If a subclass cannot honour the parent's contract, it should not extend it.
+Java's own `List.of(...)` returns a list that throws on `add`. The `List` interface allows this, but it surprises many people. When a subtype cannot keep the parent's promises, use composition instead of inheritance.
 
-## I — Interface Segregation
+## I: Interface Segregation
 
-Clients should not depend on methods they do not use.
+A class should not be forced to depend on methods it does not use.
 
 ```java
-// Bad — fat interface
+// Bad: a robot must "implement" eat and sleep
 interface Worker {
     void work();
     void eat();
     void sleep();
-    void clockIn();
-    void receivePaycheck();
 }
 
-class RobotWorker implements Worker {
-    public void work() { ... }
-    public void eat() { throw new UnsupportedOperationException(); }   // ← LSP + ISP violation
-    public void sleep() { throw new UnsupportedOperationException(); }
-    ...
-}
-
-// Good — split by role
+// Better: small interfaces by role
 interface Workable { void work(); }
 interface Eatable { void eat(); }
-interface Sleepable { void sleep(); }
 
-class HumanWorker implements Workable, Eatable, Sleepable { ... }
-class RobotWorker implements Workable { ... }
+class Human implements Workable, Eatable { ... }
+class Robot implements Workable { ... }
 ```
 
-Small role-specific interfaces let unrelated clients depend on only what they need. Easier to mock in tests, easier to swap implementations.
+Small interfaces are easier to fake in tests. A change to one role also does not force a rebuild of classes that use another role.
 
-## D — Dependency Inversion
+## D: Dependency Inversion
 
-High-level modules should not depend on low-level modules. Both should depend on **abstractions**. Abstractions should not depend on details; details depend on abstractions.
+High-level code, like business rules, should not depend on low-level code, like a database class. Both should depend on an **abstraction**, usually an interface.
 
 ```java
-// Bad — high-level module depends directly on a concrete class
-class OrderService {
-    private final PostgresOrderRepository repo = new PostgresOrderRepository();   // tightly coupled
-    public void createOrder(...) {
-        repo.save(...);
-    }
-}
+// OrderService depends on an interface; the real class is passed in
+interface OrderRepository { void save(Order order); }
 
-// Good — depends on an abstraction, concrete is injected
-interface OrderRepository { void save(Order o); }
-class PostgresOrderRepository implements OrderRepository { ... }
+class JdbcOrderRepository implements OrderRepository { ... }
 class InMemoryOrderRepository implements OrderRepository { ... }   // for tests
 
 class OrderService {
-    private final OrderRepository repo;
-    public OrderService(OrderRepository repo) { this.repo = repo; }
+    private final OrderRepository repository;
+
+    OrderService(OrderRepository repository) { this.repository = repository; }
 }
 ```
 
 ```mermaid
 flowchart TD
-  subgraph "Without DI"
-    H1["High-level: OrderService"] --> L1["Low-level: PostgresRepo"]
+  subgraph Before["Without inversion"]
+    S1["OrderService"] --> J1["JdbcOrderRepository"]
   end
-  subgraph "With DI"
-    H2["High-level: OrderService"] --> A["Abstraction: OrderRepository"]
-    L2["Low-level: PostgresRepo"] --> A
-    L3["Low-level: InMemoryRepo"] --> A
+  subgraph After["With inversion"]
+    S2["OrderService"] --> I["OrderRepository (interface)"]
+    J2["JdbcOrderRepository"] --> I
+    M["InMemoryOrderRepository"] --> I
   end
 ```
 
-This unlocks:
+- **Dependency inversion** is the principle: depend on abstractions.
+- **Dependency injection** is a technique: something outside the class passes in the dependencies, usually through the constructor.
+- **Inversion of control** means a framework, like Spring, creates objects and wires them for you.
 
-- **Testability** — pass a fake to the constructor.
-- **Replacability** — swap Postgres for DynamoDB without changing the service.
-- **Inversion of control** — Spring, Guice, and other DI containers wire dependencies for you.
+What you get: easy tests with fakes, and you can swap the database class without changing business code.
 
-## When SOLID becomes counterproductive
+## When SOLID goes too far
 
-Over-applying SOLID makes code worse:
+- **One method per class.** Hundreds of tiny classes are hard to follow.
+- **An interface for every class.** An interface with only one implementation, and no test fake, adds a layer with no benefit.
+- **Deep inheritance trees for Open/Closed.** Composition is usually simpler and safer.
+- **A strategy for a simple `if`.** Two stable cases do not need a pattern.
 
-- **Single Responsibility taken to "one method per class"** — explosion of tiny classes hurts readability.
-- **Open/Closed via inheritance hierarchies** — composition is usually better.
-- **Interface Segregation creating dozens of single-method interfaces** — interface salad.
-- **Dependency Inversion for everything** — even one-off internal helpers behind interfaces add ceremony with no benefit.
+Apply SOLID where change is likely and costly. **YAGNI** ("you aren't gonna need it") reminds you not to build for changes that may never come.
 
-Apply SOLID where the **cost of change is high** and the abstraction earns its keep. For throwaway scripts, glue code, and one-off helpers, simpler is better.
+## Common mistakes
 
-## Common pitfalls
+- **Reciting definitions without examples.** Interviewers want a real case from your code.
+- **Mixing up dependency inversion and dependency injection.** One is the principle, the other is a technique.
+- **Using inheritance to reuse code.** Use it only for a real "is-a" relation that keeps the parent's contract.
+- **Adding interfaces "just in case".** Add one when you have a second implementation or a test needs it.
+- **Treating SOLID as strict rules.** They are guides to reduce the cost of change.
 
-- **Treating SOLID as rules, not heuristics**. Use them when they help; ignore when they don't.
-- **Adding interfaces "just in case"** without a second implementation in sight. YAGNI.
-- **Single-use strategies that are just an `if`**. The strategy pattern shines when there are 3+ variants and they are likely to grow.
-- **DI without DI container** — hand-wiring 50 dependencies is painful. Spring, Dagger, or Guice exist for a reason.
+## How to answer in the interview
 
-## Interview answers
+_Q: Give an example of a Single Responsibility problem you fixed._
+A: We had a `UserService` that handled login, profile data, signup emails and some REST mapping. Almost every feature touched it, so we had many merge conflicts. We split it into an auth service, a repository, a notifier and the controller. After that, changes were smaller, and each class was easier to test.
 
-_Q: Walk me through a violation of Single Responsibility you've seen._
-A: A `UserService` that authenticated users, fetched profiles, sent emails on signup, and exposed REST endpoints. Each new feature touched it. We split into `AuthService`, `UserRepository`, `NotificationService`, and `UserController`. Code review velocity went up; merge conflicts went down.
+_Q: How do you apply Open/Closed in a Spring app?_
+A: I define an interface, for example `PaymentMethod`, and each method is its own bean. The service gets a list or map of all beans and picks one by type. A new payment method is a new class, so I do not edit tested code. If the set of cases is small and fixed, I use a sealed interface with a `switch` instead.
 
-_Q: How does the Open/Closed Principle relate to plugins?_
-A: A plugin architecture is OCP at the system level. The host loads new behavior at runtime via a plugin interface. The host is closed for modification (no rebuild on new plugins). Plugins extend functionality. Same idea, larger scale.
+_Q: What is the Liskov Substitution Principle? Give an example._
+A: A subtype must work anywhere its parent works, without surprises. The classic example is `Square` extending `Rectangle`. Setting the width also changes the height, so code that expects a rectangle breaks. A warning sign is a subclass that throws `UnsupportedOperationException`, and the usual fix is composition instead of inheritance.
 
-_Q: When does inheritance violate Liskov Substitution?_
-A: Whenever the subclass weakens guarantees the parent makes. `ImmutableList extends List` violates LSP because mutating methods on `List` throw on `ImmutableList`. Java does this, accepted as a pragmatic compromise. The lesson: a subclass that cannot honour the contract should not extend the parent — prefer composition.
+_Q: What is the difference between dependency inversion and dependency injection?_
+A: Dependency inversion is the principle: high-level code depends on an interface, not on a concrete class. Dependency injection is one way to do it: the dependency is passed in, usually through the constructor. Spring does the injection for us, which is inversion of control. The main benefit is that tests can pass a fake, like an in-memory repository.
 
-_Q: How does Dependency Inversion enable testing?_
-A: Tests can pass mock or fake implementations of dependencies through the constructor. Without DI, the class instantiates its own dependencies and tests cannot substitute them — tests need real databases, real APIs. With DI, you inject in-memory or stubbed implementations.
+_Q: Should every class have an interface?_
+A: No. An interface with one implementation and no test need is just an extra layer. I add an interface when there is a second implementation, a test fake, or a module boundary. Otherwise a concrete class is clearer. I can still extract an interface later, when I really need it.
 
-_Q: Is "use interfaces instead of classes" always good design?_
-A: No. Adding interfaces "just in case" without a real second implementation adds indirection without benefit. The rule is YAGNI — add interfaces when you have or anticipate multiple implementations, or when testing requires a substitution point. Otherwise a concrete class is fine.
+_Q: When can SOLID make code worse?_
+A: When it is applied everywhere without a reason. You get many tiny classes, interfaces with one implementation, and patterns around simple `if` statements. Then reading one feature means jumping through ten files. I apply SOLID where change is likely, and keep simple code simple.
 
-_Q: How does Spring's bean configuration relate to SOLID?_
-A: Spring DI directly implements Dependency Inversion. Components depend on interfaces, Spring wires the right implementation at startup. `@Profile` and `@Conditional` annotations enable Open/Closed at the configuration layer — adding a new implementation does not modify existing wiring.
+## Words to know
+
+| Term                 | Meaning                                                            |
+| -------------------- | ------------------------------------------------------------------ |
+| Coupling             | How much one part depends on another.                              |
+| Cohesion             | How well the code inside one part belongs together.                |
+| Abstraction          | An interface or type that hides the details of the real class.     |
+| Contract             | What a method promises about its inputs and outputs.               |
+| Subtype              | A class or interface that extends or implements another one.       |
+| Composition          | Building a class by using other objects, not by inheriting.        |
+| Dependency injection | Passing a class its dependencies from outside.                     |
+| Inversion of control | A framework creates and wires your objects.                        |
+| Sealed interface     | An interface that lists all of its allowed subtypes.               |
+| Strategy pattern     | Picking an algorithm at runtime through a shared interface.        |
+| YAGNI                | "You aren't gonna need it": do not build for unknown future needs. |
+| Trade-off            | What you give up to get something else.                            |

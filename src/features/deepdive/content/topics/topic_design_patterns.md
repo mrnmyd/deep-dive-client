@@ -1,266 +1,304 @@
 # Design patterns: singleton, factory, observer, strategy, decorator, adapter, facade, proxy
 
-Design patterns are named, well-understood solutions to common design problems. They are **vocabulary** — when someone says "we should make this a strategy," everyone in the room knows the shape. The original Gang of Four book lists 23; in interviews, the eight below cover most cases.
+## In one line
 
-Patterns are **not always the answer**. Modern languages and frameworks make many old patterns invisible (closures replace strategy in many cases; dependency injection containers replace factories). Use a pattern when it makes the design clearer, not for its own sake.
+A design pattern is a named, proven shape of code for a common problem. Patterns give the team shared words, like "make this a strategy".
+
+## Why interviewers ask this
+
+- Patterns are the vocabulary of low-level design and code review. Interviewers check that you can use them in a real design.
+- Spring is built on patterns. Knowing that `@Transactional` is a proxy explains many real bugs.
+- Seniors must also know the cost. A pattern used without a reason makes code harder to read.
 
 ## The eight to know
 
-| Pattern   | Category   | Solves                                      |
-| --------- | ---------- | ------------------------------------------- |
-| Singleton | Creational | One global instance                         |
-| Factory   | Creational | Centralised object creation                 |
-| Strategy  | Behavioral | Pick algorithm at runtime                   |
-| Observer  | Behavioral | Decouple publishers from subscribers        |
-| Decorator | Structural | Add behavior without subclassing            |
-| Adapter   | Structural | Convert one interface into another          |
-| Facade    | Structural | Simpler API over a complex subsystem        |
-| Proxy     | Structural | Control access, lazy load, log, cache, etc. |
+| Pattern   | Type        | Problem it solves                                   |
+| --------- | ----------- | --------------------------------------------------- |
+| Singleton | Creational  | Exactly one instance of a class                     |
+| Factory   | Creational  | Hide which class gets created                       |
+| Strategy  | Behavioural | Choose an algorithm at runtime                      |
+| Observer  | Behavioural | Tell many listeners about an event                  |
+| Decorator | Structural  | Add behaviour by wrapping an object                 |
+| Adapter   | Structural  | Make one interface look like another                |
+| Facade    | Structural  | One simple entry point to a complex subsystem       |
+| Proxy     | Structural  | Stand in front of an object to control access to it |
+
+- **Creational** patterns are about creating objects.
+- **Structural** patterns are about how objects fit together.
+- **Behavioural** patterns are about how objects share work and talk to each other.
+
+Modern Java and frameworks hide many patterns. A lambda can replace a small strategy, and Spring replaces most hand-written factories and singletons.
 
 ## Singleton
 
-One instance, accessible globally.
+A **singleton** has exactly one instance for the whole app.
 
 ```java
-class ConnectionPool {
-    private static final ConnectionPool INSTANCE = new ConnectionPool();
-    private ConnectionPool() {}
-    public static ConnectionPool getInstance() { return INSTANCE; }
-}
-```
-
-**Why senior code rarely hand-rolls this**:
-
-- Singletons are global mutable state. Hard to test, hard to reason about thread safety.
-- Dependency injection containers (Spring, Guice, Dagger) provide singleton scope without the global. Inject the singleton; do not call `getInstance`.
-- For Java, an `enum` with one value is the simplest thread-safe lazy singleton.
-
-```java
-public enum AppConfig {
+// The simplest thread-safe singleton in Java is an enum
+public enum IdGenerator {
     INSTANCE;
-    public String get(String key) { ... }
+    private final AtomicLong next = new AtomicLong();
+    public long nextId() { return next.incrementAndGet(); }
 }
 ```
 
-In Spring, `@Component` is singleton-scoped by default. Use that.
+Problems with hand-written singletons:
+
+- They are **global state**. Any code can reach them, so the dependencies are hidden.
+- Tests cannot easily swap them for a fake.
+- Mutable shared state needs care with threads.
+
+In Spring, every bean is a singleton by default. Inject the bean through the constructor instead of calling a static `getInstance()`.
 
 ## Factory
 
-Centralises object creation when construction depends on configuration, runtime input, or polymorphism.
+A **factory** creates objects for the caller. The caller does not need to know the concrete class.
 
 ```java
+// A simple factory that picks the class from input
 interface PaymentGateway { Receipt charge(Money amount); }
-class StripeGateway implements PaymentGateway { ... }
-class PaypalGateway implements PaymentGateway { ... }
 
 class PaymentGatewayFactory {
-    public static PaymentGateway create(String provider) {
+    static PaymentGateway forProvider(String provider) {
         return switch (provider) {
             case "stripe" -> new StripeGateway();
-            case "paypal" -> new PaypalGateway();
-            default -> throw new IllegalArgumentException(provider);
+            case "adyen" -> new AdyenGateway();
+            default -> throw new IllegalArgumentException("Unknown provider: " + provider);
         };
     }
 }
 ```
 
-Variants:
+| Kind             | What it does                                                         |
+| ---------------- | -------------------------------------------------------------------- |
+| Simple factory   | One method picks the class from the input                            |
+| Factory method   | A subclass decides which class to create                             |
+| Abstract factory | Creates a family of related objects, like all UI parts for one theme |
 
-- **Simple factory** (above) — one method picks based on input.
-- **Factory method** — subclasses decide which class to instantiate.
-- **Abstract factory** — creates families of related objects (UI for Mac vs Windows).
+In Spring, a `@Bean` method inside a `@Configuration` class is a factory.
 
-In Spring, `@Configuration` + `@Bean` methods are the modern factory.
+## Builder
+
+A **builder** creates an object step by step. It helps when a class has many optional fields.
+
+```java
+// A builder keeps long constructors readable
+var request = HttpRequest.newBuilder()
+    .uri(URI.create("https://api.example.com/orders"))
+    .timeout(Duration.ofSeconds(5))
+    .header("Content-Type", "application/json")
+    .POST(HttpRequest.BodyPublishers.ofString(json))
+    .build();
+```
+
+For small data classes with all fields required, a Java **record** is simpler than a builder.
 
 ## Strategy
 
-Defines a family of algorithms; lets the client pick at runtime.
-
-```mermaid
-flowchart TD
-  Client --> Context["Context: holds a Strategy"]
-  Context --> S["<<interface>> Strategy"]
-  S --> A["StrategyA"]
-  S --> B["StrategyB"]
-  S --> C["StrategyC"]
-```
-
-```java
-interface ShippingCost {
-    Money calculate(Order order);
-}
-
-class FlatRateShipping implements ShippingCost { ... }
-class WeightBasedShipping implements ShippingCost { ... }
-class FreeShipping implements ShippingCost { ... }
-
-class CheckoutService {
-    private final ShippingCost strategy;
-    public CheckoutService(ShippingCost strategy) { this.strategy = strategy; }
-
-    public Money checkout(Order order) {
-        return order.subtotal().add(strategy.calculate(order));
-    }
-}
-```
-
-In modern Java, a strategy is often just a `Function<Order, Money>` — no interface needed. The pattern still has its place when the strategy carries multiple methods or its own state.
-
-## Observer
-
-Decouples a publisher from many subscribers. The publisher does not know who listens.
-
-```java
-interface OrderListener {
-    void onOrderPlaced(Order order);
-}
-
-class OrderService {
-    private final List<OrderListener> listeners = new CopyOnWriteArrayList<>();
-
-    public void subscribe(OrderListener l) { listeners.add(l); }
-
-    public void place(Order order) {
-        // ... persist
-        for (OrderListener l : listeners) l.onOrderPlaced(order);
-    }
-}
-```
-
-In larger systems, the in-process observer pattern evolves into **event-driven architecture** with a message broker (Kafka, RabbitMQ). Same idea, distributed.
-
-**Trade-off**: easy to add new subscribers; harder to follow control flow during debugging.
-
-## Decorator
-
-Wraps behavior around an object without modifying it. The classic Java IO library is built on decorators.
-
-```java
-InputStream raw = new FileInputStream("data.gz");
-InputStream buffered = new BufferedInputStream(raw);          // adds buffering
-InputStream gunzipped = new GZIPInputStream(buffered);        // adds decompression
-Reader reader = new InputStreamReader(gunzipped, UTF_8);      // adds char decoding
-BufferedReader lines = new BufferedReader(reader);            // adds line reading
-```
-
-Each decorator implements the same interface (`InputStream`) and adds one capability. You compose them by chaining.
+A **strategy** puts each version of an algorithm behind one interface. The caller picks one at runtime.
 
 ```mermaid
 flowchart LR
-  File["FileInputStream"] -. wrapped by .-> Buffered["BufferedInputStream"]
-  Buffered -. wrapped by .-> GZip["GZIPInputStream"]
-  GZip -. wrapped by .-> ISR["InputStreamReader"]
-  ISR -. wrapped by .-> BR["BufferedReader"]
+  C["CheckoutService"] --> I["ShippingCost (interface)"]
+  I --> F["FlatRate"]
+  I --> W["ByWeight"]
+  I --> Free["FreeShipping"]
 ```
 
-Compared to inheritance: decorators compose at runtime; inheritance fixes the chain at compile time.
+```java
+// The checkout does not know how shipping is priced
+interface ShippingCost { Money calculate(Order order); }
+
+class ByWeight implements ShippingCost {
+    public Money calculate(Order order) { return Money.of(order.weightKg() * 40); }
+}
+
+class CheckoutService {
+    private final ShippingCost shipping;
+    CheckoutService(ShippingCost shipping) { this.shipping = shipping; }
+
+    Money total(Order order) { return order.subtotal().plus(shipping.calculate(order)); }
+}
+```
+
+For one small method, a `Function<Order, Money>` can be the strategy. Use an interface when the strategy has several methods, its own state or its own dependencies.
+
+## Observer
+
+An **observer** registers to hear about events from a publisher. The publisher does not know who listens.
+
+```java
+// Spring's built-in observer: publish an event, listeners react
+@Service
+class OrderService {
+    private final ApplicationEventPublisher events;
+    OrderService(ApplicationEventPublisher events) { this.events = events; }
+
+    void place(Order order) {
+        // ... save the order
+        events.publishEvent(new OrderPlaced(order.id()));
+    }
+}
+
+@Component
+class LoyaltyPoints {
+    @EventListener
+    void on(OrderPlaced event) { /* add points */ }
+}
+```
+
+- Adding a new listener does not change the publisher.
+- The trade-off is that the flow is harder to follow, because the call is not visible in the code.
+- `@TransactionalEventListener` runs the listener only after the transaction commits. This avoids reacting to an order that was rolled back.
+
+Across services, the same idea becomes **event-driven architecture**, with a broker like Kafka.
+
+## Decorator
+
+A **decorator** wraps an object and adds behaviour. It has the same interface as the object it wraps, so you can stack decorators.
+
+```java
+// Java IO: each wrapper adds one feature to the stream
+InputStream file = new FileInputStream("data.gz");
+InputStream buffered = new BufferedInputStream(file);
+InputStream unzipped = new GZIPInputStream(buffered);
+var lines = new BufferedReader(new InputStreamReader(unzipped, UTF_8));
+```
+
+```mermaid
+flowchart LR
+  F["FileInputStream"] --> B["BufferedInputStream"] --> G["GZIPInputStream"] --> R["BufferedReader"]
+```
+
+With inheritance you would need a class for every mix of features. With decorators, you build the mix at runtime.
 
 ## Adapter
 
-Converts one interface into another. Used when integrating legacy or third-party code.
+An **adapter** makes a class with the wrong interface fit the interface your code expects. It is common with old code and third-party SDKs.
 
 ```java
-// Existing interface our code uses
-interface UserRepository {
-    User findById(String id);
-}
-
-// Third-party legacy class with a different shape
-class LegacyUserDao {
-    public Map<String, Object> getUser(int userId) { ... }
-}
-
-// Adapter glues them together
+// Our code wants UserRepository; the old DAO returns maps
 class LegacyUserAdapter implements UserRepository {
-    private final LegacyUserDao legacy;
-    public LegacyUserAdapter(LegacyUserDao legacy) { this.legacy = legacy; }
+    private final LegacyUserDao dao;
+    LegacyUserAdapter(LegacyUserDao dao) { this.dao = dao; }
 
     public User findById(String id) {
-        Map<String, Object> raw = legacy.getUser(Integer.parseInt(id));
+        Map<String, Object> raw = dao.getUser(Integer.parseInt(id));
         return new User((String) raw.get("name"), (String) raw.get("email"));
     }
 }
 ```
 
-Adapter shields your code from the legacy shape. When the legacy is replaced, only the adapter changes.
+When the old system is replaced, only the adapter changes. The rest of your code never sees the old shape.
 
 ## Facade
 
-A simpler API over a complex subsystem. Hides internal complexity.
+A **facade** gives one simple method over several services or classes.
 
 ```java
-class OrderFacade {
-    private final InventoryService inventory;
-    private final PaymentService payment;
-    private final ShippingService shipping;
-    private final NotificationService notification;
+// One call hides four services and their order
+class CheckoutFacade {
+    // inventory, payments, shipping, notifier are injected
 
-    public OrderResult placeOrder(Order order) {
+    OrderResult placeOrder(Order order) {
         inventory.reserve(order);
-        Receipt receipt = payment.charge(order);
+        Receipt receipt = payments.charge(order);
         Tracking tracking = shipping.schedule(order);
-        notification.confirm(order, receipt, tracking);
+        notifier.confirm(order, receipt, tracking);
         return new OrderResult(receipt, tracking);
     }
 }
 ```
 
-Callers see one method. The facade orchestrates four services. Common in API gateways and aggregating endpoints.
+An adapter changes the **shape** of one thing. A facade **simplifies** many things.
 
 ## Proxy
 
-A surrogate that controls access to another object. Used for lazy loading, logging, caching, access control, remote calls.
+A **proxy** has the same interface as the real object and stands in front of it. It can add work before and after the real call: transactions, caching, security checks, retries or lazy loading.
 
 ```mermaid
 flowchart LR
-  Client --> Proxy["Proxy: same interface"]
-  Proxy --> Real["Real subject"]
-  Proxy -. adds .-> Aux["Cross-cutting: lock, log, cache, retry, transaction"]
+  Caller --> P["Proxy (same interface)"]
+  P -->|before: start transaction| R["Real bean"]
+  R -->|after: commit or roll back| P
 ```
 
-Java has built-in dynamic proxies (`java.lang.reflect.Proxy`); CGLIB generates subclass-based proxies. Spring's `@Transactional`, `@Async`, `@Cacheable` all work via proxies.
+- Spring's `@Transactional`, `@Cacheable`, `@Async` and `@PreAuthorize` all work through proxies.
+- Spring Boot uses **CGLIB** proxies by default. CGLIB creates a subclass of your bean at runtime.
+- The JDK also has dynamic proxies (`java.lang.reflect.Proxy`), which work only with interfaces.
+
+### The self-call trap
+
+A proxy only sees calls that come **through** it. If a method calls another method on `this`, the call skips the proxy.
 
 ```java
-// JDK dynamic proxy for caching
-LoggingService real = new LoggingServiceImpl();
-LoggingService cached = (LoggingService) Proxy.newProxyInstance(
-    real.getClass().getClassLoader(),
-    new Class<?>[] { LoggingService.class },
-    (proxy, method, args) -> {
-        String key = method.getName() + Arrays.toString(args);
-        return cache.computeIfAbsent(key, k -> {
-            try { return method.invoke(real, args); }
-            catch (Exception e) { throw new RuntimeException(e); }
-        });
-    });
+// The @Transactional on save() is ignored here
+@Service
+class ReportService {
+    public void runAll() {
+        for (var r : reports()) save(r);   // this.save(): no proxy, no transaction
+    }
+
+    @Transactional
+    public void save(Report r) { ... }
+}
 ```
 
-## When patterns become anti-patterns
+Fix it by moving `save` to another bean, or by putting the annotation on the outer method.
 
-- **Pattern-itis**: applying patterns for their own sake. Three classes for what would be a 10-line function is worse, not better.
-- **Singleton overuse**: hidden global state, untestable, breaks parallelism.
-- **Factory of factories of factories**: classic Java EE anti-pattern. Question whether each layer is earning its keep.
-- **Observer chains** spanning many files: trace becomes impossible. Prefer explicit calls or a clearly-bounded event bus.
+## When patterns hurt
 
-## Interview answers
+- **Patterns for their own sake.** Three classes for a 10-line function make the code worse.
+- **Singletons everywhere.** Hidden global state that tests cannot replace.
+- **Layers of factories.** Each layer must earn its place.
+- **Long event chains.** When events trigger events across many files, nobody can follow the flow.
 
-_Q: When does the Strategy pattern beat a switch statement?_
-A: When the variants are likely to grow, when each variant has its own state or dependencies, or when adding a variant should not require touching code in many places. For two trivial branches that will never grow, a switch is fine. For the third or fourth variant, refactor to strategy.
+Start with simple code. Add a pattern when you see real repetition, or a real need to swap behaviour.
+
+## Common mistakes
+
+- **Naming patterns without a use case.** Say which problem the pattern solves in your design.
+- **Hand-written singletons in a Spring app.** Use a singleton bean and inject it.
+- **Forgetting the proxy self-call trap.** `@Transactional` on a method called from the same class does nothing.
+- **Mixing up adapter, facade and decorator.** Adapter changes the shape, facade simplifies, decorator adds behaviour.
+- **Observers that run before the commit.** Use `@TransactionalEventListener` for side effects that depend on saved data.
+
+## How to answer in the interview
+
+_Q: When does a strategy beat a `switch` statement?_
+A: A strategy is better when new cases come often, or when each case has its own state and dependencies. Adding a case is then a new class, and tested code stays untouched. For two simple cases that will not grow, a `switch` is clearer. In Java 21, a `switch` over a sealed interface is also fine, because the compiler checks every case.
 
 _Q: How does Spring's `@Transactional` use the proxy pattern?_
-A: Spring wraps your bean in a proxy at startup. The proxy intercepts every method call, starts a transaction (if needed), invokes the real method, commits or rolls back, then returns. The proxy and your class share the same interface (or class via CGLIB), so callers cannot tell the difference.
+A: At startup, Spring wraps the bean in a proxy, usually a CGLIB subclass. Each call goes through the proxy first. The proxy starts a transaction, calls the real method, then commits or rolls back. Because of this, a call from inside the same class skips the proxy, and the annotation has no effect.
 
-_Q: Why prefer composition over inheritance for the decorator pattern?_
-A: Inheritance fixes the wrapper chain at compile time. Composition lets you build different chains at runtime — `BufferedInputStream(GZIPInputStream(...))` vs `GZIPInputStream(BufferedInputStream(...))`. Inheritance also leaks parent details and makes single-axis extension hard if you need both buffering and gzipping.
+_Q: Why is a decorator better than inheritance for adding features?_
+A: With inheritance, every mix of features needs its own subclass. With decorators, each wrapper adds one feature, and you stack them at runtime in any order. Java IO is the classic example: buffering, unzipping and reading lines are separate wrappers. The trade-off is many small objects, which is usually fine.
 
-_Q: When is the singleton pattern justified?_
-A: For genuinely global resources where multiple instances are wrong (a logger, a metrics registry). Most production code uses DI containers that provide singleton scope without the global. Only roll your own singleton when DI is not available (libraries, simple scripts, native code).
+_Q: Is the singleton pattern still useful?_
+A: The idea is useful, but I rarely write it by hand. Spring beans are singletons by default, and I inject them through the constructor. That keeps dependencies visible and lets tests pass a fake. Outside a framework, an `enum` with one value is the simplest thread-safe singleton.
 
-_Q: How does the observer pattern relate to event-driven architecture?_
-A: Observer is the in-process version of event-driven. Same idea — publishers do not know subscribers — but distributed across services. Kafka topics, RabbitMQ exchanges, AWS SNS topics are all "observer pattern at network scale." The trade-offs scale up: easier to extend, harder to trace causality, requires explicit ordering and delivery guarantees.
+_Q: What is the difference between adapter and facade?_
+A: An adapter wraps one object and changes its interface to the one my code expects. I use it for old code or a third-party SDK. A facade sits in front of several services and gives one simple method for a common task. Both hide complexity, but an adapter changes shape and a facade reduces the number of calls.
 
-_Q: When would you use Adapter vs Facade?_
-A: Adapter converts an existing interface to a different one your code expects — wraps one thing. Facade exposes a simpler interface over multiple things — orchestrates many. Both hide complexity but for different reasons.
+_Q: How does the observer pattern relate to event-driven systems?_
+A: Observer is the in-process version: listeners register, and the publisher does not know them. In Spring, that is `ApplicationEventPublisher` with `@EventListener`. Across services, the same idea becomes events on a broker like Kafka. In both cases, adding listeners is easy, but following the flow and handling failures is harder.
 
-_Q: How do you avoid the "AbstractFactoryProxyDecoratorBuilder" anti-pattern?_
-A: Start simple. Use the simplest construct that solves today's problem. Add patterns when concrete duplication or coupling appears. Patterns earn their keep by reducing change cost — if the change cost is already low, the pattern is overhead.
+_Q: How do you avoid over-engineering with patterns?_
+A: I start with the simplest code that solves today's problem. I add a pattern when I see a real need, for example a third case or a test that needs a fake. In code review, I ask what change each layer makes cheaper. If nobody can answer, the layer should go.
+
+## Words to know
+
+| Term                | Meaning                                                                   |
+| ------------------- | ------------------------------------------------------------------------- |
+| Design pattern      | A named, proven shape of code for a common problem.                       |
+| Creational pattern  | A pattern about how objects are created.                                  |
+| Structural pattern  | A pattern about how objects fit together.                                 |
+| Behavioural pattern | A pattern about how objects share work.                                   |
+| Global state        | Data that any part of the program can read and change.                    |
+| Wrapper             | An object that holds another object and adds to it.                       |
+| Proxy               | An object that stands in front of another with the same interface.        |
+| CGLIB               | A library that creates subclasses at runtime; Spring uses it for proxies. |
+| Self-invocation     | A method calling another method on the same object, skipping the proxy.   |
+| Event-driven        | Parts react to events instead of calling each other directly.             |
+| Over-engineering    | Building more structure than the problem needs.                           |
+| Overhead            | The extra cost (CPU, memory, time) that something adds.                   |
