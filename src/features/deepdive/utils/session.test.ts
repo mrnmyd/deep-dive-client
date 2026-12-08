@@ -2,10 +2,12 @@ import { describe, expect, test } from 'vitest'
 import type { ActiveSession } from '@/features/deepdive/types/deepdive.types'
 import {
   createSession,
+  focusMinutesByTopic,
   IDLE_LIMIT_MS,
   pauseSession,
   resumeSession,
   settleIdle,
+  switchSessionContext,
   touchActivity,
 } from './session'
 
@@ -64,5 +66,34 @@ describe('settleIdle', () => {
   test('a new session starts with its activity time set', () => {
     const session = createSession(null, null, false)
     expect(session.lastActivityAt).toBe(session.resumedAt)
+  })
+})
+
+describe('time per topic', () => {
+  test('accrues to the open topic across switches and pauses', () => {
+    let session = startedAt(T0)
+    session = switchSessionContext(session, 'topic_gc', 'paper_2_backend_java', T0 + 20 * MIN)
+    session = pauseSession(session, T0 + 30 * MIN)
+    expect(session.topicMs).toEqual({ topic_jvm: 20 * MIN, topic_gc: 10 * MIN })
+    expect(session.totalMs).toBe(30 * MIN)
+  })
+
+  test('splits the minutes by topic, leftovers to no topic', () => {
+    const session = { ...startedAt(T0), topicMs: { topic_jvm: 20.4 * MIN, topic_gc: 9.4 * MIN } }
+    expect(focusMinutesByTopic(session, 31)).toEqual([
+      { topicId: 'topic_jvm', minutes: 20 },
+      { topicId: 'topic_gc', minutes: 9 },
+      { topicId: null, minutes: 2 },
+    ])
+    // Rounding never hands out more than the session's minutes.
+    expect(focusMinutesByTopic(session, 25)).toEqual([
+      { topicId: 'topic_jvm', minutes: 20 },
+      { topicId: 'topic_gc', minutes: 5 },
+    ])
+  })
+
+  test('a session saved before topics were tracked counts for its last topic', () => {
+    const { topicMs: _none, ...legacy } = startedAt(T0)
+    expect(focusMinutesByTopic(legacy, 12)).toEqual([{ topicId: 'topic_jvm', minutes: 12 }])
   })
 })

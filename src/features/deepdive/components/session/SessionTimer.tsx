@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Pause, Play, Square } from 'lucide-react'
 import { toast } from 'sonner'
+import { effectsSummary } from '@/features/deepdive/game/describe'
 import { Button } from '@/components/ui/button'
 import { useSessionTimer } from '@/features/deepdive/hooks/useSessionTimer'
 import { paperIdForTopic } from '@/features/deepdive/utils/progress'
@@ -38,7 +39,9 @@ export function SessionTimer({ currentTopicId }: SessionTimerProps) {
     const result = stop()
     if (result) {
       toast.success(`Session saved — ${result.minutes} min`, {
-        description: `Logged to ${result.block} block.`,
+        description: [`Logged to ${result.block} block.`, effectsSummary(result.effects)]
+          .filter(Boolean)
+          .join(' '),
       })
     } else {
       toast.info('Session discarded — no time logged')

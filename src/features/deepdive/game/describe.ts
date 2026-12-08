@@ -121,3 +121,14 @@ export function describeEffects(
   })
   return lines
 }
+
+/** A one-line summary for a toast: "+6 XP · Learn quest done". Empty when nothing happened. */
+export const effectsSummary = (effects: GameEffect[]): string => {
+  const xp = effects.reduce((sum, effect) => sum + (effect.type === 'xp' ? effect.amount : 0), 0)
+  const parts = xp > 0 ? [`+${xp} XP`] : []
+  effects.forEach((effect) => {
+    if (effect.type === 'quest-completed') parts.push(`${QUEST_LABELS[effect.slot]} done`)
+    if (effect.type === 'level-up') parts.push(`Level ${effect.level}`)
+  })
+  return parts.join(' · ')
+}

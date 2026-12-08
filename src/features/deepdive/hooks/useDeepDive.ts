@@ -19,6 +19,7 @@ import {
 } from '@/features/deepdive/utils/progress'
 import { defaultSettings, emptyDailyLog, STORAGE_KEYS } from '@/features/deepdive/utils/storage'
 import { gameDay } from '@/features/deepdive/game/day'
+import { dispatchGame } from '@/features/deepdive/store/game.store'
 import {
   addBlockMinutes,
   addProblem,
@@ -48,6 +49,18 @@ export function useProblemTracker() {
   )
 
   const updateProblem = (problemId: string, status: ProblemStatus) => {
+    // Solving pays XP once per problem and counts for the stretch quest (Game_Design §6.1, §9).
+    if (status === 'solved' && getProblemStatus(progress, problemId) !== 'solved') {
+      const problem = problems.find((entry) => entry.id === problemId)
+      if (problem) {
+        dispatchGame({
+          type: 'PROBLEM_SOLVED',
+          problemId,
+          difficulty: problem.difficulty,
+          topicId: problem.relatedTopicId || null,
+        })
+      }
+    }
     setProgress((previous) => {
       const existing = previous[problemId] ?? {
         status: 'unsolved' as ProblemStatus,

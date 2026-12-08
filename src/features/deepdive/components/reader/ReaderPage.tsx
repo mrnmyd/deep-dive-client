@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { effectsSummary } from '@/features/deepdive/game/describe'
 import { ReaderTopBar } from '@/features/deepdive/components/reader/ReaderTopBar'
 import { SyllabusTree } from '@/features/deepdive/components/reader/SyllabusTree'
 import { TopicView } from '@/features/deepdive/components/reader/TopicView'
@@ -92,7 +93,9 @@ export function ReaderPage() {
     const result = timer.stop()
     if (result) {
       toast.success(`Session saved — ${result.minutes} min`, {
-        description: `Logged to ${result.block} block.`,
+        description: [`Logged to ${result.block} block.`, effectsSummary(result.effects)]
+          .filter(Boolean)
+          .join(' '),
       })
     } else {
       toast.info('Session discarded — no time logged')

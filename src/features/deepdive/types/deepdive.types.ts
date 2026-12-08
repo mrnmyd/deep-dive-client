@@ -100,6 +100,8 @@ export type ActiveSession = {
   totalMs: number
   resumedAt: number | null
   paperMs: Record<string, number>
+  /** Time per topic, for focused-minutes quests. Missing in sessions saved before v3. */
+  topicMs?: Record<string, number>
   currentPaperId: string | null
   currentTopicId: string | null
   paperChunkStart: number | null
