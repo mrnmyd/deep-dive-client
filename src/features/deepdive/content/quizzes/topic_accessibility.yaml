@@ -1,0 +1,392 @@
+topic: topic_accessibility
+status: draft
+questions:
+  - id: pour
+    type: single
+    difficulty: recall
+    source: wcag-the-standard
+    prompt: What are WCAG's four principles, often remembered as POUR?
+    choices:
+      - Perceivable, Operable, Understandable, Robust
+      - Portable, Optimised, Usable, Responsive
+      - Predictable, Open, Universal, Readable
+      - Perceivable, Organised, Usable, Reliable
+    answer: 0
+    explanation: |
+      Users can see or hear the content, use every control, understand it, and it works with
+      assistive technology.
+
+  - id: aa-level
+    type: single
+    difficulty: recall
+    source: wcag-the-standard
+    prompt: Which WCAG level is the usual legal target?
+    choices:
+      - AA
+      - A
+      - AAA
+      - AAAA
+    answer: 0
+    explanation: |
+      A is the minimum and AAA the highest. Most laws and company policies point to WCAG level AA.
+
+  - id: target-size
+    type: single
+    difficulty: recall
+    source: wcag-the-standard
+    prompt: In WCAG 2.2 at level AA, what is the minimum size for click targets?
+    choices:
+      - 24 × 24 CSS pixels
+      - 44 × 44 CSS pixels
+      - 16 × 16 CSS pixels
+      - There is no size rule
+    answer: 0
+    explanation: |
+      WCAG 2.2 also added rules that focus must not be hidden behind sticky headers, and that
+      dragging needs a non-drag alternative.
+
+  - id: contrast-fill
+    type: fill
+    difficulty: recall
+    source: colour-and-contrast
+    prompt: At WCAG AA, normal-size text needs a contrast ratio of at least ____ to 1 with its background.
+    accept: ['4.5', '4.5:1']
+    explanation: |
+      Large text needs 3:1, and so do controls, icons and focus outlines against what is next to them.
+
+  - id: aria-hidden-visible
+    type: single
+    difficulty: recall
+    source: hiding-content
+    prompt: An element has `aria-hidden="true"`. What happens?
+    choices:
+      - It stays visible on screen, but screen readers skip it
+      - 'It is hidden from everyone, like `display: none`'
+      - It is hidden on screen but still read by screen readers
+      - It can't receive clicks
+    answer: 0
+    explanation: |
+      Use it for decorative icons next to text. To show something only to screen readers, use a
+      visually hidden CSS class instead.
+
+  - id: status-vs-alert
+    type: single
+    difficulty: recall
+    source: screen-readers
+    prompt: What is the difference between `role="status"` and `role="alert"` live regions?
+    choices:
+      - '`status` is announced when the user is idle; `alert` interrupts at once'
+      - '`status` is for images and `alert` for text'
+      - '`alert` shows a browser dialog; `status` doesn''t'
+      - There is no difference
+    answer: 0
+    explanation: |
+      Use `status` for normal messages like "Saved" and `alert` for urgent errors, so users aren't
+      interrupted for every small update.
+
+  - id: inert-term
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What does it mean when content is **inert**?
+    choices:
+      - It can't be focused or clicked
+      - It is hidden from the screen
+      - It is read twice by screen readers
+      - It doesn't load until it scrolls into view
+    answer: 0
+    explanation: |
+      When a modal opens with `showModal()`, the page behind becomes inert. The `inert` attribute does
+      the same for your own drawers and overlays.
+
+  - id: icon-button-name
+    type: single
+    difficulty: apply
+    source: aria-only-when-html-is-not-enough
+    prompt: A screen reader announces this only as "button". What is the fix?
+    code:
+      lang: html
+      text: |
+        <button type="button" onclick="closeDialog()">
+          <svg viewBox="0 0 24 24">...</svg>
+        </button>
+    choices:
+      - 'Add `aria-label="Close dialog"` to the button and `aria-hidden="true"` to the SVG'
+      - Add `role="button"` to the SVG
+      - Add a `title` to the SVG only, and nothing else
+      - Replace the button with a `<div>`
+    answer: 0
+    explanation: |
+      An icon has no text, so the button has no accessible name. `aria-label` gives it one, and
+      hiding the SVG stops it adding noise.
+
+  - id: error-describedby
+    type: single
+    difficulty: apply
+    source: aria-only-when-html-is-not-enough
+    prompt: How should this field connect to its error message, so a screen reader reads it when the field is focused?
+    code:
+      lang: html
+      text: |
+        <label for="email">Email</label>
+        <input id="email" type="email" />
+        <p id="email-error">Enter an email like name@example.com</p>
+    choices:
+      - 'Add `aria-invalid="true"` and `aria-describedby="email-error"` to the input'
+      - Put the error text in the `placeholder`
+      - Make the error text red
+      - Add `role="alert"` to the label
+    answer: 0
+    explanation: |
+      `aria-describedby` reads the error after the field's name, and `aria-invalid` says the value is
+      wrong. Colour alone would tell a screen reader user nothing.
+
+  - id: div-role-button
+    type: single
+    difficulty: apply
+    source: semantic-html-first
+    prompt: What does adding `role="button"` do for this element?
+    code:
+      lang: html
+      text: |
+        <div role="button" onclick="save()">Save</div>
+    choices:
+      - Screen readers announce it as a button, but it still can't be reached with Tab or pressed with Enter or Space
+      - It becomes a full button, with keyboard support
+      - Nothing, because `role` only works on SVG
+      - It removes the element from the accessibility tree
+    answer: 0
+    explanation: |
+      ARIA changes only what is announced. A real `<button>` gives the role, focus and keyboard
+      support for free.
+
+  - id: focus-outline
+    type: single
+    difficulty: apply
+    source: keyboard-navigation
+    prompt: 'A designer asks to remove the focus ring because mouse users find it ugly. The CSS has `*:focus { outline: none; }`. What is better?'
+    choices:
+      - Style a clear focus indicator with `:focus-visible`, which shows it for keyboard users and not for most mouse clicks
+      - 'Keep `outline: none` everywhere'
+      - Show focus only on links
+      - Use a very light grey outline with low contrast
+    answer: 0
+    explanation: |
+      Without a visible focus, keyboard users can't tell where they are. `:focus-visible` solves the
+      designer's concern without breaking keyboard use.
+
+  - id: modal-focus-order
+    type: order
+    difficulty: apply
+    source: focus-in-modals
+    prompt: Put the focus behaviour of an accessible modal in order.
+    choices:
+      - Focus moves into the modal when it opens
+      - Tab stays inside the modal while it is open
+      - Escape or the Close button closes it
+      - Focus returns to the button that opened it
+    explanation: |
+      `<dialog>` with `showModal()` handles the first three. Returning focus to the trigger keeps
+      keyboard users from being dropped at the top of the page.
+
+  - id: decorative-alt
+    type: single
+    difficulty: apply
+    source: screen-readers
+    prompt: A purely decorative background illustration is an `<img>`. What `alt` should it have?
+    choices:
+      - '`alt=""`, so screen readers skip it'
+      - No `alt` attribute at all
+      - '`alt="image"`'
+      - The file name, like `alt="hero-bg.png"`
+    answer: 0
+    explanation: |
+      An empty `alt` marks the image as decorative. With no `alt` at all, some screen readers read the
+      file name, which is noise.
+
+  - id: live-region-mounted
+    type: single
+    difficulty: apply
+    source: screen-readers
+    prompt: The toast appears on screen, but screen readers often don't announce it. Why?
+    code:
+      lang: jsx
+      text: |
+        {message && <div role="status">{message}</div>}
+    choices:
+      - The live region is created together with its text; it should already be in the page, empty, before the text changes
+      - '`role="status"` only works on `<p>` elements'
+      - Screen readers never read toasts
+      - The toast needs `aria-hidden="true"`
+    answer: 0
+    explanation: |
+      Screen readers watch existing live regions for changes. Render `<div role="status">` always,
+      and put the message inside it when it arrives.
+
+  - id: visually-hidden
+    type: single
+    difficulty: apply
+    source: hiding-content
+    prompt: A link opens in a new tab. Sighted users see an icon. How do you tell screen reader users?
+    choices:
+      - Add text like "(opens in a new tab)" inside the link with a visually hidden CSS class
+      - 'Add the text with `display: none`'
+      - Add `aria-hidden="true"` to the link
+      - Nothing; the icon is enough
+    answer: 0
+    explanation: |
+      Visually hidden text is read but not shown. `display: none` hides it from everyone, including
+      screen readers.
+
+  - id: colour-alone
+    type: single
+    difficulty: apply
+    source: colour-and-contrast
+    prompt: Invalid fields get a red border and nothing else. What is the problem?
+    choices:
+      - Colour alone carries the meaning, so colour-blind and screen reader users miss it; add a text message or icon
+      - Red is not allowed in WCAG
+      - The border should be green
+      - Borders can't be seen by screen readers, so remove them
+    answer: 0
+    explanation: |
+      Meaning must not depend on colour alone. A text error, linked with `aria-describedby`, helps
+      everyone.
+
+  - id: carousel-motion
+    type: single
+    difficulty: apply
+    source: motion
+    prompt: The home page has an auto-playing carousel with large sliding animations. What does it need?
+    choices:
+      - A way to pause it, and reduced or no animation when `prefers-reduced-motion` is set
+      - Faster slides, so users wait less
+      - Captions only
+      - Nothing; carousels are exempt
+    answer: 0
+    explanation: |
+      Content that moves by itself must be pausable, and large motion can make some people feel sick.
+      Respect the user's system setting.
+
+  - id: getbyrole-test
+    type: single
+    difficulty: apply
+    source: testing-accessibility
+    prompt: "This test fails with \"Unable to find role 'button'\". What does that tell you?"
+    code:
+      lang: jsx
+      text: |
+        render(<SaveBar />)
+        await user.click(screen.getByRole('button', { name: 'Save' }))
+    choices:
+      - The Save control probably isn't a real button with that name, which is an accessibility bug the test just found
+      - '`getByRole` is broken; use `getByTestId` instead'
+      - The test needs a longer timeout
+      - Buttons can't be found in tests
+    answer: 0
+    explanation: |
+      `getByRole` uses the accessibility tree, so it fails when assistive technology would fail too.
+      Fix the component, not the test.
+
+  - id: skip-link
+    type: single
+    difficulty: apply
+    source: keyboard-navigation
+    prompt: Keyboard users must press Tab about 40 times to get past the navigation on every page. What helps most?
+    choices:
+      - A "Skip to main content" link as the first focusable element
+      - Positive `tabindex` values on the main content
+      - Removing the navigation for keyboard users
+      - Making the navigation links smaller
+    answer: 0
+    explanation: |
+      A skip link jumps straight to `<main>`. Positive `tabindex` values break the natural order and
+      cause more problems than they fix.
+
+  - id: interview-modal
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you build an accessible modal?" Which answer is strongest?'
+    choices:
+      - Use `<dialog>` with `showModal()` so focus moves in, Tab stays inside, Escape closes and the page behind is inert; give it a name with `aria-labelledby`, and return focus to the button that opened it
+      - A `div` with a high `z-index` and a dark overlay
+      - A new browser window with `window.open`
+      - Any modal library; they are all accessible
+    answer: 0
+    explanation: |
+      The strong answer uses the native element, lists the focus behaviour, and remembers the name and
+      the focus return.
+
+  - id: automated-only
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: axe reports zero issues, but a keyboard user can't open the custom dropdown at all. How is that possible?
+    choices:
+      - Automated tools find only part of the problems; keyboard behaviour and focus order need testing by a person
+      - axe is broken and should be replaced
+      - Keyboard users aren't covered by WCAG
+      - The dropdown must be fine if axe passes
+    answer: 0
+    explanation: |
+      Tools check what they can see in the markup, like names and contrast. They can't tell whether
+      arrow keys work. Add a keyboard walk-through and a screen reader check.
+
+  - id: placeholder-label
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A login form uses `placeholder="Email"` and `placeholder="Password"` with no labels. What problems does this cause?'
+    choices:
+      - The hint disappears while typing, placeholder text often has low contrast, and the field may have no reliable accessible name; add real `<label>` elements
+      - None; placeholders are read like labels in every case
+      - Only a visual problem on small screens
+      - Password managers can't fill the form
+    answer: 0
+    explanation: |
+      A placeholder is a hint, not a label. Users with memory or vision difficulties are hit first.
+
+  - id: wrong-role
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'The site''s main navigation has `role="menu"` and `role="menuitem"` on its links. Screen reader users find it confusing. Why?'
+    choices:
+      - The roles promise application-menu keyboard behaviour (arrow keys, no Tab) that the links don't have, so a wrong role is worse than none; use `<nav>` with a list of links
+      - '`menu` roles are only for mobile'
+      - Screen readers can't read links inside `<nav>`
+      - The roles need `aria-label` to work
+    answer: 0
+    explanation: |
+      ARIA tells users what to expect. When the behaviour doesn't match, they get stuck. Native
+      elements need no extra roles.
+
+  - id: interview-aria-when
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When should you use ARIA?" Which answer is strongest?'
+    choices:
+      - Only when a native element can't do the job, like a tab list or combobox; ARIA only changes what is announced and adds no keyboard support, so I add that myself, and a wrong role is worse than none
+      - On every element, so screen readers have more information
+      - Instead of semantic HTML, because it is more flexible
+      - Never; ARIA is deprecated
+    answer: 0
+    explanation: |
+      The strong answer states the first rule of ARIA and the two consequences people forget.
+
+  - id: interview-new-feature
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you make sure a new feature is accessible?" Which answer is strongest?'
+    choices:
+      - Semantic HTML first; ARIA patterns or a library like Radix for custom widgets; axe and jsx-a11y in CI with tests that use `getByRole`; and a keyboard-only and screen reader check before release
+      - Run Lighthouse once before the release
+      - Ask users to report problems after launch
+      - Add `aria-label` to every element
+    answer: 0
+    explanation: |
+      The strong answer builds accessibility in from the start and combines automated checks with
+      manual testing.
