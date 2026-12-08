@@ -1,47 +1,75 @@
 # Greedy: interval scheduling, Huffman, Jump Game, when greedy is provably correct
 
-A greedy algorithm makes the **locally best choice at each step**, never reconsidering. It is shorter and faster than DP, but only correct when local optima compose into a global optimum.
+## In one line
 
-The hard skill is **proving** the greedy works. The famous tool is the **exchange argument**: assume an optimal solution differs from the greedy at the first decision; show you can swap in the greedy choice without making the solution worse. If that always works, the greedy is optimal.
+A greedy algorithm makes the best-looking choice at each step and never goes back. It is fast and short. But it is only correct when local best choices lead to the best overall answer.
 
-If you cannot articulate the invariant being preserved, you do not have a greedy yet — fall back to DP.
+## Why interviewers ask this
 
-## When greedy works
+- Greedy solutions are short, so interviewers focus on **why** they are correct, not only on the code.
+- Many interval problems, like meeting rooms and merging ranges, are greedy after sorting.
+- A strong candidate can spot when greedy fails and switch to dynamic programming.
 
-| Problem                 | Greedy choice                         | Why it works                              |
-| ----------------------- | ------------------------------------- | ----------------------------------------- |
-| Activity selection      | Pick earliest end time                | Earliest-ending leaves most room later    |
-| Coin change (canonical) | Take largest coin ≤ remaining         | Canonical denominations like 1, 5, 10, 25 |
-| Huffman coding          | Merge two least-frequent nodes        | Building bottom-up minimises path length  |
-| Jump Game II            | Greedy farthest reachable             | Each "jump" extends to optimal frontier   |
-| Fractional knapsack     | Sort by value/weight density          | Continuous space — splits are allowed     |
-| Minimum spanning tree   | Add cheapest non-cycle edge (Kruskal) | Cut property of MST                       |
+## How greedy works
 
-## Activity selection — pick by end time
+1. Choose a rule for the next step, like "take the interval that ends first".
+2. Often, sort the input so the rule is easy to apply.
+3. Apply the rule once per item. Never undo a choice.
 
-Given activities with start and end times, schedule the maximum number of non-overlapping activities.
+Greedy is usually O(n log n) for the sort, plus O(n) for the scan.
 
-```mermaid
-gantt
-    title Activity selection — pick earliest-ending compatible
-    dateFormat X
-    axisFormat %s
-    section Activities
-    A1   :a1, 0, 4
-    A2   :a2, 1, 3
-    A3   :a3, 3, 5
-    A4   :a4, 4, 6
-    A5   :a5, 5, 8
-```
+## Proving a greedy choice is safe
 
-Sort by end time: `[A2(1-3), A1(0-4), A3(3-5), A4(4-6), A5(5-8)]`. Take A2 (ends 3). A1 conflicts. A3 fits (starts 3 ≥ 3 — depends on inclusive/exclusive). A4 conflicts. A5 fits. Final: A2, A3, A5.
+The common tool is the **exchange argument**:
+
+1. Take any optimal solution that differs from the greedy one.
+2. Find the first place where they differ.
+3. Show that you can swap in the greedy choice without making the solution worse.
+4. Repeat. The optimal solution turns into the greedy one, so greedy is optimal too.
+
+In an interview, a short version is enough. For example: taking the earliest end time never leaves less room for later meetings.
+
+If you cannot make this argument, test greedy on small tricky inputs. One counterexample means you need another approach, often DP.
+
+## Where greedy works
+
+| Problem               | Greedy rule                                | Why it is safe                                     |
+| --------------------- | ------------------------------------------ | -------------------------------------------------- |
+| Activity selection    | Take the interval that ends first          | It leaves the most time for the rest               |
+| Merge intervals       | Sort by start, extend the current range    | Sorted order means overlaps are next to each other |
+| Jump Game             | Track the farthest index you can reach     | Any reachable index can only extend the reach      |
+| Gas station           | Restart after the tank goes negative       | No start inside a failed stretch can work          |
+| Huffman coding        | Merge the two least frequent symbols       | They belong deepest in an optimal tree             |
+| Fractional knapsack   | Take items by value per kilo               | Items can be split, so the best ratio always wins  |
+| Minimum spanning tree | Take the cheapest edge that makes no cycle | The cut property of spanning trees                 |
+| Dijkstra              | Expand the closest unvisited node          | Safe only with non-negative weights                |
+
+## Interval scheduling
+
+**Problem:** given meetings with start and end times, attend as many as possible without overlap.
+
+| Meeting | Start | End |
+| ------- | ----- | --- |
+| A       | 0     | 4   |
+| B       | 1     | 3   |
+| C       | 3     | 5   |
+| D       | 4     | 6   |
+| E       | 5     | 8   |
+
+Sort by end time: B, A, C, D, E. Then:
+
+- Take B, which ends at 3. A starts at 0, before 3, so skip it.
+- Take C, which starts at 3. D starts at 4, before C ends, so skip it.
+- Take E. The answer is 3 meetings: B, C and E.
 
 ```java
-int maxActivities(int[][] intervals) {
-    Arrays.sort(intervals, (a, b) -> a[1] - b[1]);
-    int count = 0, lastEnd = Integer.MIN_VALUE;
+// Most non-overlapping intervals: sort by end, take each one that fits
+int maxMeetings(int[][] intervals) {
+    Arrays.sort(intervals, Comparator.comparingInt(a -> a[1]));
+    int count = 0;
+    long lastEnd = Long.MIN_VALUE;
     for (int[] in : intervals) {
-        if (in[0] >= lastEnd) {
+        if (in[0] >= lastEnd) {   // starts after the last chosen one ends
             count++;
             lastEnd = in[1];
         }
@@ -50,71 +78,65 @@ int maxActivities(int[][] intervals) {
 }
 ```
 
-## Jump Game II
+- Sorting by **start** time fails. A long early meeting can block many short ones.
+- Sorting by **length** also fails. A short meeting can overlap two others that would both fit.
+- "Minimum intervals to remove so the rest do not overlap" is the same problem: total minus this count.
 
-Given an array where `nums[i]` is the max jump length from index `i`, find the minimum jumps to reach the end.
+### Related interval problems
 
-The greedy: track `farthest` reachable so far, plus `currentEnd` (the limit of the current jump). When `i` reaches `currentEnd`, you must take a jump; the next jump extends to `farthest`.
+- **Merge intervals:** sort by start. If the next interval starts before the current one ends, extend the current end. Otherwise start a new range.
+- **Meeting rooms II (minimum rooms):** sort by start, and keep a min-heap of end times. If the earliest end is before the new start, reuse that room.
+- **Minimum arrows to burst balloons:** sort by end and shoot at the end of the first balloon. Skip every balloon that the arrow hits.
+
+## Jump Game
+
+**Jump Game I:** `nums[i]` is the longest jump from index `i`. Can you reach the last index?
 
 ```java
+// Can we reach the end? Track the farthest reachable index
+boolean canJump(int[] nums) {
+    int farthest = 0;
+    for (int i = 0; i < nums.length; i++) {
+        if (i > farthest) return false;   // we can never get to i
+        farthest = Math.max(farthest, i + nums[i]);
+    }
+    return true;
+}
+```
+
+**Jump Game II:** find the fewest jumps to reach the end. Treat it like BFS by levels: all indexes you can reach with `k` jumps form one level.
+
+```java
+// Fewest jumps: each "level" is the range reachable with one more jump
 int jump(int[] nums) {
-    int jumps = 0, currentEnd = 0, farthest = 0;
+    int jumps = 0, levelEnd = 0, farthest = 0;
     for (int i = 0; i < nums.length - 1; i++) {
         farthest = Math.max(farthest, i + nums[i]);
-        if (i == currentEnd) {
+        if (i == levelEnd) {   // used up this jump's range
             jumps++;
-            currentEnd = farthest;
+            levelEnd = farthest;
         }
     }
     return jumps;
 }
 ```
 
-## Huffman coding — build the min-heap of frequencies
+## Gas station
 
-Symbols with frequencies. Build a prefix code where frequent symbols get short codes.
+**Problem:** stations sit on a circle. `gas[i]` is the fuel at station `i`, and `cost[i]` is the fuel to drive to the next one. Find a start station that lets you go all the way round, or return `-1`.
 
-```java
-class Node implements Comparable<Node> {
-    int freq;
-    Node left, right;
-    public int compareTo(Node other) { return Integer.compare(this.freq, other.freq); }
-}
-
-Node huffman(Map<Character, Integer> freq) {
-    PriorityQueue<Node> pq = new PriorityQueue<>();
-    for (var e : freq.entrySet()) {
-        Node n = new Node();
-        n.freq = e.getValue();
-        pq.offer(n);
-    }
-    while (pq.size() > 1) {
-        Node a = pq.poll(), b = pq.poll();
-        Node merged = new Node();
-        merged.freq = a.freq + b.freq;
-        merged.left = a;
-        merged.right = b;
-        pq.offer(merged);
-    }
-    return pq.poll();   // root of the Huffman tree
-}
-```
-
-The optimality proof uses the **sibling lemma**: in some optimal tree, the two least-frequent symbols are siblings at maximum depth. Greedy merges them first, which is always safe.
-
-## Gas station circuit
-
-You have `gas[i]` and `cost[i]` arrays around a circle. Find a start index from which you can complete the loop, or `-1`.
-
-The trick: if `sum(gas) < sum(cost)`, it is impossible. Otherwise, there is a unique starting point — the index right after where the running deficit hits its minimum.
+- If total gas is less than total cost, no start works.
+- Otherwise, drive from station 0. When the tank goes below zero at station `i`, no station from the start to `i` can work. So start again at `i + 1`.
 
 ```java
+// Gas station: one pass, O(n)
 int canCompleteCircuit(int[] gas, int[] cost) {
     int total = 0, tank = 0, start = 0;
     for (int i = 0; i < gas.length; i++) {
-        total += gas[i] - cost[i];
-        tank += gas[i] - cost[i];
-        if (tank < 0) {
+        int diff = gas[i] - cost[i];
+        total += diff;
+        tank += diff;
+        if (tank < 0) {   // cannot reach i + 1 from start
             start = i + 1;
             tank = 0;
         }
@@ -123,37 +145,85 @@ int canCompleteCircuit(int[] gas, int[] cost) {
 }
 ```
 
+## Huffman coding
+
+**Huffman coding** gives short bit codes to frequent symbols and long codes to rare ones. It is used in compression formats like DEFLATE (ZIP, gzip, PNG).
+
+1. Put every symbol in a min-heap, ordered by frequency.
+2. Take the two least frequent nodes. Join them under a new node whose frequency is their sum.
+3. Put the new node back. Repeat until one node, the root, is left.
+4. Each left edge is `0` and each right edge is `1`. A symbol's code is the path from the root.
+
+```mermaid
+flowchart TD
+  R["100"] -->|0| A["a: 45"]
+  R -->|1| N1["55"]
+  N1 -->|0| N2["25"]
+  N1 -->|1| N3["30"]
+  N2 -->|0| C["c: 12"]
+  N2 -->|1| B["b: 13"]
+  N3 -->|0| N4["14"]
+  N3 -->|1| D["d: 16"]
+  N4 -->|0| F["f: 5"]
+  N4 -->|1| E["e: 9"]
+```
+
+Here `a` is the most frequent and gets the 1-bit code `0`, while the rare `f` and `e` get 4-bit codes.
+
+No code is the start of another code, so the bits decode without separators. This is called a **prefix code**.
+
+With a heap, building the tree takes O(n log n) for `n` symbols.
+
 ## When greedy fails
 
-- **0/1 knapsack**: sort by value/weight ratio? Try `[(weight=10, value=10), (weight=20, value=15), (weight=30, value=22)]` with capacity 50. Greedy takes the first (ratio 1.0), then the second (ratio 0.75) → total 25. Optimal: items 2 and 3 → total 37. **DP needed.**
-- **Coin change with arbitrary denominations**: coins `{1, 3, 4}`, target 6. Greedy: 4 + 1 + 1 = 3 coins. Optimal: 3 + 3 = 2 coins. DP needed.
-- **Travelling salesman**: nearest-neighbor greedy is `O(2 log n)`-approx in the worst case. Far from optimal.
+| Problem                                  | Greedy idea                  | Counterexample                                                               |
+| ---------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------- |
+| Coin change, coins `[1, 3, 4]`, amount 6 | Take the biggest coin        | Greedy: 4 + 1 + 1 = 3 coins. Best: 3 + 3 = 2 coins.                          |
+| 0/1 knapsack, capacity 50                | Take the best value per kilo | Items (10 kg, 60), (20 kg, 100), (30 kg, 120): greedy gets 160, best is 220. |
+| Shortest path with negative edges        | Dijkstra                     | A negative edge found later can shorten a "final" distance.                  |
+| Travelling salesman                      | Go to the nearest city       | It can be far from the best tour.                                            |
 
-The lesson: do not trust greedy by default. Run it against an adversarial small input first.
+In each case, use DP, Bellman-Ford or another exact method instead.
+
+Coin change with standard coins like 1, 5, 10 and 25 works with greedy. That is a property of those coin values, not of the problem in general.
 
 ## Common mistakes
 
-- **Choosing the wrong sort key**. Sort-by-start vs sort-by-end gives very different results in activity selection. Sort by **what the proof needs**, not by what feels natural.
-- **Skipping the proof**. "I'll just take the largest" sometimes works and sometimes silently fails. The exchange argument is the safety check.
-- **Reaching for greedy when DP is required**. If small adversarial inputs break the greedy, the algorithm is wrong. DP costs more time but is correct.
-- **Using greedy for shortest path on graphs with negative edges**. Dijkstra is greedy and breaks. Bellman-Ford is the DP fallback.
+- **Using greedy without a reason.** State why the choice is safe, or test it on small tricky inputs.
+- **Sorting by the wrong key.** Interval scheduling needs end time, not start time or length.
+- **Inclusive or exclusive ends.** Decide if a meeting ending at 3 overlaps one starting at 3, and use `>=` or `>` to match.
+- **Comparators that subtract, like `a[1] - b[1]`.** They overflow with large values. Use `Comparator.comparingInt`.
+- **Calling a heuristic "greedy" and assuming it is optimal.** Nearest-city routing is a heuristic, not an exact method.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: How do you decide between greedy and DP?_
-A: Try greedy first if a natural local choice exists. Then probe: can I prove the exchange argument? Can I find an adversarial input where greedy fails? If proof is clean, greedy. If failure exists, DP.
+_Q: How do you decide between greedy and dynamic programming?_
+A: I first look for a simple local rule, like "earliest end time" or "largest reach". Then I try to justify it with an exchange argument: swapping the greedy choice into any optimal answer never makes it worse. I also test small tricky inputs. If I find a counterexample, or the choice depends on future decisions, I use DP.
 
-_Q: Why does activity selection sort by end time, not by start time or duration?_
-A: Earliest-ending leaves the most remaining time for future activities. Sort by start time and you might pick a long activity that blocks several short ones. Sort by duration and you can still block compatible alternatives. End time is the only key with a clean exchange argument.
+_Q: Why does interval scheduling sort by end time?_
+A: The meeting that ends first leaves the most time for all the others. If an optimal schedule starts with a different meeting, I can swap in the earliest-ending one, and nothing else is blocked. Sorting by start time fails, because one long early meeting can block many short ones. After the sort, one pass takes every meeting that starts after the last chosen one ends.
 
-_Q: Where does greedy show up in real systems, not just interviews?_
-A: Job schedulers (shortest-job-first), TCP congestion control (slow-start is greedy), packet routing (Dijkstra in OSPF), compression (Huffman in DEFLATE), branch prediction heuristics in CPUs, page replacement (LRU is greedy on recency), distributed systems leader election (lowest-id heuristic).
+_Q: Explain the gas station solution._
+A: If total gas is less than total cost, no start works. Otherwise, I drive from station 0 and track the tank. When it drops below zero at station `i`, no start between the current start and `i` can work, because each would arrive at `i` with even less fuel. So I restart at `i + 1`, and one pass finds the answer in O(n).
 
-_Q: Walk me through "minimum number of arrows to burst balloons."_
-A: Sort balloons by their right edge. Take the first one's right edge as the arrow position. Skip every balloon that contains that arrow. When you find one that does not, fire a new arrow at its right edge. Count the arrows. Greedy works because the rightmost arrow from the leftmost balloon also pops as many overlapping balloons as possible.
+_Q: How does Huffman coding work, and why is it optimal?_
+A: I put all symbols in a min-heap by frequency and keep merging the two least frequent into a new node. The finished tree gives each symbol a code from its path, with rare symbols deeper. It is optimal because the two rarest symbols can always be siblings at the deepest level of some best tree. Merging them reduces the problem to a smaller one of the same kind.
 
-_Q: How is Huffman optimal?_
-A: It is optimal for prefix codes given symbol frequencies. The proof rests on two lemmas: (1) in some optimal tree, the two least-frequent symbols are siblings at the deepest level; (2) merging them produces a smaller equivalent problem whose optimal tree extends to an optimal full tree. Greedy merges them first, so by induction the algorithm is optimal.
+_Q: How do you find the minimum number of meeting rooms?_
+A: I sort the meetings by start time and keep a min-heap of end times for rooms in use. For each meeting, if the smallest end time is at or before its start, I reuse that room by removing it from the heap. Then I add the new meeting's end time. The largest heap size during the scan is the answer, in O(n log n).
 
-_Q: What is the difference between a greedy algorithm and a heuristic?_
-A: A greedy algorithm has a proof of optimality (or near-optimality with a known approximation ratio). A heuristic has no proof — it works well in practice but you cannot guarantee anything. "Nearest neighbor for TSP" is a heuristic; "Kruskal's MST" is a greedy with a proof.
+_Q: Where do greedy algorithms appear in real systems?_
+A: Compression uses Huffman coding in formats like gzip and PNG. Routing protocols like OSPF use Dijkstra, which is greedy. Kruskal and Prim build minimum spanning trees for network design. Schedulers often use greedy rules like "shortest job first", which are simple and fast even when not perfectly optimal.
+
+## Words to know
+
+| Term                | Meaning                                                              |
+| ------------------- | -------------------------------------------------------------------- |
+| Greedy algorithm    | An algorithm that takes the best-looking choice at each step.        |
+| Exchange argument   | A proof that swapping in the greedy choice never makes things worse. |
+| Counterexample      | An input where a method gives a wrong answer.                        |
+| Interval scheduling | Choosing the most non-overlapping intervals.                         |
+| Huffman coding      | A compression method that gives short codes to frequent symbols.     |
+| Prefix code         | A code where no code word is the start of another one.               |
+| Fractional knapsack | Knapsack where items can be split; greedy is optimal.                |
+| Heuristic           | A rule that often works well but has no proof of being optimal.      |
