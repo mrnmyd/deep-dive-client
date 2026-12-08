@@ -22,12 +22,8 @@ import {
   problemStatusOrder,
   topicStatusOrder,
 } from '@/features/deepdive/utils/progress'
-import {
-  defaultSettings,
-  emptyDailyLog,
-  STORAGE_KEYS,
-  todayKey,
-} from '@/features/deepdive/utils/storage'
+import { defaultSettings, emptyDailyLog, STORAGE_KEYS } from '@/features/deepdive/utils/storage'
+import { gameDay } from '@/features/deepdive/game/day'
 
 export function useSettings() {
   const [settings, setSettings] = useLocalStorage<Settings>(STORAGE_KEYS.settings, defaultSettings)
@@ -120,7 +116,7 @@ export function useProblemTracker() {
 
 export function useDailyLog() {
   const [dailyLog, setDailyLog] = useLocalStorage<DailyLogMap>(STORAGE_KEYS.dailyLog, {})
-  const today = todayKey()
+  const today = gameDay()
   const todayLog = dailyLog[today] ?? emptyDailyLog()
 
   const updateTodayLog = (nextLog: DailyLogMap[string]) => {

@@ -3,6 +3,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'rec
 import { format } from 'date-fns'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { ProblemProgressMap } from '@/features/deepdive/types/deepdive.types'
+import { dayToDate, gameDay } from '@/features/deepdive/game/day'
 
 export function CumulativeSolvedChart({ progress }: { progress: ProblemProgressMap }) {
   const data = useMemo(() => {
@@ -11,7 +12,7 @@ export function CumulativeSolvedChart({ progress }: { progress: ProblemProgressM
 
     Object.values(progress).forEach((entry) => {
       if (!entry.lastSolved) return
-      const day = format(new Date(entry.lastSolved), 'yyyy-MM-dd')
+      const day = gameDay(new Date(entry.lastSolved))
       counts.set(day, (counts.get(day) ?? 0) + 1)
     })
 
@@ -48,7 +49,7 @@ export function CumulativeSolvedChart({ progress }: { progress: ProblemProgressM
                   dataKey="date"
                   stroke="currentColor"
                   className="text-xs text-muted-foreground"
-                  tickFormatter={(value) => format(new Date(value), 'MMM d')}
+                  tickFormatter={(value) => format(dayToDate(String(value)), 'MMM d')}
                 />
                 <YAxis
                   allowDecimals={false}
@@ -61,7 +62,7 @@ export function CumulativeSolvedChart({ progress }: { progress: ProblemProgressM
                     border: '1px solid var(--border)',
                     fontSize: 12,
                   }}
-                  labelFormatter={(value) => format(new Date(value as string), 'PPP')}
+                  labelFormatter={(value) => format(dayToDate(String(value)), 'PPP')}
                   formatter={(value) => [Number(value ?? 0), 'Total solved']}
                 />
                 <Area

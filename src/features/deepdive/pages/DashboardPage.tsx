@@ -13,6 +13,7 @@ import {
 import { PageHeader, ProgressBar } from '@/features/deepdive/components/ui-helpers'
 import { allTopics } from '@/features/deepdive/utils/progress'
 import { tokensForPaperColor } from '@/features/deepdive/utils/paper-color'
+import { dayToDate, gameDay } from '@/features/deepdive/game/day'
 import { getAllModules } from '@/features/deepdive/utils/study-content'
 
 export function DashboardPage() {
@@ -32,7 +33,7 @@ export function DashboardPage() {
     <div>
       <PageHeader
         title={settings.userName ? `Welcome back, ${settings.userName}` : 'DeepDive Dashboard'}
-        description={`Choose a session, study the material here, and mark topics complete. ${new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}`}
+        description={`Choose a session, study the material here, and mark topics complete. ${new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(dayToDate(gameDay()))}`}
         action={
           <Button asChild>
             <Link to="/">

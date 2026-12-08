@@ -1,14 +1,15 @@
 import { useMemo } from 'react'
-import { addDays, format, startOfDay } from 'date-fns'
+import { addDays, format } from 'date-fns'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { DailyLogMap } from '@/features/deepdive/types/deepdive.types'
 import { cn } from '@/lib/utils'
+import { dayToDate, gameDay } from '@/features/deepdive/game/day'
 
 const ROWS = 28
 
 export function WeeklyBlocksTable({ dailyLog }: { dailyLog: DailyLogMap }) {
   const rows = useMemo(() => {
-    const today = startOfDay(new Date())
+    const today = dayToDate(gameDay())
     return Array.from({ length: ROWS }, (_, index) => {
       const date = addDays(today, -(ROWS - 1 - index))
       const key = format(date, 'yyyy-MM-dd')

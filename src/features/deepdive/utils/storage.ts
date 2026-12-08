@@ -3,6 +3,7 @@ import type {
   DailyLogEntry,
   Settings,
 } from '@/features/deepdive/types/deepdive.types'
+import { gameDay } from '@/features/deepdive/game/day'
 
 export const SCHEMA_VERSION = 2
 
@@ -32,13 +33,11 @@ export const defaultBackupConfig: BackupConfig = {
   lastFolderName: null,
 }
 
-export const todayKey = () => new Date().toISOString().slice(0, 10)
-
 export const defaultSettings: Settings = {
   userName: '',
   dailyGoalMins: 180,
   theme: 'dark',
-  startDate: todayKey(),
+  startDate: gameDay(),
   currentPaper: 'paper_1_dsa',
   lastReadTopicId: undefined,
 }

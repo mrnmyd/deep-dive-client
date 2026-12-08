@@ -1,4 +1,5 @@
 import { problems } from '@/features/deepdive/data/problems'
+import { addDays, daysBetween, gameDay } from '@/features/deepdive/game/day'
 import { syllabus } from '@/features/deepdive/data/syllabus'
 import type {
   DailyLogMap,
@@ -172,30 +173,23 @@ export const isActiveDailyLog = (entry: DailyLogMap[string] | undefined) =>
       entry.minutesStudied > 0)
   )
 
-export const calculateStreaks = (dailyLog: DailyLogMap) => {
+export const calculateStreaks = (dailyLog: DailyLogMap, today: string = gameDay()) => {
   const activeDays = Object.keys(dailyLog)
     .filter((date) => isActiveDailyLog(dailyLog[date]))
     .sort()
   let longestStreak = 0
   let running = 0
-  let previousTime = 0
+  let previousDay: string | null = null
 
-  activeDays.forEach((date) => {
-    const time = new Date(`${date}T00:00:00`).getTime()
-    const dayMs = 86_400_000
-    running = previousTime && time - previousTime === dayMs ? running + 1 : 1
+  activeDays.forEach((day) => {
+    running = previousDay && daysBetween(previousDay, day) === 1 ? running + 1 : 1
     longestStreak = Math.max(longestStreak, running)
-    previousTime = time
+    previousDay = day
   })
 
-  const today = new Date()
-  const todayString = today.toISOString().slice(0, 10)
-  const yesterday = new Date(today)
-  yesterday.setDate(today.getDate() - 1)
-  const yesterdayString = yesterday.toISOString().slice(0, 10)
   const lastActiveDate = activeDays.at(-1) ?? null
   const currentStreak =
-    lastActiveDate === todayString || lastActiveDate === yesterdayString ? running : 0
+    lastActiveDate === today || lastActiveDate === addDays(today, -1) ? running : 0
 
   return {
     currentStreak,

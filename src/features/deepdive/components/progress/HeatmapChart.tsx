@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
-import { addDays, format, startOfDay, startOfWeek } from 'date-fns'
+import { addDays, format, startOfWeek } from 'date-fns'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { DailyLogMap } from '@/features/deepdive/types/deepdive.types'
 import { cn } from '@/lib/utils'
+import { dayToDate, gameDay } from '@/features/deepdive/game/day'
 
 const WEEKS = 13
 const DAYS_PER_WEEK = 7
@@ -18,7 +19,7 @@ const intensityClass = (minutes: number): string => {
 
 export function HeatmapChart({ dailyLog }: { dailyLog: DailyLogMap }) {
   const { columns, monthLabels, totalMinutes } = useMemo(() => {
-    const today = startOfDay(new Date())
+    const today = dayToDate(gameDay())
     const start = startOfWeek(addDays(today, -((WEEKS - 1) * DAYS_PER_WEEK + today.getDay())), {
       weekStartsOn: 0,
     })
