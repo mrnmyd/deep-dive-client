@@ -1,0 +1,471 @@
+topic: topic_react_hooks
+status: draft
+questions:
+  - id: hooks-matched-by-order
+    type: single
+    difficulty: recall
+    source: the-rules-of-hooks
+    prompt: How does React know which stored state belongs to which `useState` call on the next render?
+    choices:
+      - By the order the hooks are called in
+      - By the name of the state variable
+      - By a hidden id the compiler adds to each call
+      - By the initial value passed to each hook
+    answer: 0
+    explanation: |
+      React keeps one slot per hook call, in a list, and matches them by call order on every
+      render. Variable names don't exist at runtime. That is why a hook skipped by an `if` makes
+      every later hook read the wrong slot.
+
+  - id: hook-allowed-in-condition
+    type: single
+    difficulty: recall
+    source: the-rules-of-hooks
+    prompt: Which of these may be called inside an `if`?
+    choices:
+      - '`use()`'
+      - '`useContext()`'
+      - '`useState()`'
+      - '`useEffect()`'
+    answer: 0
+    explanation: |
+      `use()`, new in React 19, reads a promise or a context and is the one exception to the rules
+      of hooks. `useContext` reads a context too, but it is a normal hook and must be called at the
+      top level.
+
+  - id: effect-mount-order
+    type: order
+    difficulty: recall
+    source: useeffect
+    prompt: Put these steps of a component's first mount in order.
+    choices:
+      - React calls the component function (render)
+      - React updates the real DOM (commit)
+      - The browser paints the screen
+      - The `useEffect` callback runs
+    explanation: |
+      Effects run after the browser paints, so they don't slow down the first view. A
+      `useLayoutEffect` callback would run between the commit and the paint.
+
+  - id: layout-effect-timing
+    type: single
+    difficulty: recall
+    source: uselayouteffect
+    prompt: When does `useLayoutEffect` run, and why isn't it the default?
+    choices:
+      - Before the browser paints, so it blocks painting
+      - After the browser paints, so the user can see a flicker
+      - During render, so it can't touch the DOM
+      - Only on the first mount, so it can't react to changes
+    answer: 0
+    explanation: |
+      It runs after React updates the DOM but before the browser paints, which is what you need to
+      measure and adjust layout (for example, placing a tooltip) without a visible jump. Because it
+      blocks painting, `useEffect` is the default.
+
+  - id: batching-term
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: React grouping several state updates from one event into a single render is called ____.
+    accept: ['batching', 'batching updates', 'automatic batching']
+    explanation: |
+      Batching means several `setState` calls in one event cause only one render. It is also why
+      a state variable doesn't change right after you call its setter.
+
+  - id: compiler-runs-at-runtime
+    type: truefalse
+    difficulty: recall
+    source: what-changed-with-the-react-compiler
+    prompt: The React Compiler adds memoization at runtime, by watching which components re-render most.
+    answer: false
+    explanation: |
+      The compiler runs at **build time**. It reads your components and hooks and adds memoization
+      to the compiled code. It only does this for code that follows the Rules of React.
+
+  - id: ref-prop-react-19
+    type: single
+    difficulty: recall
+    source: refs-in-react-19
+    prompt: In React 19, how does a function component accept a `ref` from its parent?
+    choices:
+      - As a normal prop, for example `function TextInput({ ref, ...props })`
+      - Only by wrapping the component in `forwardRef`
+      - By calling `useRef` inside the child with the parent's name
+      - Through a context that the parent provides
+    answer: 0
+    explanation: |
+      Since React 19, `ref` is a normal prop for function components, so `forwardRef` is no longer
+      needed. React 19 also lets a ref callback return a cleanup function.
+
+  - id: custom-hook-shares-logic
+    type: single
+    difficulty: recall
+    source: custom-hooks
+    prompt: Two components both call `useDebounced(query, 300)`. What do they share?
+    choices:
+      - Only the logic; each component gets its own state and its own timer
+      - The same debounced value, because it is the same hook
+      - One timer, which both components restart
+      - Nothing until the hook is wrapped in a context
+    answer: 0
+    explanation: |
+      A custom hook shares logic, not state. Each call runs its own `useState` and `useEffect`, so
+      each component has an independent debounced value. To share state you need context or a
+      store.
+
+  - id: lazy-initial-state
+    type: single
+    difficulty: apply
+    source: usestate
+    prompt: |
+      `readSavedFilters()` parses a large value from storage. Which line reads it only once, on the
+      first render?
+    choices:
+      - '`useState(() => readSavedFilters())`'
+      - '`useState(readSavedFilters())`'
+      - '`useMemo(() => useState(readSavedFilters()), [])`'
+      - '`useRef(readSavedFilters())`'
+    answer: 0
+    explanation: |
+      Passing a function makes React call it only for the first render. `useState(readSavedFilters())`
+      calls the function on **every** render and then ignores the result, so the cost is paid each
+      time. `useRef(readSavedFilters())` has the same problem, and hooks can't be called inside
+      `useMemo`.
+
+  - id: read-state-after-set
+    type: output
+    difficulty: apply
+    source: usestate
+    prompt: '`count` is 0. The button is clicked once. What does the `console.log` print?'
+    code:
+      lang: jsx
+      text: |
+        const [count, setCount] = useState(0)
+
+        function handleClick() {
+          setCount(count + 1)
+          console.log(count)
+        }
+    choices: ['0', '1', 'undefined', 'Nothing; React skips the log until the next render']
+    answer: 0
+    explanation: |
+      A state update doesn't change the variable right away; it asks React for a new render. This
+      render's `count` is a constant 0, so the log prints 0. The screen shows 1 after the next
+      render.
+
+  - id: derived-value-in-effect
+    type: single
+    difficulty: apply
+    source: you-might-not-need-an-effect
+    prompt: What is the best way to improve this component?
+    code:
+      lang: jsx
+      text: |
+        function Greeting({ first, last }) {
+          const [fullName, setFullName] = useState('')
+          useEffect(() => {
+            setFullName(first + ' ' + last)
+          }, [first, last])
+          return <h1>{fullName}</h1>
+        }
+    choices:
+      - Remove the state and the effect, and calculate `const fullName = first + ' ' + last` during render
+      - Switch to `useLayoutEffect`, so the name is set before paint
+      - Add `fullName` to the dependency array
+      - Keep `fullName` in a ref instead of state
+    answer: 0
+    explanation: |
+      A value calculated from props doesn't need state or an effect. The effect version renders
+      once with an empty name, then again with the real one. Adding `fullName` as a dependency
+      doesn't fix that, and a ref wouldn't update the screen.
+
+  - id: reset-state-with-key
+    type: single
+    difficulty: apply
+    source: you-might-not-need-an-effect
+    prompt: |
+      `<ProfileForm userId={userId} />` keeps its typed text when the user switches to another
+      profile. The form should start empty for each profile. What is the cleanest fix?
+    choices:
+      - Render it as `<ProfileForm key={userId} userId={userId} />`
+      - Add an effect that clears the fields when `userId` changes
+      - Store the fields in refs instead of state
+      - Wrap `ProfileForm` in `memo`
+    answer: 0
+    explanation: |
+      A new `key` makes React create the component fresh, with fresh state. An effect works but
+      first renders the old text for one frame and adds extra code. `memo` only skips renders; it
+      never resets state.
+
+  - id: click-logic-in-handler
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: An analytics event must be sent when the user clicks **Buy**. Where should that code go?
+    choices:
+      - In the button's click handler
+      - In a `useEffect` that runs when a `purchased` state flag becomes true
+      - In a `useLayoutEffect`, so it is sent before paint
+      - In the render body, guarded by an `if`
+    answer: 0
+    explanation: |
+      Code that responds to a user action belongs in the event handler, which knows exactly what
+      happened. Routing it through a state flag and an effect adds a render and separates the code
+      from the click that caused it. Render must stay pure, so it can't send events.
+
+  - id: interval-without-cleanup
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: What is wrong with this effect?
+    code:
+      lang: jsx
+      text: |
+        useEffect(() => {
+          setInterval(() => {
+            setSeconds((s) => s + 1)
+          }, 1000)
+        }, [])
+    choices:
+      - It never clears the interval, so it keeps running after unmount (and twice in Strict Mode)
+      - '`setSeconds((s) => s + 1)` reads a stale value of `seconds`'
+      - The empty dependency array makes it run on every render
+      - '`setInterval` can''t be called inside an effect'
+    answer: 0
+    explanation: |
+      The effect should return `() => clearInterval(id)`. Without it the timer leaks after
+      unmount, and in development Strict Mode's mount–cleanup–mount leaves two timers running. The
+      update function form is correct here, so there is no stale value.
+
+  - id: effect-render-loop
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: What happens when this component mounts?
+    code:
+      lang: jsx
+      text: |
+        const [items, setItems] = useState([])
+
+        useEffect(() => {
+          setItems([...items, 'loaded'])
+        }, [items])
+    choices:
+      - It renders in an endless loop, because each update creates a new `items` array that re-runs the effect
+      - It adds `'loaded'` once, because the effect only runs on mount
+      - It adds `'loaded'` twice in development, then stops
+      - Nothing; React ignores state updates made inside effects
+    answer: 0
+    explanation: |
+      The effect sets `items` to a new array, which changes its own dependency, so it runs again,
+      and again. Setting state in an effect that changes the effect's own dependency is a classic
+      render loop.
+
+  - id: ref-shown-in-ui
+    type: output
+    difficulty: apply
+    source: common-mistakes
+    prompt: The button is clicked 3 times. What does it show?
+    code:
+      lang: jsx
+      text: |
+        function Clicks() {
+          const clicks = useRef(0)
+          return (
+            <button onClick={() => { clicks.current += 1 }}>
+              Clicked {clicks.current} times
+            </button>
+          )
+        }
+    choices: ['Clicked 0 times', 'Clicked 3 times', 'Clicked 1 times', 'Clicked 2 times']
+    answer: 0
+    explanation: |
+      Changing `ref.current` doesn't cause a render, so the button keeps showing the value from
+      the first render. `clicks.current` really is 3, but React doesn't know it changed. Anything
+      shown on screen belongs in state.
+
+  - id: context-object-value
+    type: multi
+    difficulty: apply
+    source: the-cost-of-context
+    prompt: |
+      Without the React Compiler, `App` renders `<UserContext value={{ user, setUser }}>`, and every
+      reader of the context re-renders whenever `App` renders. Which changes help? Select all that
+      apply.
+    choices:
+      - Wrap the value in `useMemo` so it stays the same object until `user` changes
+      - Split it into separate contexts by how often each part changes
+      - Wrap each reader component in `memo`
+      - Keep the value object in a `useRef` and mutate it
+    answer: [0, 1]
+    explanation: |
+      A new object every render counts as a new value, so every reader re-renders. A stable value
+      (`useMemo`) and splitting contexts both cut that down. `memo` doesn't help, because a
+      component that reads a context re-renders when the context changes, whatever its props. A
+      mutated ref never tells readers to update at all.
+
+  - id: reducer-failed-action
+    type: output
+    difficulty: apply
+    source: usereducer
+    prompt: |
+      Using the reducer below, what does
+      `reducer({ status: 'loading', items: ['a'] }, { type: 'failed' })` return?
+    code:
+      lang: ts
+      text: |
+        function reducer(state: State, action: Action): State {
+          switch (action.type) {
+            case 'started':
+              return { ...state, status: 'loading' }
+            case 'succeeded':
+              return { status: 'idle', items: action.items }
+            case 'failed':
+              return { ...state, status: 'error' }
+          }
+        }
+    choices:
+      - "`{ status: 'error', items: ['a'] }`"
+      - "`{ status: 'error', items: [] }`"
+      - "`{ status: 'error' }`"
+      - "`{ status: 'loading', items: ['a'] }`"
+    answer: 0
+    explanation: |
+      `failed` spreads the old state and only changes `status`, so the items stay. Because a
+      reducer is a pure function like this, it is easy to unit test with plain inputs and outputs.
+
+  - id: theme-reconnects-chat
+    type: single
+    difficulty: apply
+    source: useeffectevent-read-the-latest-value-without-re-running
+    prompt: |
+      This chat effect reconnects every time the user changes the theme. It should reconnect only
+      when `roomId` changes, but still show the notification in the current theme. What is the fix?
+    code:
+      lang: jsx
+      text: |
+        useEffect(() => {
+          const connection = createConnection(roomId)
+          connection.on('connected', () => showNotification('Connected!', theme))
+          connection.connect()
+          return () => connection.disconnect()
+        }, [roomId, theme])
+    choices:
+      - Move the notification into `useEffectEvent` and remove `theme` from the dependencies
+      - Remove `theme` from the dependency array and keep the code as it is
+      - Wrap `showNotification` in `useCallback`
+      - Switch the effect to `useLayoutEffect`
+    answer: 0
+    explanation: |
+      An effect event always sees the latest `theme` without being a dependency, so the effect
+      depends only on `roomId`. Just deleting `theme` from the array creates a stale closure: the
+      notification would keep using the theme from when the effect last ran.
+
+  - id: manual-memo-with-compiler
+    type: single
+    difficulty: apply
+    source: what-changed-with-the-react-compiler
+    prompt: With the React Compiler turned on, when does writing `useMemo` by hand still make sense?
+    choices:
+      - When a value is an effect dependency and you need exact control over when it changes
+      - For every object passed as a prop to a child component
+      - For every expensive calculation in a component
+      - Never; the compiler reports manual `useMemo` as an error
+    answer: 0
+    explanation: |
+      The compiler memoizes props and calculations for you, so blanket `useMemo` adds noise. Manual
+      memoization stays useful as an escape hatch, such as an effect dependency that must change
+      only when you say so. The compiler doesn't forbid it.
+
+  - id: mixed-state-updates
+    type: output
+    difficulty: analyse
+    source: usestate
+    prompt: '`count` is 0. The button is clicked once. What does the screen show after the render?'
+    code:
+      lang: jsx
+      text: |
+        const [count, setCount] = useState(0)
+
+        function handleClick() {
+          setCount(count + 1)
+          setCount((c) => c + 1)
+          setCount(count + 1)
+        }
+
+        return <button onClick={handleClick}>{count}</button>
+    choices: ['1', '2', '3', '0']
+    answer: 0
+    explanation: |
+      React queues the three updates and applies them in order: set to `0 + 1` (1), then add one
+      (2), then set to `0 + 1` again (1). The last update replaces the value with 1, because
+      `count` is still 0 in this render. Only the update function sees the latest value.
+
+  - id: stale-interval-count
+    type: output
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: The component mounts and 5 seconds pass. What does it show?
+    code:
+      lang: jsx
+      text: |
+        function Ticker() {
+          const [count, setCount] = useState(0)
+          useEffect(() => {
+            const id = setInterval(() => setCount(count + 1), 1000)
+            return () => clearInterval(id)
+          }, [])
+          return <p>{count}</p>
+        }
+    choices: ['1', '5', '0', 'It keeps re-rendering in a loop']
+    answer: 0
+    explanation: |
+      The interval's callback was created on the first render, so it always sees `count` as 0 and
+      keeps setting it to 1. That is a stale closure. Use `setCount((c) => c + 1)`, or add `count` to
+      the dependencies (which restarts the interval on every change).
+
+  - id: strict-mode-double-connect
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: |
+      In development, a chat component connects, disconnects and connects again as soon as it
+      mounts. In production it connects once. What is going on?
+    choices:
+      - Strict Mode runs each effect twice on mount to expose missing cleanups; with a correct cleanup this is harmless
+      - The dependency array is missing, so the effect runs on every render
+      - React 19 mounts every component twice in all builds
+      - The cleanup runs before the effect, so the first connection fails and retries
+    answer: 0
+    explanation: |
+      In development, Strict Mode runs mount, cleanup, mount for every effect. If the cleanup
+      disconnects properly, the user never notices. If the cleanup were missing, you would see two
+      live connections, which is exactly the bug this check exists to find.
+
+  - id: hook-after-early-return
+    type: single
+    difficulty: analyse
+    source: the-rules-of-hooks
+    prompt: |
+      This works while `user` is `null`, but crashes with "Rendered more hooks than during the
+      previous render" once it loads. Why?
+    code:
+      lang: jsx
+      text: |
+        function Profile({ user }) {
+          const [open, setOpen] = useState(false)
+          if (!user) return <Spinner />
+          const [tab, setTab] = useState('posts')
+          return <Tabs open={open} tab={tab} />
+        }
+    choices:
+      - The second `useState` sits after an early `return`, so the number of hook calls changes between renders
+      - Two `useState` calls in one component must be combined into one object
+      - '`useState` can''t be called after JSX has been returned once'
+      - The initial value `'posts'` must be passed as a function
+    answer: 0
+    explanation: |
+      React matches hooks by call order. While `user` is `null` the component calls one hook; once
+      it loads, it calls two, and React can't line up the slots. Move every hook above the early
+      `return`.
