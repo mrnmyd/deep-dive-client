@@ -42,9 +42,9 @@ Questions will be written from these pages, so the pages must be right first (Qu
 ### 1A. Known errors
 
 - [ ] `topic_networking_deep.md` — broken diagram (line ~51: `;` inside a message); TLS 1.3 diagram shows early data after Finished (0-RTT data travels with the ClientHello).
-- [ ] `topic_payments_deep.md` — broken diagram (line ~48: `;` inside a message).
+- [x] `topic_payments_deep.md` — broken diagram (line ~48: `;` inside a message). _(Fixed in the System Design batch.)_
 - [x] `topic_multithreading.md` — `LinkedBlockingQueue` described as bounded; it is optionally bounded and unbounded by default (contradicts `topic_collections.md`). _(Fixed in the Backend batch.)_
-- [ ] `topic_caching.md` — "Cache-aside (read-through)" conflates two patterns; split them and explain the difference (Caffeine's `LoadingCache` is read-through).
+- [x] `topic_caching.md` — "Cache-aside (read-through)" conflates two patterns; split them and explain the difference (Caffeine's `LoadingCache` is read-through). _(Fixed in the System Design batch.)_
 - [ ] `topic_ai_engineering.md` — chunker example says "recursive" and "tokens" but slices fixed-size characters.
 - [ ] `topic_star_method.md` — the strong example is ~130 words (~50 seconds spoken), not "110 seconds".
 - [ ] `topic_arrays_kadane.md` — remove the leftover draft sentence ("— wait, -2 > -3") in the walkthrough.
@@ -73,9 +73,9 @@ New topic pages (9):
 - [x] `topic_js_core` (Frontend)
 - [x] `topic_js_async` (Frontend)
 - [x] `topic_html_css` (Frontend)
-- [ ] `topic_kafka_messaging` (System Design)
-- [ ] `topic_lld_method` (System Design)
-- [ ] `topic_machine_coding` (System Design)
+- [x] `topic_kafka_messaging` (System Design)
+- [x] `topic_lld_method` (System Design)
+- [x] `topic_machine_coding` (System Design)
 - [ ] `topic_project_deep_dive` (Senior Skills)
 
 Batches, in path order:
@@ -84,7 +84,7 @@ Batches, in path order:
 | ---------------------------------------- | --------------------------------- | ------ |
 | Backend & Java                           | 16 core (14 rewritten, 2 new)     | [x]    |
 | Frontend & React                         | 12 (3 new, React 19 refresh of 9) | [x]    |
-| System Design                            | 17 core (3 new)                   | [ ]    |
+| System Design                            | 17 core (3 new)                   | [x]    |
 | Senior Skills                            | 6 (1 new)                         | [ ]    |
 | DevOps/Cloud/AI and Systems Fundamentals | 6                                 | [ ]    |
 | DSA, tiers 1–2                           | 11, plus about 40 new problems    | [ ]    |
