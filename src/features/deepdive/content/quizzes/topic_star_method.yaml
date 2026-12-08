@@ -1,0 +1,362 @@
+topic: topic_star_method
+status: draft
+questions:
+  - id: star-largest-part
+    type: single
+    difficulty: recall
+    source: the-four-parts
+    prompt: Which part of a STAR answer should take the most time?
+    choices:
+      - Action, about 60% of the answer
+      - Situation, so the interviewer understands the context
+      - Result, about 60% of the answer
+      - All four parts equally
+    answer: 0
+    explanation: |
+      The Action is where the interviewer learns how you work, so it gets about 60%. Situation and
+      Task together are a few sentences (about 10% each), and the Result about 20%.
+
+  - id: star-order
+    type: order
+    difficulty: recall
+    source: words-to-know
+    prompt: Put the parts of a STAR answer in order.
+    choices:
+      - Situation, the background
+      - Task, what you were responsible for
+      - Action, the steps you took yourself
+      - Result, what changed because of your actions
+    explanation: |
+      Situation and Task set up the story briefly, the Action carries most of it, and the Result
+      closes it, ideally with numbers and one line on what you learned.
+
+  - id: star-answer-length
+    type: single
+    difficulty: recall
+    source: how-long
+    prompt: How long should a spoken STAR answer usually be?
+    choices:
+      - About two minutes, three at most
+      - About 30 seconds
+      - Five to seven minutes
+      - As long as it takes to cover every detail
+    answer: 0
+    explanation: |
+      Two minutes is roughly 250–300 words at a normal speaking pace. The interviewer will ask
+      follow-up questions for the details you leave out, so you don't need to say everything.
+
+  - id: story-bank-size
+    type: fill
+    difficulty: recall
+    source: the-story-bank
+    prompt: A story bank holds about ____ real stories, each able to answer several types of question.
+    accept: ['6–8', '6-8', '6 to 8', 'six to eight', '6 - 8']
+    explanation: |
+      Six to eight prepared stories cover most behavioural questions, because each one can be
+      focused on different points: the technical problem, a disagreement, mentoring and so on.
+
+  - id: memorise-full-script
+    type: truefalse
+    difficulty: recall
+    source: the-story-bank
+    prompt: For each story, you should write a full script and memorise it word for word.
+    answer: false
+    explanation: |
+      Write short notes (a few sentences of setup, five to eight action bullets, the results) and
+      memorise the shape and the numbers. A recited script sounds stiff, and it breaks when the
+      interviewer interrupts.
+
+  - id: unknown-exact-number
+    type: single
+    difficulty: recall
+    source: numbers
+    prompt: You don't remember exactly how many customers an outage affected. What should you say?
+    choices:
+      - An honest estimate, such as "about 200 customers"
+      - A precise-sounding number, so the story sounds stronger
+      - Leave the impact out completely
+      - '"I don''t know", and move on to the next part'
+    answer: 0
+    explanation: |
+      An honest estimate keeps the result concrete. Invented numbers fall apart under follow-up
+      questions, and a story with no impact at all feels unfinished.
+
+  - id: senior-story-scope
+    type: single
+    difficulty: recall
+    source: matching-the-story-to-the-level
+    prompt: What story scope fits a **senior** role?
+    choices:
+      - A larger project, with technical decisions and helping others
+      - One feature, built on your own
+      - Changes to how several teams build software
+      - Any story, as long as it has numbers
+    answer: 0
+    explanation: |
+      Senior stories show larger projects, decisions and lifting others. One feature of your own is
+      mid-level scope; changing how several teams work is staff level.
+
+  - id: weak-answer-gaps
+    type: multi
+    difficulty: apply
+    source: a-weak-and-a-strong-answer
+    prompt: |
+      "We had performance problems, so we improved the queries and it got better." What is missing
+      from this answer? Select all that apply.
+    choices:
+      - A number that shows the result
+      - Who actually did the work
+      - What was specifically done
+      - The names of everyone on the team
+    answer: [0, 1, 2]
+    explanation: |
+      The answer has no context, no number, no clear action and no sign of who did the work.
+      Listing the team's names adds nothing; the interviewer wants your part in it.
+
+  - id: ownership-sentence
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: Which sentence shows ownership best?
+    choices:
+      - I traced the slow path, found an N+1 query and replaced it with one batch query.
+      - We fixed the slow queries.
+      - The team worked really hard on performance that quarter.
+      - The performance issue got resolved in the end.
+    answer: 0
+    explanation: |
+      It says what **I** did, step by step, with specific actions. "We" hides your part, and the
+      last two say nothing about any action at all.
+
+  - id: setup-too-long
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: |
+      A practice answer spends 90 seconds on company background, 30 seconds on what the candidate
+      did, and ends without a result. What should change first?
+    choices:
+      - Cut the setup to a few sentences, spend most of the time on the actions, and end with a measured result
+      - Add more background, so the actions make more sense
+      - Speak faster, so everything fits into two minutes
+      - Replace the story with a different one
+    answer: 0
+    explanation: |
+      The shape is upside down: context should take seconds, the Action most of the time, and the
+      story needs a result. The story itself may be fine.
+
+  - id: hypothetical-answer
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: |
+      Asked "Tell me about a time you handled a production incident", a candidate says: "I would
+      first check the dashboards, then roll back if needed…" What is wrong?
+    choices:
+      - It is hypothetical; the question asks for a real past event
+      - It is too short; it needs more steps
+      - It should start with the result
+      - Nothing; describing a good process is what the question wants
+    answer: 0
+    explanation: |
+      "I would…" describes an opinion, not proof from past work. Behavioural questions want a real
+      event: what happened, what you did, and what changed.
+
+  - id: influencing-story-type
+    type: single
+    difficulty: apply
+    source: which-story-for-which-question
+    prompt: Which kind of story fits "Tell me about a time you influenced people without authority"?
+    choices:
+      - A disagreement or an initiative story
+      - A mentoring story
+      - A system you designed
+      - A failure story
+    answer: 0
+    explanation: |
+      Influence without authority shows up when you persuade others in a disagreement or drive
+      something beyond your role. Mentoring is about helping others grow, which is a different
+      question.
+
+  - id: refocus-for-mentoring
+    type: single
+    difficulty: apply
+    source: one-story-many-questions
+    prompt: |
+      Your best story is a login-system migration. The question is "How have you helped others
+      grow?" What do you stress?
+    choices:
+      - How you taught two engineers the OAuth flows, and that one of them led the next migration
+      - Moving 5 million users with no downtime
+      - The integration tests you added before the migration started
+      - How you convinced the PM to release gradually
+    answer: 0
+    explanation: |
+      One story can answer several questions if you change the focus of the Action and Result. For
+      mentoring, the teaching and its later effect matter; the others fit the technical,
+      initiative and disagreement questions.
+
+  - id: senior-with-feature-stories
+    type: single
+    difficulty: apply
+    source: matching-the-story-to-the-level
+    prompt: You are interviewing for a senior role, and every story you have prepared is "I built a feature". What is the risk?
+    choices:
+      - You sound junior; pick stories with larger scope, technical decisions and helping others
+      - None; feature work shows strong hands-on skills
+      - The stories are too long for two minutes
+      - You sound unbelievable; pick smaller stories
+    answer: 0
+    explanation: |
+      Story scope signals level. Feature-only stories make a senior candidate sound mid-level.
+      Claiming to have rebuilt the whole platform is the opposite mistake: it sounds unbelievable.
+
+  - id: strong-result-lines
+    type: multi
+    difficulty: apply
+    source: numbers
+    prompt: Which of these result lines are strong? Select all that apply.
+    choices:
+      - The p99 latency dropped from 1.4 seconds to 280 ms.
+      - Build time went from 20 minutes to 8.
+      - Everyone was really happy with it.
+      - It improved things a lot.
+    answer: [0, 1]
+    explanation: |
+      Good results have numbers, ideally before and after: latency, time saved, users, money,
+      errors. Happiness and "a lot" can't be checked or compared.
+
+  - id: story-too-long
+    type: single
+    difficulty: apply
+    source: practising
+    prompt: You time a story and it runs for four and a half minutes. Where should you usually cut first?
+    choices:
+      - The setup (Situation and Task)
+      - The actions you took
+      - The result
+      - The lesson at the end
+    answer: 0
+    explanation: |
+      Most stories are too long at first, and the setup is usually the problem. The actions and
+      the result are what the interviewer is scoring.
+
+  - id: interrupted-mid-story
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: |
+      Halfway through your actions, the interviewer asks: "Why didn't you just cache the results?"
+      What do you do?
+    choices:
+      - Answer that question directly, then briefly return to finish with the result
+      - Ask them to hold the question until the end of the story
+      - Answer it, then start the story again from the beginning
+      - Skip the rest of the story and wait for the next question
+    answer: 0
+    explanation: |
+      An interruption shows what they care about, so answer it first. Then close the story in a
+      sentence ("To finish the earlier point, the result was…"). Don't insist on your prepared order.
+
+  - id: failure-story-choice
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: Which story best answers "Tell me about a time you failed"?
+    choices:
+      - You shipped a schema change without a rollback plan, it caused an outage, and you now require one for every migration
+      - A colleague broke the build before a release, and you had to stay late to fix it
+      - You once forgot to reply to an important email
+      - You haven't really failed, but a project was once delayed by other teams
+    answer: 0
+    explanation: |
+      A good failure story is a real mistake of judgement or process, owned without blame, with a
+      change that helped later. The others blame someone else, are careless and trivial, or avoid
+      the question.
+
+  - id: weakness-answer-choice
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: Which answer to "What is your biggest weakness?" is best?
+    choices:
+      - I sometimes research too long when a quick decision would do, so I now set a two-day limit and decide
+      - I'm a perfectionist and I work too hard.
+      - I don't have any weaknesses that matter for this job.
+      - I'm not sure; I'd have to ask my manager.
+    answer: 0
+    explanation: |
+      It names a real weakness and shows how it is managed. Fake weaknesses like "I work too hard"
+      sound dishonest, and denying any weakness or deferring to a manager avoids the question.
+
+  - id: result-too-vague
+    type: single
+    difficulty: analyse
+    source: a-weak-and-a-strong-answer
+    prompt: |
+      A candidate gives a clear Situation, a short Task and five specific actions, then ends with
+      "The release went well." What is the weakest part, and how do you fix it?
+    choices:
+      - The Result; add what changed, with numbers, and any lasting effect
+      - The Situation; add more background about the company
+      - The Action; five steps are too many for two minutes
+      - The Task; it should be as long as the Action
+    answer: 0
+    explanation: |
+      Without a measured result the story feels unfinished. The strong example ends with numbers
+      (1.4 seconds down to 280 ms) and a lasting effect (an alert that caught the next problem).
+
+  - id: same-story-two-interviewers
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: |
+      At one company, one interviewer asks about a hard technical problem and a later one asks
+      about teamwork. Your best story fits both. What should you do?
+    choices:
+      - Use it in both, stressing the technical side for one and the teamwork for the other, while still showing range across the day
+      - Never repeat a story at the same company
+      - Use it in both, told exactly the same way, because consistency builds trust
+      - Use it only for the first interviewer, then make up a teamwork story
+    answer: 0
+    explanation: |
+      Different interviewers usually score different skills, so a strong story can come back with
+      a different focus. Telling it identically misses the second question, and invented stories
+      fall apart under follow-up questions.
+
+  - id: two-stories-fit
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: |
+      You are asked "Tell me about a challenge you faced." Two stories fit equally well: a
+      technical one from three years ago and a team one from last year, and you can't tell which
+      the interviewer wants. What do you do?
+    choices:
+      - Ask one short question, such as "Would you like a technical or a team example?"
+      - Tell both stories, one after the other
+      - Always pick the technical story, because it is a technical interview
+      - Pick the older story, because it has had more time to show results
+    answer: 0
+    explanation: |
+      When unsure what they want, one short question is fine. If you have to choose yourself, pick
+      the story whose strongest point matches the question, and the more recent one if both fit.
+      Telling both doubles the length.
+
+  - id: one-story-every-round
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: |
+      In a four-round interview loop, you told the same migration story, with the same focus, in
+      every round. What feedback is most likely?
+    choices:
+      - The candidate showed little range
+      - The candidate was consistent and well prepared
+      - The candidate's answers were too short
+      - The candidate used "we" too much
+    answer: 0
+    explanation: |
+      Interviewers want to see range: different skills in different stories. Reusing one story is
+      fine if the focus changes, but the same story told the same way every time leaves most
+      skills unproven.
