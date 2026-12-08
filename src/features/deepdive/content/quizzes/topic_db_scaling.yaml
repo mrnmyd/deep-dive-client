@@ -1,0 +1,390 @@
+topic: topic_db_scaling
+status: draft
+questions:
+  - id: scaling-path
+    type: order
+    difficulty: recall
+    source: the-scaling-path
+    prompt: Put the steps for scaling a database in the usual order, from simplest to most complex.
+    choices:
+      - Fix slow queries and indexes
+      - Move to a bigger server
+      - Add connection pooling and caching
+      - Add read replicas
+      - Partition big tables
+      - Shard across servers
+    explanation: |
+      Each step to the right adds complexity, so you only move on when the simpler step isn't
+      enough. Interviewers listen for this order, not "shard everything" on day one.
+
+  - id: vertical-limits
+    type: multi
+    difficulty: recall
+    source: step-1-and-2-queries-and-vertical-scaling
+    prompt: What are the limits of vertical scaling (a bigger server)? Select all that apply.
+    choices:
+      - There is a maximum machine size
+      - Big machines get expensive
+      - It is still a single point of failure
+      - It needs large changes to the application code
+      - It stops transactions from working
+    answer: [0, 1, 2]
+    explanation: |
+      Vertical scaling needs no code change at all, which is its big advantage, and one modern server
+      handles a lot. But it has a ceiling, a price curve, and one machine can still fail.
+
+  - id: list-partitioning
+    type: single
+    difficulty: recall
+    source: step-5-partitioning
+    prompt: You split a table into one partition per country. Which partitioning type is that?
+    choices:
+      - List
+      - Range
+      - Hash
+      - Sharding
+    answer: 0
+    explanation: |
+      List partitioning maps fixed values to partitions. Range uses value ranges, like one month per
+      partition, and hash spreads rows evenly by a hash of a column.
+
+  - id: hikari-fill
+    type: fill
+    difficulty: recall
+    source: step-3-connection-pooling-and-caching
+    prompt: The connection pool Spring Boot uses by default is ____.
+    accept: ['HikariCP', 'Hikari']
+    explanation: |
+      Opening a database connection is expensive, so a pool keeps some open and reuses them. HikariCP
+      is the default in Spring Boot.
+
+  - id: quorum-rule
+    type: single
+    difficulty: recall
+    source: replication-patterns
+    prompt: 'In leaderless (quorum) replication with N copies, you write to W nodes and read from R nodes. What makes a read see the latest write?'
+    choices:
+      - W + R > N
+      - W = R
+      - W + R < N
+      - R = 1
+    answer: 0
+    explanation: |
+      If W + R is more than N, every read set overlaps every write set in at least one node, so
+      some node in the read has the latest value. Cassandra and DynamoDB work this way.
+
+  - id: hot-spot
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is a **hot spot** in a sharded database?
+    choices:
+      - One shard that gets much more traffic than the others
+      - A shard that is currently being moved to a new server
+      - A cached copy of the most-read rows
+      - The primary node in leader-follower replication
+    answer: 0
+    explanation: |
+      A hot shard becomes the bottleneck of the whole system, even if the other shards are idle. A
+      good shard key spreads traffic evenly to avoid it.
+
+  - id: sharding-tools
+    type: single
+    difficulty: recall
+    source: tools
+    prompt: Which tool adds sharding and routing on top of PostgreSQL?
+    choices:
+      - Citus
+      - Vitess
+      - PgBouncer
+      - HikariCP
+    answer: 0
+    explanation: |
+      Citus does it for PostgreSQL, and Vitess for MySQL. PgBouncer shares connections and HikariCP
+      is an app-side pool; neither splits data across servers.
+
+  - id: pool-size
+    type: single
+    difficulty: apply
+    source: step-3-connection-pooling-and-caching
+    prompt: 'There are 20 app instances. Someone raises each instance''s pool from 10 to 200 connections, and the database gets slower. Why?'
+    choices:
+      - 4,000 connections overload the database with contention; keep pools small, or share connections with a proxy like PgBouncer
+      - A bigger pool always helps, so the slowdown must come from something else
+      - Connections are only opened at startup, so the pool size can't matter
+      - The app instances now cache less data
+    answer: 0
+    explanation: |
+      The database can only run so many queries at once. Beyond that, more connections just compete
+      for CPU, memory and locks. With many instances, a proxy like PgBouncer keeps the total down.
+
+  - id: read-your-writes
+    type: single
+    difficulty: apply
+    source: replication-lag
+    prompt: A user changes their display name, reloads the page, and still sees the old name for a second. Reads go to replicas. What is the usual fix?
+    choices:
+      - For a short time after a write, read that user's data from the primary
+      - Make every replica synchronous
+      - Send all reads to the primary from now on
+      - Add a cache in front of the replicas
+    answer: 0
+    explanation: |
+      The replica is a little behind. Read-your-writes gives the user their own changes without
+      giving up read replicas for everyone else. A cache in front of a stale replica only keeps the
+      old value longer.
+
+  - id: balance-check
+    type: single
+    difficulty: apply
+    source: step-4-read-replicas
+    prompt: Before a payment, the service checks the account balance. Where should that read go?
+    choices:
+      - The primary, because the check needs the latest value
+      - Any replica, because reads should always go to replicas
+      - The cache, because it is fastest
+      - The replica with the lowest load
+    answer: 0
+    explanation: |
+      A replica might be a few seconds behind and show money that is already spent. Reads that drive
+      decisions on the latest value go to the primary.
+
+  - id: partition-pruning
+    type: single
+    difficulty: apply
+    source: step-5-partitioning
+    prompt: '`orders` is range-partitioned by month of `created_at`. What does `WHERE created_at >= ''2026-12-01''` read?'
+    choices:
+      - Only the partitions from December 2026 onward
+      - Every partition, then filters the rows
+      - Only the newest index
+      - Only the default partition
+    answer: 0
+    explanation: |
+      This is partition pruning: the database skips partitions that can't match. Queries that filter
+      on the partition column get faster, and the app still sees one table.
+
+  - id: drop-old-partition
+    type: single
+    difficulty: apply
+    source: step-5-partitioning
+    prompt: 'Each month you must delete orders older than two years. The `DELETE` takes hours and bloats the table. What is better with monthly partitions?'
+    choices:
+      - Drop or detach the oldest month's partition
+      - Run the `DELETE` in smaller batches during the day
+      - '`TRUNCATE` the whole `orders` table'
+      - Add an index on `created_at`
+    answer: 0
+    explanation: |
+      Dropping a partition removes a whole month at once, with no row-by-row work and no dead rows
+      for VACUUM. Easy removal of old data is one of the main reasons to partition by time.
+
+  - id: shard-key-choice
+    type: single
+    difficulty: apply
+    source: choosing-a-shard-key
+    prompt: An e-commerce app shards its `orders` table. Most queries are "orders of this customer". Which shard key fits best?
+    choices:
+      - '`customer_id`'
+      - '`created_at`'
+      - '`country`'
+      - '`status`'
+    answer: 0
+    explanation: |
+      It spreads load across many customers, keeps one customer's orders together, and appears in
+      most queries, so each query goes to one shard. `created_at` puts all new writes on one shard,
+      and a big country or a common status becomes a hot spot.
+
+  - id: modulo-reshard-output
+    type: output
+    difficulty: apply
+    source: sharding-strategies
+    prompt: 'This shows hash-based sharding with `key % N`, going from 4 shards to 5. What does it print?'
+    code:
+      lang: java
+      text: |
+        public class Reshard {
+            public static void main(String[] args) {
+                int moved = 0;
+                for (int key = 0; key < 100; key++) {
+                    int before = key % 4;   // 4 shards
+                    int after = key % 5;    // add a fifth shard
+                    if (before != after) moved++;
+                }
+                System.out.println(moved + " of 100 keys move");
+            }
+        }
+    choices:
+      - 80 of 100 keys move
+      - 20 of 100 keys move
+      - 25 of 100 keys move
+      - 0 of 100 keys move
+    answer: 0
+    explanation: |
+      A key stays only when `key % 4` equals `key % 5`, which happens for 4 keys in every 20. So most
+      data must move when you add one shard. Consistent hashing moves only about one fifth.
+
+  - id: multi-leader-conflict
+    type: single
+    difficulty: apply
+    source: replication-patterns
+    prompt: 'The EU and US regions both accept writes. A user''s email is changed in both regions at the same moment. Which pattern is this, and what does it require?'
+    choices:
+      - Multi-leader; you need a way to resolve the write conflict
+      - Leader-follower; the follower's write is rejected automatically
+      - Leaderless; the read quorum fixes it for free
+      - Synchronous replication; it cannot happen
+    answer: 0
+    explanation: |
+      With several leaders, two writes to the same row can both succeed locally. The system must pick
+      a winner or merge them, for example "last write wins", which can silently lose an update.
+
+  - id: unique-ids
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: Each shard uses an auto-increment `id`. What goes wrong, and what is the usual fix?
+    choices:
+      - Different shards hand out the same IDs; use UUIDs or a Snowflake-style ID generator
+      - Auto-increment gets slow above a million rows; use a bigger integer type
+      - IDs become negative after resharding; reset the counters
+      - Nothing; each shard has its own table, so IDs never meet
+    answer: 0
+    explanation: |
+      Order 1001 on shard A and order 1001 on shard B are different orders, and they will meet in
+      caches, events and APIs. Globally unique IDs avoid that.
+
+  - id: cross-shard-query
+    type: single
+    difficulty: apply
+    source: what-sharding-makes-hard
+    prompt: 'Users are sharded by `user_id`. Login needs "find the user with this email". What is the problem?'
+    choices:
+      - The query has no shard key, so it must ask every shard and merge the results
+      - Email addresses can't be stored in a sharded table
+      - The query will lock all shards
+      - Sharded databases don't support `WHERE` clauses on text columns
+    answer: 0
+    explanation: |
+      This is a scatter-gather query, and it gets slower with every new shard. A common fix is a small
+      lookup table from email to `user_id`, so the app can go straight to the right shard.
+
+  - id: nosql-search
+    type: single
+    difficulty: apply
+    source: when-nosql-fits-better
+    prompt: Product search must handle typos and rank results by relevance. The products live in PostgreSQL. What do teams usually add?
+    choices:
+      - Elasticsearch or OpenSearch, fed from the database
+      - Cassandra, because it handles high write volume
+      - Redis, because it is fastest
+      - A second PostgreSQL read replica
+    answer: 0
+    explanation: |
+      Full-text search with relevance and fuzzy matching is what search engines are for. Choose the
+      store by the access pattern: Cassandra for huge write volume, Redis for caches and counters.
+
+  - id: sync-replication
+    type: single
+    difficulty: apply
+    source: synchronous-vs-asynchronous-replication
+    prompt: A bank must not lose committed writes when the primary fails, but still wants fast reads from several replicas. What is a common setup?
+    choices:
+      - One synchronous replica for safety, and the rest asynchronous
+      - All replicas asynchronous
+      - All replicas synchronous
+      - No replicas, and nightly backups
+    answer: 0
+    explanation: |
+      The synchronous replica has every committed write, so it can take over without loss. Making all
+      replicas synchronous would slow every write to the slowest replica.
+
+  - id: interview-consistent-hashing
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"Why use consistent hashing for sharding?" Which answer is strongest?'
+    choices:
+      - With `hash % N`, adding a shard changes the shard of almost every key; on a hash ring, a key belongs to the next shard, so adding one only moves the keys in one part of the ring
+      - It makes hashing faster than modulo
+      - It guarantees every shard has exactly the same number of keys
+      - It removes the need for a shard key
+    answer: 0
+    explanation: |
+      The strong answer names the problem with modulo and explains how the ring limits data movement,
+      which is what makes scaling out cheap.
+
+  - id: shard-too-early
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A startup has a 50 GB PostgreSQL database at 300 requests per second, and some slow pages. An engineer proposes sharding now. What is the best response?'
+    choices:
+      - Not yet; fix queries and indexes, add caching and read replicas first, because sharding adds a lot of lasting complexity
+      - Yes; sharding early avoids a migration later
+      - Yes, but shard by `created_at` so it is simple
+      - No; move everything to MongoDB instead
+    answer: 0
+    explanation: |
+      One server handles this load easily, and slow pages are usually slow queries. Sharding brings
+      cross-shard queries, transactions and resharding for good, so it should solve a real limit.
+
+  - id: timestamp-shard-key
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Events are range-sharded by `created_at`, one shard per quarter. Write latency keeps getting worse while most shards are idle. Why?'
+    choices:
+      - All new writes go to the current quarter's shard, so it is a hot spot
+      - Range sharding is always slower than hash sharding
+      - Old shards are full, so writes are retried
+      - The shards are out of sync with each other
+    answer: 0
+    explanation: |
+      New data always has the newest timestamp, so one shard takes every write. A key like `user_id`,
+      hashed, spreads writes evenly; time can still be a partition inside each shard.
+
+  - id: cqrs-search-lag
+    type: single
+    difficulty: analyse
+    source: cqrs-short
+    prompt: 'With CQRS, writes go to PostgreSQL and events update a search index. A seller adds a product and it doesn''t show in search for about a second. How should the team treat this?'
+    choices:
+      - As expected eventual consistency; design the UI for it, for example by showing the new product from the write response
+      - As data loss; switch the search index to synchronous writes
+      - As a bug in PostgreSQL replication
+      - As a reason to drop CQRS and search with `LIKE`
+    answer: 0
+    explanation: |
+      The read side catches up after a short delay; that's the trade-off for scaling reads separately.
+      The fix is product design, not fighting the architecture.
+
+  - id: interview-scale-db
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"The database is the bottleneck. How do you scale it?" Which answer is strongest?'
+    choices:
+      - 'Step by step: fix queries, indexes and the pool; add caching and read replicas for read traffic; partition huge tables; shard only when writes or data size outgrow one server'
+      - Shard the database across several servers, so it can grow forever
+      - Move to a NoSQL database, because they scale better
+      - Buy the largest server available and stop there
+    answer: 0
+    explanation: |
+      Interviewers want the order and the reasons. Each step solves a specific limit, and the answer
+      explains why sharding comes last.
+
+  - id: interview-partition-vs-shard
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between partitioning and sharding?" Which answer is strongest?'
+    choices:
+      - Partitioning splits a table inside one server and the app still sees one table; sharding spreads data across servers, so writes and storage scale too, at the cost of cross-shard queries, transactions and resharding
+      - They are two names for the same thing
+      - Partitioning is for MySQL and sharding is for PostgreSQL
+      - Sharding splits columns and partitioning splits rows
+    answer: 0
+    explanation: |
+      The key difference is one server versus many. The strong answer also says what each one buys
+      and what sharding costs.
