@@ -1,8 +1,5 @@
-import {
-  useDailyLog,
-  useProblemTracker,
-  useTopicProgress,
-} from '@/features/deepdive/hooks/useDeepDive'
+import { useDailyLog, useProblemTracker } from '@/features/deepdive/hooks/useDeepDive'
+import { useGame } from '@/features/deepdive/store/game.store'
 import { PageHeader } from '@/features/deepdive/components/ui-helpers'
 import { CumulativeSolvedChart } from '@/features/deepdive/components/progress/CumulativeSolvedChart'
 import { HeatmapChart } from '@/features/deepdive/components/progress/HeatmapChart'
@@ -12,7 +9,7 @@ import { TopicStatusDonut } from '@/features/deepdive/components/progress/TopicS
 import { WeeklyBlocksTable } from '@/features/deepdive/components/progress/WeeklyBlocksTable'
 
 export function ProgressPage() {
-  const topicProgress = useTopicProgress()
+  const topics = useGame((game) => game.topics)
   const problemTracker = useProblemTracker()
   const dailyLog = useDailyLog()
 
@@ -26,8 +23,8 @@ export function ProgressPage() {
       <HeatmapChart dailyLog={dailyLog.dailyLog} />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <PaperCompletionChart progress={topicProgress.progress} />
-        <TopicStatusDonut progress={topicProgress.progress} />
+        <PaperCompletionChart topics={topics} />
+        <TopicStatusDonut topics={topics} />
         <CumulativeSolvedChart progress={problemTracker.progress} />
         <PatternCoverageChart progress={problemTracker.progress} />
       </div>

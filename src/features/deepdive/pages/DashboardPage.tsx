@@ -5,12 +5,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { syllabus } from '@/features/deepdive/data/syllabus'
-import {
-  useDailyLog,
-  useProblemTracker,
-  useSettings,
-  useTopicProgress,
-} from '@/features/deepdive/hooks/useDeepDive'
+import { useDailyLog, useProblemTracker, useSettings } from '@/features/deepdive/hooks/useDeepDive'
+import { CATALOG } from '@/features/deepdive/game/catalog'
+import { paperCompletion } from '@/features/deepdive/game/selectors'
+import { useGame } from '@/features/deepdive/store/game.store'
 import { PageHeader, ProgressBar } from '@/features/deepdive/components/ui-helpers'
 import { allTopics } from '@/features/deepdive/utils/progress'
 import { tokensForPaperColor } from '@/features/deepdive/utils/paper-color'
@@ -19,22 +17,24 @@ import { getAllModules } from '@/features/deepdive/utils/study-content'
 
 export function DashboardPage() {
   const { settings, updateSettings } = useSettings()
-  const topicProgress = useTopicProgress()
+  const topics = useGame((game) => game.topics)
   const problemTracker = useProblemTracker()
   const dailyLog = useDailyLog()
   const streak = dailyLog.getStreak()
   const dailyPercent = Math.round((dailyLog.todayLog.minutesStudied / settings.dailyGoalMins) * 100)
-  const doneTopics = allTopics.filter((topic) => topicProgress.getTopicStatus(topic.id) === 'done')
-  const recentTopics = doneTopics
-    .map((topic) => ({ topic, updatedAt: topicProgress.progress[topic.id]?.lastUpdated ?? '' }))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const recentTopics = allTopics
+    .flatMap((topic) => {
+      const clearedAt = topics[topic.id]?.clearedAt
+      return clearedAt ? [{ topic, clearedAt }] : []
+    })
+    .sort((a, b) => b.clearedAt - a.clearedAt)
     .slice(0, 3)
 
   return (
     <div>
       <PageHeader
         title={settings.userName ? `Welcome back, ${settings.userName}` : 'DeepDive Dashboard'}
-        description={`Choose a session, study the material here, and mark topics complete. ${new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(dayToDate(gameDay()))}`}
+        description={`Choose a session, study the material here, and pass quizzes to clear topics. ${new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(dayToDate(gameDay()))}`}
         action={
           <Button asChild>
             <Link to={ROUTES.READER}>
@@ -126,7 +126,7 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             {syllabus.map((paper) => {
-              const value = topicProgress.getPaperCompletion(paper.id)
+              const value = paperCompletion(topics, paper.id, CATALOG)
               const tokens = tokensForPaperColor(paper.color)
               return (
                 <div key={paper.id}>
@@ -175,16 +175,16 @@ export function DashboardPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               {recentTopics.length ? (
-                recentTopics.map(({ topic, updatedAt }) => (
+                recentTopics.map(({ topic, clearedAt }) => (
                   <div key={topic.id} className="rounded-lg border p-3">
                     <p className="font-medium">{topic.title}</p>
                     <p className="text-xs text-muted-foreground">
-                      {new Date(updatedAt).toLocaleString()}
+                      Cleared {new Date(clearedAt).toLocaleString()}
                     </p>
                   </div>
                 ))
               ) : (
-                <p className="text-sm text-muted-foreground">No completed topics yet.</p>
+                <p className="text-sm text-muted-foreground">No cleared topics yet.</p>
               )}
             </CardContent>
           </Card>

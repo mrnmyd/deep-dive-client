@@ -2,29 +2,29 @@ import { useMemo } from 'react'
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { syllabus } from '@/features/deepdive/data/syllabus'
-import type { TopicProgressMap } from '@/features/deepdive/types/deepdive.types'
+import { CATALOG } from '@/features/deepdive/game/catalog'
+import { isCleared } from '@/features/deepdive/game/srs'
+import type { GameState } from '@/features/deepdive/game/types'
 import { paperColorTokens } from '@/features/deepdive/utils/paper-color'
-import { getPaperCompletion } from '@/features/deepdive/utils/progress'
 
-export function PaperCompletionChart({ progress }: { progress: TopicProgressMap }) {
+/** Cleared (or mastered) topics per paper. */
+export function PaperCompletionChart({ topics }: { topics: GameState['topics'] }) {
   const data = useMemo(
     () =>
       syllabus.map((paper) => {
-        const totalTopics = paper.modules.reduce((sum, module) => sum + module.topics.length, 0)
-        const done =
-          totalTopics === 0
-            ? 0
-            : Math.round((getPaperCompletion(progress, paper.id) / 100) * totalTopics)
+        const ids = CATALOG.order.filter((id) => CATALOG.topics[id].paperId === paper.id)
+        const totalTopics = ids.length
+        const done = ids.filter((id) => isCleared(topics[id])).length
         return {
           id: paper.id,
           name: paper.title.split(' — ')[0],
-          completion: getPaperCompletion(progress, paper.id),
+          completion: totalTopics === 0 ? 0 : Math.round((done / totalTopics) * 100),
           done,
           total: totalTopics,
           color: paperColorTokens[paper.color].hex,
         }
       }),
-    [progress]
+    [topics]
   )
 
   const totalDone = data.reduce((sum, item) => sum + item.done, 0)
@@ -38,7 +38,7 @@ export function PaperCompletionChart({ progress }: { progress: TopicProgressMap 
       <CardContent>
         {empty && (
           <p className="mb-3 text-sm text-muted-foreground">
-            Mark topics done to see paper coverage here.
+            Pass clear quizzes to see paper coverage here.
           </p>
         )}
         <div className="h-64">
@@ -71,10 +71,10 @@ export function PaperCompletionChart({ progress }: { progress: TopicProgressMap 
                 }}
                 formatter={(value, _name, item) => {
                   const payload = item?.payload as (typeof data)[number] | undefined
-                  if (!payload) return [`${Number(value ?? 0)}%`, 'Done']
+                  if (!payload) return [`${Number(value ?? 0)}%`, 'Cleared']
                   return [
                     `${payload.done}/${payload.total} topics (${Number(value ?? 0)}%)`,
-                    'Done',
+                    'Cleared',
                   ]
                 }}
               />

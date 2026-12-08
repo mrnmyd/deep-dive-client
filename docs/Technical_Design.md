@@ -85,10 +85,10 @@ export function daysBetween(a: string, b: string): number
 
 ### 5.1 One store, one reducer
 
-All game data lives in a single Zustand store persisted to localStorage under **`pt_game`**. Every change goes through one pure function:
+All game data lives in a single Zustand store, saved to localStorage under **`pt_game`** as the plain `GameState` (no persist wrapper), so backups stay readable. Every change goes through one pure function:
 
 ```ts
-applyEvent(state: GameState, event: GameEvent, ctx: { now: number; config: GameConfig }):
+applyEvent(state: GameState, event: GameEvent, ctx: { now: number; config: GameConfig; catalog: Catalog }):
   { state: GameState; effects: GameEffect[] }
 ```
 
@@ -122,16 +122,19 @@ type GameState = {
   attempts: QuizAttempt[] // newest last, capped at 300
   xp: { total: number; awarded: Record<string, number>; daily: Record<GameDay, number> }
   quests: { day: GameDay; intensity: Intensity; items: Quest[]; bonusAwarded: boolean } | null
+  focus: Record<GameDay, { total: number; uncleared: number }> // focused minutes, for quests and minutes XP
   streak: {
     current: number
     longest: number
     lastCountedDay: GameDay | null
+    startDay: GameDay | null // first day of the current streak, for milestone ids
     freezes: number
     frozenDays: GameDay[]
   }
   rank: { current: RankId; atRiskSince: GameDay | null; history: { day: GameDay; rank: RankId }[] }
   flags: { topicId: TopicId; questionId: string; at: number; note?: string }[]
   settings: { intensity: Intensity }
+  lastOpenedDay: GameDay | null // the last game day DAY_OPENED settled
 }
 
 type TopicMastery = {
@@ -141,6 +144,7 @@ type TopicMastery = {
   clearedAt?: number
   masteredAt?: number
   lastClearAttemptAt?: number // for the 30-minute retry cooldown
+  clearFails: number // failed clear attempts; the cooldown applies only after a fail
   lapses: number
   readToEnd: boolean
 }
@@ -155,7 +159,7 @@ type TopicMastery = {
 
 ### 5.5 Derived values (selectors, not stored)
 
-`level(xp.total)`, `xpToNextLevel`, `isRusty(topic, today)`, `dueReviews(today)`, `countingMastered`, `rankEligibility`, `nextUp(today)`, `reviewForecast(14 days)`, `paperMastery(paperId)`.
+In `game/selectors.ts` and `game/srs.ts`: `level(xp.total)`, `xpToNextLevel`, `isRusty(topic, today)`, `dueReviews(today)`, `topicStatus`, `quizModeFor`, `countingMastered`, `rankEligibility`, `nextUp(today)`, `reviewForecast(14 days)`, `paperMastery(paperId)`.
 
 ### 5.6 Storage budget
 
