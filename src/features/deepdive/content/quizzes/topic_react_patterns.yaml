@@ -1,0 +1,449 @@
+topic: topic_react_patterns
+status: draft
+questions:
+  - id: default-sharing
+    type: fill
+    difficulty: recall
+    source: the-patterns-at-a-glance
+    prompt: In modern React, the default way to share stateful logic between components is a custom ____.
+    accept: ['hook']
+    explanation: |
+      Custom hooks replaced most HOCs and render props for logic sharing. They add nothing to the tree
+      and keep TypeScript types simple.
+
+  - id: which-is-hoc
+    type: single
+    difficulty: recall
+    source: higher-order-components
+    prompt: Which of these is a higher-order component?
+    choices:
+      - '`memo(Table)`, which takes a component and returns a new one'
+      - '`useMemo(() => rows, [rows])`'
+      - A component that renders `children`
+      - A component with more than one `useState`
+    answer: 0
+    explanation: |
+      An HOC is a function from component to component. `memo` and Redux `connect()` are well-known
+      examples.
+
+  - id: render-prop-term
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is a **render prop**?
+    choices:
+      - A prop whose value is a function, which the component calls to render content
+      - The `children` prop when it contains JSX
+      - A prop that triggers a re-render when it changes
+      - A prop passed to `render()` in a test
+    answer: 0
+    explanation: |
+      The component owns the data and calls your function with it; you decide what to show.
+
+  - id: boundary-catches
+    type: multi
+    difficulty: recall
+    source: error-boundaries
+    prompt: Which errors does an error boundary catch? Select all that apply.
+    choices:
+      - An error thrown while a child component renders
+      - An error thrown in a grandchild's render
+      - An error thrown inside an `onClick` handler
+      - A rejected `fetch` inside a `useEffect`
+      - An error thrown in a `setTimeout` callback
+    answer: [0, 1]
+    explanation: |
+      Error boundaries catch errors during rendering anywhere below them. Errors in event handlers
+      and async code happen outside rendering; handle them with `try` / `catch`.
+
+  - id: use-form-status
+    type: single
+    difficulty: recall
+    source: forms-with-react-19-actions
+    prompt: A `SubmitButton` component inside a React 19 form needs to know if the form's Action is running. Which hook gives it that?
+    choices:
+      - '`useFormStatus`'
+      - '`useActionState`'
+      - '`useOptimistic`'
+      - '`useTransition`'
+    answer: 0
+    explanation: |
+      `useFormStatus` reads the pending state of the parent form, so the button doesn't need props.
+      `useActionState` lives in the component that owns the Action and keeps its result.
+
+  - id: hook-own-state
+    type: single
+    difficulty: recall
+    source: custom-hooks-the-default-way-to-share-logic
+    prompt: '`Sidebar` and `Modal` both call `useToggle()`. The sidebar is opened. What happens to the modal?'
+    choices:
+      - Nothing; each component that calls the hook gets its own state
+      - It opens too, because they share the hook's state
+      - It closes, because only one toggle can be open
+      - It throws, because a hook can be used in only one component
+    answer: 0
+    explanation: |
+      A custom hook shares logic, not state. To share state, lift it up, use context, or use a store.
+
+  - id: read-uncontrolled
+    type: single
+    difficulty: recall
+    source: controlled-and-uncontrolled-inputs
+    prompt: How do you read the value of an uncontrolled input?
+    choices:
+      - With a ref, or from `FormData` when the form is submitted
+      - From the state variable passed to `value`
+      - From `onChange` on every key press
+      - You can't; uncontrolled inputs have no value
+    answer: 0
+    explanation: |
+      The DOM owns the value. That's simpler and faster for big forms, but you can't react to every
+      key press without extra work.
+
+  - id: hoc-to-hook
+    type: single
+    difficulty: apply
+    source: higher-order-components
+    prompt: How would you share this logic in modern React?
+    code:
+      lang: jsx
+      text: |
+        function withWindowWidth(Component) {
+          return function WithWindowWidth(props) {
+            const width = useWindowWidth()
+            return <Component {...props} windowWidth={width} />
+          }
+        }
+
+        const ResponsiveTable = withWindowWidth(Table)
+    choices:
+      - Call `const width = useWindowWidth()` directly inside `Table`
+      - Wrap `Table` in two HOCs for safety
+      - Turn `Table` into a class component
+      - Pass `window.innerWidth` as a prop from the root
+    answer: 0
+    explanation: |
+      The hook already holds the logic; the HOC only adds a wrapper, a hidden prop name and harder
+      types. Calling the hook directly removes all three.
+
+  - id: render-prop-call
+    type: single
+    difficulty: apply
+    source: render-props
+    prompt: In this code, who decides what to show, and what does the function receive?
+    code:
+      lang: jsx
+      text: |
+        <MouseTracker>
+          {({ x, y }) => (
+            <p>
+              Mouse at {x}, {y}
+            </p>
+          )}
+        </MouseTracker>
+    choices:
+      - '`App` decides; `MouseTracker` calls the function with the current `{ x, y }` position'
+      - '`MouseTracker` decides; the function receives the DOM event'
+      - React decides; the function receives the previous props
+      - 'The function is called once, with `{ x: 0, y: 0 }`'
+    answer: 0
+    explanation: |
+      `MouseTracker` owns the state and calls `children(pos)` on each render. The caller only says how
+      to display it.
+
+  - id: render-prop-still
+    type: single
+    difficulty: apply
+    source: render-props
+    prompt: When does a render prop still make sense today?
+    choices:
+      - When the component must control where or when the caller's content appears, like rows in a virtualized list
+      - Whenever two components need the same logic
+      - When you want to avoid hooks
+      - Only in class components
+    answer: 0
+    explanation: |
+      A virtualized list decides which rows exist and where they go, so it calls your render function
+      per row. For plain logic sharing, a hook is simpler.
+
+  - id: tab-outside-tabs
+    type: single
+    difficulty: apply
+    source: compound-components
+    prompt: Someone renders `<Tabs.Tab>` outside `<Tabs>`. With this code, what happens, and what should you add?
+    code:
+      lang: jsx
+      text: |
+        const TabsContext = createContext(null)
+
+        function Tab({ value, children }) {
+          const { active, setActive } = use(TabsContext)
+          return (
+            <button role="tab" aria-selected={active === value} onClick={() => setActive(value)}>
+              {children}
+            </button>
+          )
+        }
+    choices:
+      - A confusing TypeError from destructuring `null`; check the context and throw a clear error like "Tabs.Tab must be inside Tabs"
+      - It works, using the first tab as active
+      - React shows a warning and renders nothing
+      - '`use` creates a new context automatically'
+    answer: 0
+    explanation: |
+      With no provider, the context value is the default, `null`. A short custom hook that checks it
+      and throws a helpful message saves the next developer a lot of time.
+
+  - id: compound-choice
+    type: single
+    difficulty: apply
+    source: compound-components
+    prompt: 'Users of your Tabs component want icons, badges and their own wrappers between tabs. Which API fits best?'
+    choices:
+      - Compound components (`<Tabs>`, `<Tabs.List>`, `<Tabs.Tab>`, `<Tabs.Panel>`) sharing state through context
+      - 'One `<Tabs items={[...]} />` prop with a new option for every request'
+      - A render prop for each tab
+      - An HOC that adds tab behaviour to any `div`
+    answer: 0
+    explanation: |
+      Compound components let users compose the parts in their own markup, instead of you adding a
+      prop for every case. Radix UI and shadcn/ui use this pattern.
+
+  - id: composition-fix
+    type: single
+    difficulty: apply
+    source: composition-with-children
+    prompt: '`user` is passed through `Layout` and `Header`, which don''t use it, only to reach `Avatar`. What is the simplest fix?'
+    code:
+      lang: jsx
+      text: |
+        <Layout user={user}>
+          <Dashboard />
+        </Layout>
+        // Layout passes user to Header, which passes it to Avatar
+    choices:
+      - 'Pass the ready element instead: `<Layout header={<Header avatar={<Avatar user={user} />} />}>`'
+      - Create a context for `user` right away
+      - Put `user` on `window`
+      - Copy `user` into state in each component
+    answer: 0
+    explanation: |
+      The middle components just place what they receive, so they never need `user`. Try composition
+      before context; it keeps components simple and reusable.
+
+  - id: controlled-choice
+    type: single
+    difficulty: apply
+    source: controlled-and-uncontrolled-inputs
+    prompt: A password field shows a strength meter that updates with every key press. Which kind of input fits?
+    choices:
+      - Controlled, because the value must be in React state on every change
+      - Uncontrolled, read with `FormData` on submit
+      - Uncontrolled with `defaultValue`
+      - Either; it makes no difference
+    answer: 0
+    explanation: |
+      Live feedback needs the value as it changes. For a simple form that is only read on submit,
+      uncontrolled inputs are less code and re-render less.
+
+  - id: action-form
+    type: single
+    difficulty: apply
+    source: forms-with-react-19-actions
+    prompt: In this React 19 form, what happens after `subscribe` succeeds?
+    code:
+      lang: jsx
+      text: |
+        const [state, formAction, isPending] = useActionState(async (prev, formData) => {
+          const result = await subscribe(formData.get('email'))
+          return result.ok ? { message: 'Subscribed' } : { error: result.error }
+        }, {})
+
+        return (
+          <form action={formAction}>
+            <input name="email" type="email" required />
+            <button disabled={isPending}>Subscribe</button>
+          </form>
+        )
+    choices:
+      - '`state` becomes `{ message: ''Subscribed'' }`, `isPending` goes back to false, and React resets the uncontrolled input'
+      - The page reloads, like a classic HTML form
+      - The input keeps its value, and `state` stays `{}`
+      - '`isPending` stays true until the next submit'
+    answer: 0
+    explanation: |
+      React calls the Action with the `FormData`, tracks the pending state, stores the returned value,
+      and resets the form's uncontrolled inputs after success.
+
+  - id: boundary-placement
+    type: single
+    difficulty: apply
+    source: error-boundaries
+    prompt: A dashboard has six independent widgets. One sometimes throws during render. Where should error boundaries go?
+    choices:
+      - Around each widget (and each route), so one broken widget shows a fallback and the rest keep working
+      - One boundary around the whole app
+      - Inside every small component
+      - Nowhere; fix the bug instead
+    answer: 0
+    explanation: |
+      Boundaries limit the damage to the part that failed. Log the error to monitoring from the
+      boundary, and still fix the bug.
+
+  - id: interview-tabs
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How would you build a reusable Tabs component?" Which answer is strongest?'
+    choices:
+      - Compound components; `Tabs` owns the active tab and shares it through context, `Tab` and `Panel` read it, users compose the parts; I add ARIA roles and arrow-key support, or build on a library like Radix
+      - One component with a big `items` array prop and many options
+      - A Redux slice for the active tab
+      - Copy the markup into each page that needs tabs
+    answer: 0
+    explanation: |
+      The strong answer names the pattern, how state flows, and the accessibility work that a real
+      Tabs component needs.
+
+  - id: interview-react19-forms
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What did React 19 change for forms?" Which answer is strongest?'
+    choices:
+      - A `<form>` can take an async function as its `action`; React passes `FormData`, tracks pending state and resets inputs after success; `useActionState` keeps the result, `useFormStatus` gives pending state to children, and `useOptimistic` shows the result early
+      - Forms now need a state library
+      - Controlled inputs were removed
+      - Forms are now Server Components by default
+    answer: 0
+    explanation: |
+      The strong answer names the new building blocks and what each one is for.
+
+  - id: switch-modes
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: React warns that "a component is changing an uncontrolled input to be controlled" after the first key press. Why?
+    code:
+      lang: jsx
+      text: |
+        const [name, setName] = useState()
+        return <input value={name} onChange={(e) => setName(e.target.value)} />
+    choices:
+      - The first `value` is `undefined`, which makes it uncontrolled; start with `useState('')`
+      - '`onChange` should be `onInput`'
+      - Inputs need a `name` attribute to be controlled
+      - '`setName` must be wrapped in `startTransition`'
+    answer: 0
+    explanation: |
+      `value={undefined}` means "React doesn't own this value". When it becomes a string, the input
+      switches modes. Pick one mode and keep it.
+
+  - id: props-into-state
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: The parent updates `amount` from 100 to 120, but the component still shows 100. Why?
+    code:
+      lang: jsx
+      text: |
+        function Price({ amount }) {
+          const [value] = useState(amount)
+          return <span>{value}</span>
+        }
+    choices:
+      - The initial value of `useState` is used only on the first render, so later props are ignored
+      - React batches prop updates until the next click
+      - '`useState` can''t hold numbers'
+      - The parent must call `forceUpdate`
+    answer: 0
+    explanation: |
+      Copying a prop into state freezes it. Use `amount` directly, or give the component a `key` when
+      you really want to reset its state.
+
+  - id: hoc-prop-clash
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: '`withUser` and `withOrders` both inject a prop called `data`. A component wrapped in both shows orders where it expects the user. What is the underlying problem?'
+    choices:
+      - Stacked HOCs can silently overwrite each other's props, and the wrappers hide where a prop comes from; hooks with named return values avoid this
+      - HOCs can only be used one at a time
+      - '`data` is a reserved prop name in React'
+      - The wrapping order doesn't matter, so this must be a backend bug
+    answer: 0
+    explanation: |
+      With `const user = useUser()` and `const orders = useOrders()`, every value has a clear name and
+      source.
+
+  - id: one-boundary
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: The app has one error boundary around everything. A bug in the "Recommended for you" widget now replaces the whole page, including checkout, with "Something went wrong". What is the better design?
+    choices:
+      - Add boundaries around routes and independent widgets, so failures stay local
+      - Remove the boundary so React shows the real error
+      - Catch errors inside every component with `try` / `catch`
+      - Reload the page automatically when the boundary shows
+    answer: 0
+    explanation: |
+      A boundary replaces everything below it. Smaller boundaries keep the checkout working when a
+      side widget breaks.
+
+  - id: children-no-rerender
+    type: single
+    difficulty: analyse
+    source: composition-with-children
+    prompt: '`ExpensiveTree` stops re-rendering when the mouse moves after this change. Why?'
+    code:
+      lang: jsx
+      text: |
+        // Before: <MouseArea> owns the state and renders <ExpensiveTree /> itself
+        // After:
+        function MouseArea({ children }) {
+          const [pos, setPos] = useState({ x: 0, y: 0 })
+          return <div onMouseMove={(e) => setPos({ x: e.clientX, y: e.clientY })}>{children}</div>
+        }
+
+        <MouseArea>
+          <ExpensiveTree />
+        </MouseArea>
+    choices:
+      - The `<ExpensiveTree />` element was created by the parent, so when only `MouseArea`'s state changes, React reuses the same element
+      - '`children` are always memoized by React'
+      - Mouse events don't trigger re-renders
+      - '`ExpensiveTree` is now a Server Component'
+    answer: 0
+    explanation: |
+      An element passed as a prop is the same object until the component that created it re-renders.
+      Composition is often a simpler performance fix than `memo`.
+
+  - id: interview-hoc-today
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is a higher-order component, and why do we use them less today?" Which answer is strongest?'
+    choices:
+      - A function that takes a component and returns one with extra props or behaviour, like Redux `connect()`; each adds a wrapper and props can clash by name, while a custom hook shares the same logic with no wrapper and simpler types
+      - A component at the top of the tree; we use them less because apps are smaller
+      - A component that renders other components; they were removed in React 18
+      - A class component; we use them less because classes are slow
+    answer: 0
+    explanation: |
+      The strong answer defines it, gives an example, names the concrete problems, and says what
+      replaced it.
+
+  - id: interview-prop-drilling
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you avoid prop drilling?" Which answer is strongest?'
+    choices:
+      - First composition, passing ready elements so middle components never see the data; context when many distant components need the same value; a store with selectors for data that changes often
+      - Always put shared data in context at the root
+      - Use one global Redux store for every value
+      - Accept it; prop drilling is the React way
+    answer: 0
+    explanation: |
+      The strong answer has an order of tools, from simplest to heaviest, and a reason for each step.
