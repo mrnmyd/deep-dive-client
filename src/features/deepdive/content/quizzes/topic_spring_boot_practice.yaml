@@ -1,0 +1,478 @@
+topic: topic_spring_boot_practice
+status: draft
+questions:
+  - id: config-precedence
+    type: order
+    difficulty: recall
+    source: where-configuration-comes-from
+    prompt: Put these configuration sources in order, from the one that wins to the one that loses.
+    choices:
+      - 'Command-line arguments, like `--server.port=9090`'
+      - 'Environment variables, like `SERVER_PORT=9090`'
+      - 'Profile-specific files, like `application-prod.yml`'
+      - 'The main `application.yml`'
+      - Defaults in code
+    explanation: |
+      A higher source overrides a lower one. That's why one Docker image can run everywhere: the
+      file holds sensible values, and each environment overrides them with environment variables.
+
+  - id: relaxed-binding
+    type: fill
+    difficulty: recall
+    source: where-configuration-comes-from
+    prompt: Through relaxed binding, the environment variable that sets `spring.datasource.url` is ____.
+    accept: ['SPRING_DATASOURCE_URL']
+    explanation: |
+      Spring maps upper case and underscores back to the dotted property name. Environment variables
+      can't contain dots on most systems, so this is how containers set properties.
+
+  - id: liveness-restart
+    type: single
+    difficulty: recall
+    source: liveness-vs-readiness
+    prompt: What does Kubernetes do when a pod's **liveness** probe keeps failing?
+    choices:
+      - It restarts the container
+      - It removes the pod from the load balancer but leaves it running
+      - It scales the deployment up by one pod
+      - It marks the pod unhealthy in the dashboard and does nothing else
+    answer: 0
+    explanation: |
+      Liveness answers "is this process broken?", and the fix for a broken process is a restart.
+      Removing the pod from traffic without restarting it is what a failing readiness probe does.
+
+  - id: actuator-default-exposure
+    type: single
+    difficulty: recall
+    source: security
+    prompt: You add Spring Boot Actuator and change nothing else. Which endpoint is exposed over HTTP?
+    choices:
+      - '`/actuator/health` only'
+      - Every Actuator endpoint, including `env` and `heapdump`
+      - '`health`, `metrics` and `loggers`'
+      - None, until you add Spring Security
+    answer: 0
+    explanation: |
+      Only `health` is exposed by default. You choose the others with
+      `management.endpoints.web.exposure.include`, and should protect them or put them on a
+      separate management port.
+
+  - id: micrometer
+    type: single
+    difficulty: recall
+    source: metrics
+    prompt: Which library behind Actuator lets the same metrics code send data to Prometheus, Datadog or New Relic?
+    choices:
+      - Micrometer
+      - Logback
+      - Resilience4j
+      - SLF4J
+    answer: 0
+    explanation: |
+      Micrometer is a metrics facade, like SLF4J is for logging. You record `orders.created` once
+      with a `MeterRegistry`, and the registry for your monitoring tool exports it.
+
+  - id: pointcut-term
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: In AOP, what is the **pointcut**?
+    choices:
+      - The expression that selects which methods the extra behaviour applies to
+      - The extra code that runs, like an `@Around` method
+      - The class annotated with `@Aspect`
+      - One single method call where the extra code runs
+    answer: 0
+    explanation: |
+      The aspect is the class, the advice is the extra code and when it runs, and a join point is one
+      method call. The pointcut, like `execution(...)` or `@annotation(...)`, picks the methods.
+
+  - id: restclient-new
+    type: single
+    difficulty: recall
+    source: calling-other-services
+    prompt: You're writing a new, normal (blocking) Spring Boot service. Which HTTP client does Spring recommend?
+    choices:
+      - '`RestClient`, or an HTTP interface with `@HttpExchange`'
+      - '`RestTemplate`'
+      - '`WebClient`, because it is always faster'
+      - '`java.net.HttpURLConnection`'
+    answer: 0
+    explanation: |
+      `RestClient` (Spring 6.1+) is the fluent blocking client, and HTTP interfaces let Spring
+      generate the client from an interface. `RestTemplate` is in maintenance mode, and `WebClient`
+      is for reactive apps or many parallel calls.
+
+  - id: profile-bean
+    type: single
+    difficulty: apply
+    source: profiles
+    prompt: In local development you want a fake payment client instead of the real one. What is the usual way?
+    choices:
+      - 'Annotate the fake client bean with `@Profile("dev")` and run locally with the `dev` profile active'
+      - Comment out the real client before running locally
+      - Add an `if (isLocal)` check inside every method of the real client
+      - Keep a separate Git branch with the fake client
+    answer: 0
+    explanation: |
+      A bean with `@Profile("dev")` exists only when that profile is active, usually set with
+      `SPRING_PROFILES_ACTIVE=dev`. The production code doesn't change and no checks leak into it.
+
+  - id: config-props-validation
+    type: single
+    difficulty: apply
+    source: type-safe-configuration
+    prompt: The `prod` environment forgets to set `payment.base-url`. What happens?
+    code:
+      lang: java
+      text: |
+        @ConfigurationProperties(prefix = "payment")
+        @Validated
+        public record PaymentProperties(@NotBlank String baseUrl, Duration timeout) {}
+    choices:
+      - The app fails to start, with a binding error naming the missing property
+      - The app starts, and the first payment call fails with a `NullPointerException`
+      - The app starts and uses an empty string as the URL
+      - Spring logs a warning and calls `localhost`
+    answer: 0
+    explanation: |
+      With `@Validated`, the record is checked when it is bound at startup. Failing fast during the
+      deploy is much better than finding out on the first real payment, which is a big reason to
+      prefer `@ConfigurationProperties` over scattered `@Value` fields.
+
+  - id: secrets-sources
+    type: multi
+    difficulty: apply
+    source: secrets
+    prompt: Where can the production database password safely come from? Select all that apply.
+    choices:
+      - An environment variable set by the deployment
+      - A Kubernetes Secret
+      - A secret store like Vault or AWS Secrets Manager
+      - '`application-prod.yml`, committed to Git'
+      - A default value in a `@Value` annotation
+    answer: [0, 1, 2]
+    explanation: |
+      Anything in Git is readable by everyone with repository access, forever, even after you delete
+      it. Secrets come from the environment or a secret store at runtime; the code only names them.
+
+  - id: most-specific-handler
+    type: single
+    difficulty: apply
+    source: global-exception-handling
+    prompt: A controller throws `OrderNotFoundException`, which extends `RuntimeException`. Which handler runs?
+    code:
+      lang: java
+      text: |
+        @RestControllerAdvice
+        public class ApiExceptionHandler {
+
+            @ExceptionHandler(RuntimeException.class)
+            ProblemDetail runtime(RuntimeException ex) {
+                return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+            }
+
+            @ExceptionHandler(OrderNotFoundException.class)
+            ProblemDetail notFound(OrderNotFoundException ex) {
+                return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+            }
+        }
+    choices:
+      - '`notFound`, so the client gets a 404'
+      - '`runtime`, because it is declared first'
+      - Both, and the client gets the second response
+      - Neither; Spring fails at startup because the handlers overlap
+    answer: 0
+    explanation: |
+      Spring picks the handler for the most specific matching exception type, whatever order the
+      methods are in. That's why a catch-all `Exception` handler can sit next to precise ones.
+
+  - id: validation-errors
+    type: single
+    difficulty: apply
+    source: validation-errors
+    prompt: 'A `@Valid @RequestBody` request has a blank `email` and a negative `quantity`. What should the client get back?'
+    choices:
+      - One `400` response listing both field errors
+      - A `400` response for `email` only; the client finds the `quantity` error on the next try
+      - A `500`, because `MethodArgumentNotValidException` is unexpected
+      - A `200` with the invalid fields set to null
+    answer: 0
+    explanation: |
+      Spring checks the body before the method runs and throws `MethodArgumentNotValidException`
+      with every failed field. Return them all at once, so the client can fix everything in one go.
+
+  - id: timing-aspect-output
+    type: output
+    difficulty: apply
+    source: aop-aspects
+    prompt: This plain-Java proxy works like an `@Around` aspect. What does it print?
+    code:
+      lang: java
+      text: |
+        import java.lang.reflect.Proxy;
+
+        public class TimingProxy {
+            interface OrderService {
+                String place(String item);
+            }
+
+            static class RealOrderService implements OrderService {
+                public String place(String item) {
+                    if (item.isEmpty()) throw new IllegalArgumentException("empty");
+                    System.out.println("placing " + item);
+                    return "ok";
+                }
+            }
+
+            public static void main(String[] args) {
+                OrderService real = new RealOrderService();
+                OrderService proxy = (OrderService) Proxy.newProxyInstance(
+                    OrderService.class.getClassLoader(),
+                    new Class<?>[] {OrderService.class},
+                    (p, method, methodArgs) -> {
+                        System.out.println("before");
+                        try {
+                            return method.invoke(real, methodArgs);
+                        } finally {
+                            System.out.println("after");
+                        }
+                    });
+                System.out.println(proxy.place("book"));
+                try {
+                    proxy.place("");
+                } catch (RuntimeException e) {
+                    System.out.println("caught");
+                }
+            }
+        }
+    choices:
+      - before, placing book, after, ok, before, after, caught (one per line)
+      - before, placing book, after, ok, before, caught (one per line)
+      - before, placing book, ok, after, before, after, caught (one per line)
+      - placing book, ok, caught (one per line)
+    answer: 0
+    explanation: |
+      The `finally` block runs whether the real method returns or throws, so "after" prints both
+      times, and before the caller sees the result. A timing aspect uses the same `try`/`finally`, so
+      failed calls are timed too.
+
+  - id: aspect-self-invocation
+    type: single
+    difficulty: apply
+    source: aop-aspects
+    prompt: '`OrderService.cancel()` calls `this.refund()`, and `refund()` has your custom `@Audited` annotation. The audit aspect never runs for these refunds. Why?'
+    choices:
+      - The call doesn't go through the Spring proxy, so the aspect never sees it
+      - Aspects only run on methods that return a value
+      - '`@Audited` needs to be on the class, not the method'
+      - Aspects only run on methods called from controllers
+    answer: 0
+    explanation: |
+      Aspects work through proxies, just like `@Transactional`. A call inside the same object skips
+      the proxy. Move `refund()` to another bean, or call it through the injected bean.
+
+  - id: readiness-db-down
+    type: single
+    difficulty: apply
+    source: liveness-vs-readiness
+    prompt: The database is down for a few minutes. What is the right probe behaviour for the app pods?
+    choices:
+      - Readiness fails so the pods stop getting traffic; liveness stays up so they aren't restarted
+      - Liveness fails so every pod restarts until the database is back
+      - Both probes fail, so Kubernetes replaces the pods with new ones
+      - Both probes stay up, and the pods return errors to every request
+    answer: 0
+    explanation: |
+      The processes aren't broken, so restarting them fixes nothing. Failing readiness takes them out
+      of the load balancer until they can serve again, and they return the moment the database does.
+
+  - id: retry-safe
+    type: multi
+    difficulty: apply
+    source: make-remote-calls-safe
+    prompt: A call times out. Which calls is it safe for your client to retry automatically? Select all that apply.
+    choices:
+      - '`GET /customers/42`'
+      - '`POST /payments` with an `Idempotency-Key` header'
+      - '`POST /payments` with no idempotency key'
+      - '`POST /emails` that sends a welcome email, with no idempotency key'
+    answer: [0, 1]
+    explanation: |
+      A timeout doesn't tell you whether the server did the work. Repeating a read is harmless, and
+      an idempotency key lets the server spot a repeat. Without one, a retry can charge twice or send
+      two emails.
+
+  - id: retry-backoff-output
+    type: output
+    difficulty: apply
+    source: make-remote-calls-safe
+    prompt: This is a simplified retry with exponential backoff (no real waiting, no jitter). What does it print?
+    code:
+      lang: java
+      text: |
+        public class RetryDemo {
+            static int calls = 0;
+
+            static String callInventory() {
+                calls++;
+                if (calls < 3) throw new RuntimeException("timeout");
+                return "in stock";
+            }
+
+            public static void main(String[] args) {
+                int maxAttempts = 3;
+                long delayMs = 100;
+                for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+                    try {
+                        System.out.println("attempt " + attempt + ": " + callInventory());
+                        return;
+                    } catch (RuntimeException e) {
+                        System.out.println("attempt " + attempt + " failed, wait " + delayMs + " ms");
+                        delayMs *= 2;
+                    }
+                }
+                System.out.println("give up");
+            }
+        }
+    choices:
+      - 'attempt 1 failed, wait 100 ms / attempt 2 failed, wait 200 ms / attempt 3: in stock'
+      - 'attempt 1 failed, wait 100 ms / attempt 2 failed, wait 100 ms / attempt 3: in stock'
+      - attempt 1 failed, wait 100 ms / attempt 2 failed, wait 200 ms / give up
+      - attempt 1 failed, wait 100 ms / attempt 2 failed, wait 200 ms / attempt 3 failed, wait 400 ms / give up
+    answer: 0
+    explanation: |
+      The third call succeeds, so the method returns before "give up". The delay doubles after each
+      failure. In real code you would also add random jitter, so many clients don't retry at the
+      same moment.
+
+  - id: logging-placeholders
+    type: single
+    difficulty: apply
+    source: logging
+    prompt: Production logs at `INFO`. Why is the second line better than the first?
+    code:
+      lang: java
+      text: |
+        log.debug("Loaded order " + order + " for customer " + customer);
+        log.debug("Loaded order {} for customer {}", order, customer);
+    choices:
+      - With placeholders, the message isn't built when `DEBUG` is off, so `toString()` isn't called for nothing
+      - The first line throws an exception when `order` is null
+      - The second line is logged at `INFO` too
+      - There is no difference; the compiler turns both into the same code
+    answer: 0
+    explanation: |
+      String concatenation builds the whole message before `debug` can check the level. With `{}`,
+      SLF4J fills in the values only if the line is actually logged. It also keeps the message
+      template the same, which makes searching logs easier.
+
+  - id: graceful-shutdown
+    type: single
+    difficulty: apply
+    source: other-everyday-features
+    prompt: During every deploy, a few requests fail because the old pod stops in the middle of handling them. Which setting helps?
+    choices:
+      - '`server.shutdown=graceful`'
+      - '`spring.threads.virtual.enabled=true`'
+      - '`management.endpoints.web.exposure.include=*`'
+      - '`spring.profiles.active=prod`'
+    answer: 0
+    explanation: |
+      Graceful shutdown stops taking new requests and lets running ones finish before the app exits.
+      Together with readiness probes, this gives zero-downtime deploys.
+
+  - id: interview-http-client
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"Which HTTP client would you use in a new Spring Boot app?" Which answer is strongest?'
+    choices:
+      - '`RestClient` or an `@HttpExchange` interface for blocking code, `WebClient` for reactive apps; always with connect and read timeouts, retries only for idempotent calls, and a circuit breaker for flaky dependencies'
+      - '`WebClient` everywhere, because non-blocking is always faster'
+      - '`RestTemplate`, because every team already knows it'
+      - Whatever the team uses; the client doesn't matter much
+    answer: 0
+    explanation: |
+      The strong answer names the current choice and when to use the reactive one, then moves to what
+      matters in production: timeouts, safe retries and a circuit breaker.
+
+  - id: liveness-db-check
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A team adds the database check to the liveness probe. The database has a two-minute outage. What happens?
+    choices:
+      - Every app pod is restarted, possibly in a loop, and comes back slowly after the database recovers
+      - The pods stop getting traffic and return as soon as the database is back
+      - Nothing changes, because Kubernetes ignores liveness during an outage
+      - Only the pod that first noticed the outage is restarted
+    answer: 0
+    explanation: |
+      A failing liveness probe means "restart me", so all pods restart at once, and restarting can't
+      fix the database. They then cold-start together, slowing the recovery. External checks belong
+      in readiness.
+
+  - id: no-timeout-incident
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: The recommendation service starts hanging instead of failing. Soon your whole order service stops responding, even on endpoints that never call recommendations. What is the most likely cause?
+    choices:
+      - The HTTP client has no read timeout, so request threads wait forever until none are left
+      - The recommendation service sends back too much data
+      - Your database connection pool is too large
+      - The circuit breaker opened too early
+    answer: 0
+    explanation: |
+      Each request that calls the hanging service holds a thread. Without a timeout, those threads
+      never come back, and soon the pool is empty for every endpoint. Timeouts and a circuit breaker
+      keep one slow dependency from taking the whole service down.
+
+  - id: actuator-wildcard
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A service sets `management.endpoints.web.exposure.include=*` on its public port, with no security. What is the biggest risk?'
+    choices:
+      - '`heapdump` and `env` can leak secrets like passwords and tokens to anyone'
+      - The app uses more memory to collect metrics
+      - The health endpoint becomes slower for Kubernetes
+      - Clients may confuse Actuator URLs with API URLs
+    answer: 0
+    explanation: |
+      A heap dump contains everything in memory, including secrets, and `env` shows configuration.
+      Expose only what you need, put Actuator on a separate management port, or protect it with
+      Spring Security.
+
+  - id: interview-scheduled
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you run a scheduled job when you have several instances?" Which answer is strongest?'
+    choices:
+      - '`@Scheduled` runs on every instance, so I add a distributed lock like ShedLock so only one runs it, make the job idempotent, and use a Kubernetes CronJob or a separate scheduler for heavy jobs'
+      - '`@Scheduled` already runs on only one instance, so nothing is needed'
+      - I run only one instance of the service, so the job can't run twice
+      - I add a random delay at the start of the job so the instances don't run it at the same time
+    answer: 0
+    explanation: |
+      The strong answer names the problem (three pods, three runs), the usual fix, and a safety net
+      in case it runs twice anyway. A random delay only makes the duplicate runs less likely, and
+      one instance gives up availability.
+
+  - id: interview-global-errors
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you handle exceptions globally in Spring Boot?" Which answer is strongest?'
+    choices:
+      - 'A `@RestControllerAdvice` with `@ExceptionHandler` methods returning `ProblemDetail`: known errors map to clear 4xx responses, and unexpected ones are logged in full with a request ID but return a generic 500'
+      - A `try`/`catch` in every controller method, returning a 500 with the exception message
+      - 'A `@RestControllerAdvice` that returns the full stack trace, so clients can debug problems themselves'
+      - I let Spring's default error page handle everything
+    answer: 0
+    explanation: |
+      One handler gives every client the same error format. Logging details while returning a
+      generic message keeps internals like stack traces and SQL out of responses, which matters for
+      security too.
