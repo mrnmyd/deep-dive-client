@@ -1,0 +1,499 @@
+topic: topic_js_core
+status: draft
+questions:
+  - id: typeof-null
+    type: single
+    difficulty: recall
+    source: types-and-values
+    prompt: What does `typeof null` return?
+    choices:
+      - "'object'"
+      - "'null'"
+      - "'undefined'"
+      - It throws a TypeError
+    answer: 0
+    explanation: |
+      This is an old bug in the language that was never fixed, because too much code depends on it.
+      To check for null, compare directly: `value === null`.
+
+  - id: falsy-values
+    type: multi
+    difficulty: recall
+    source: truthy-and-falsy
+    prompt: Which of these values are falsy? Select all that apply.
+    choices:
+      - '`0`'
+      - "`''` (an empty string)"
+      - '`NaN`'
+      - '`[]` (an empty array)'
+      - "`'false'` (a string)"
+    answer: [0, 1, 2]
+    explanation: |
+      The falsy values are `false`, `0`, `-0`, `0n`, `''`, `null`, `undefined` and `NaN`. Every
+      object is truthy, even an empty array, and any non-empty string is truthy, even `'false'`.
+
+  - id: tdz-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: Using a `let` or `const` variable before its declaration line throws an error. That gap is called the temporal ____ zone.
+    accept: ['dead']
+    explanation: |
+      `let` and `const` are hoisted, but can't be touched until their line runs. A `var` in the same
+      place would just be `undefined`.
+
+  - id: dynamic-import
+    type: single
+    difficulty: recall
+    source: modules
+    prompt: What does `import('./charts.js')` (with brackets) return?
+    choices:
+      - A promise that resolves to the module
+      - The module object, loaded synchronously
+      - A CommonJS `require` function
+      - Nothing; it's only valid at the top of a file
+    answer: 0
+    explanation: |
+      Dynamic `import()` loads a module at runtime. Bundlers split that module into its own chunk,
+      which is how code splitting works.
+
+  - id: deep-copy-tool
+    type: single
+    difficulty: recall
+    source: copying-and-changing-data-safely
+    prompt: Which built-in makes a deep copy, including `Date`, `Map`, `Set` and cyclic references?
+    choices:
+      - '`structuredClone(obj)`'
+      - '`{ ...obj }`'
+      - '`Object.assign({}, obj)`'
+      - '`Object.freeze(obj)`'
+    answer: 0
+    explanation: |
+      Spread and `Object.assign` copy only the top level. `structuredClone` copies everything except
+      functions. `Object.freeze` doesn't copy at all, and only freezes the top level.
+
+  - id: non-mutating-sort
+    type: single
+    difficulty: recall
+    source: newer-features-worth-knowing
+    prompt: Which array method, added in ES2023, returns a sorted copy and leaves the original unchanged?
+    choices:
+      - '`toSorted()`'
+      - '`sort()`'
+      - '`sorted()`'
+      - '`orderBy()`'
+    answer: 0
+    explanation: |
+      `toSorted()`, `toReversed()`, `toSpliced()` and `with()` are the non-mutating versions. They
+      matter in React, which detects changes by comparing references.
+
+  - id: arrow-this
+    type: single
+    difficulty: recall
+    source: how-this-works
+    prompt: Where does an arrow function get its `this` from?
+    choices:
+      - From the code around it, where the arrow function was written
+      - From the object it is called on
+      - From the first argument
+      - It is always the global object
+    answer: 0
+    explanation: |
+      Arrow functions have no `this` of their own. That makes them good for callbacks inside methods,
+      and bad as object methods that need `this`.
+
+  - id: spread-shallow-output
+    type: output
+    difficulty: apply
+    source: copying-and-changing-data-safely
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        const a = { user: { name: 'Asha' }, tags: ['x'] }
+        const b = { ...a }
+        b.user.name = 'Ben'
+        b.tags = ['y']
+        console.log(a.user.name, a.tags[0])
+    choices:
+      - Ben x
+      - Asha x
+      - Ben y
+      - Asha y
+    answer: 0
+    explanation: |
+      Spread copies the top level only, so `a.user` and `b.user` are the same object. Replacing
+      `b.tags` gives `b` a new array and leaves `a.tags` alone.
+
+  - id: equality-output
+    type: output
+    difficulty: apply
+    source: equality
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        console.log(1 == '1', 1 === '1', NaN === NaN, Object.is(NaN, NaN), null == undefined)
+    choices:
+      - true false false true true
+      - true false true true true
+      - false false false true false
+      - true true false false true
+    answer: 0
+    explanation: |
+      `==` converts types first; `===` doesn't. `NaN` is never `===` to anything, but `Object.is`
+      treats it as equal to itself. `null == undefined` is the one `==` case worth using.
+
+  - id: nullish-output
+    type: output
+    difficulty: apply
+    source: truthy-and-falsy
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        const a = 0 || 10
+        const b = 0 ?? 10
+        const c = '' ?? 'none'
+        console.log(a, b, JSON.stringify(c))
+    choices:
+      - 10 0 ""
+      - 10 10 "none"
+      - 0 0 ""
+      - 10 0 "none"
+    answer: 0
+    explanation: |
+      `||` falls back for any falsy value, including `0` and `''`. `??` falls back only for `null`
+      and `undefined`, so it keeps valid zeros and empty strings.
+
+  - id: hoisting-output
+    type: output
+    difficulty: apply
+    source: scope-and-hoisting
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        console.log(typeof greet, x)
+        var x = 5
+        function greet() {}
+
+        try {
+          console.log(y)
+        } catch (e) {
+          console.log(e.name)
+        }
+        let y = 1
+    choices:
+      - function undefined, then ReferenceError
+      - undefined undefined, then undefined
+      - function 5, then 1
+      - It throws before printing anything
+    answer: 0
+    explanation: |
+      Function declarations are hoisted completely. A `var` exists from the start but is `undefined`
+      until its line. A `let` is in the temporal dead zone, so reading it throws a ReferenceError.
+
+  - id: loop-trap-output
+    type: output
+    difficulty: apply
+    source: the-loop-trap
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        for (var i = 0; i < 3; i++) setTimeout(() => console.log('var', i))
+        for (let j = 0; j < 3; j++) setTimeout(() => console.log('let', j))
+    choices:
+      - var 3, var 3, var 3, let 0, let 1, let 2
+      - var 0, var 1, var 2, let 0, let 1, let 2
+      - var 3, var 3, var 3, let 3, let 3, let 3
+      - var 0, let 0, var 1, let 1, var 2, let 2
+    answer: 0
+    explanation: |
+      `var` has one `i` for the whole function, and the timers run after the loop has made it 3.
+      `let` creates a new `j` for each iteration, so each callback closes over its own value.
+
+  - id: counter-closures
+    type: single
+    difficulty: apply
+    source: closures
+    prompt: What do the three calls return?
+    code:
+      lang: javascript
+      text: |
+        function makeCounter() {
+          let count = 0
+          return () => ++count
+        }
+        const first = makeCounter()
+        const second = makeCounter()
+        first()
+        first()
+        second()
+    choices:
+      - 1, 2, 1
+      - 1, 2, 3
+      - 1, 1, 1
+      - 0, 1, 0
+    answer: 0
+    explanation: |
+      Each call to `makeCounter` creates a new `count`, and each returned function keeps its own.
+      That's how closures give private state.
+
+  - id: losing-this-output
+    type: output
+    difficulty: apply
+    source: losing-this
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        class Counter {
+          count = 0
+          inc() {
+            return ++this.count
+          }
+        }
+        const c = new Counter()
+        const inc = c.inc
+
+        console.log(c.inc())
+        try {
+          inc()
+        } catch (e) {
+          console.log(e.name)
+        }
+        console.log(c.inc.bind(c)())
+    choices:
+      - 1, then TypeError, then 2
+      - 1, then 2, then 3
+      - 1, then NaN, then 2
+      - 1, then TypeError, then 1
+    answer: 0
+    explanation: |
+      Taken off its object, `inc` is called with no `this`. Classes run in strict mode, so `this` is
+      `undefined` and reading `count` throws. `bind` fixes `this` to `c`.
+
+  - id: tosorted-output
+    type: output
+    difficulty: apply
+    source: copying-and-changing-data-safely
+    prompt: What does this print in Node?
+    code:
+      lang: javascript
+      text: |
+        const scores = [3, 1, 2]
+        const a = scores.toSorted()
+        const b = scores.sort()
+        console.log(scores, a === scores, b === scores)
+    choices:
+      - '[ 1, 2, 3 ] false true'
+      - '[ 3, 1, 2 ] false false'
+      - '[ 1, 2, 3 ] true true'
+      - '[ 3, 1, 2 ] false true'
+    answer: 0
+    explanation: |
+      `toSorted()` returns a new array. `sort()` sorts in place and returns the same array, so
+      `scores` changes. In React state, a sort in place keeps the same reference, and the screen may
+      not update.
+
+  - id: shared-prototype-method
+    type: single
+    difficulty: apply
+    source: prototypes-and-classes
+    prompt: '`a` and `b` are two instances of `class Dog { bark() {} }`. Where does `bark` live?'
+    choices:
+      - Once, on `Dog.prototype`, so `a.bark === b.bark` and `Object.hasOwn(a, 'bark')` is false
+      - On each instance, so every dog has its own copy
+      - On `Object.prototype`
+      - In a private field of each instance
+    answer: 0
+    explanation: |
+      Methods are shared through the prototype chain, so they don't cost memory per object. Class
+      fields like `count = 0` are the ones created on each instance.
+
+  - id: groupby
+    type: single
+    difficulty: apply
+    source: newer-features-worth-knowing
+    prompt: What does `byStatus` contain?
+    code:
+      lang: javascript
+      text: |
+        const orders = [
+          { id: 1, status: 'paid' },
+          { id: 2, status: 'new' },
+          { id: 3, status: 'paid' },
+        ]
+        const byStatus = Object.groupBy(orders, (o) => o.status)
+    choices:
+      - An object with keys `paid` (orders 1 and 3) and `new` (order 2)
+      - A `Map` from status to a count
+      - An array of arrays, in the original order
+      - Only the first order for each status
+    answer: 0
+    explanation: |
+      `Object.groupBy` (ES2024) returns an object whose values are arrays of matching items. Use
+      `Map.groupBy` when the keys aren't strings.
+
+  - id: interview-closure
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What is a closure, and where do you use one?" Which answer is strongest?'
+    choices:
+      - A function that keeps access to the variables from where it was created, even after the outer function returns; I use it for private state, handlers that need data later, and helpers like `debounce`, and I watch for stale values in React effects
+      - A function that closes the browser tab when it finishes
+      - Any function written inside a class
+      - A function that can't access global variables
+    answer: 0
+    explanation: |
+      The strong answer gives a precise definition, real uses, and the common bug that comes with
+      closures in React.
+
+  - id: const-object
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: What happens when this runs?
+    code:
+      lang: javascript
+      text: |
+        const config = { debug: false }
+        config.debug = true
+        config = { debug: false }
+    choices:
+      - The second line works; the third line throws a TypeError
+      - The second line throws, because `config` is `const`
+      - Both lines work
+      - Both lines throw
+    answer: 0
+    explanation: |
+      `const` stops you from reassigning the variable, not from changing the object inside it. Use
+      `Object.freeze` to stop changes to the top level.
+
+  - id: arrow-method
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: '`user.greet()` doesn''t say "Hi Asha", but `user.greet2()` does. Why?'
+    code:
+      lang: javascript
+      text: |
+        const user = {
+          name: 'Asha',
+          greet: () => `Hi ${this.name}`,
+          greet2() {
+            return `Hi ${this.name}`
+          },
+        }
+    choices:
+      - The arrow function takes `this` from the code outside the object, not from `user`
+      - Arrow functions can't read object properties
+      - Template strings don't work inside arrow functions
+      - '`greet` runs before `name` is set'
+    answer: 0
+    explanation: |
+      An object literal doesn't create a new `this`. The arrow uses whatever `this` was outside it:
+      `undefined` in a module, or `window` in a classic browser script. Use method syntax for methods.
+
+  - id: settimeout-method
+    type: single
+    difficulty: analyse
+    source: losing-this
+    prompt: 'In a browser, `setTimeout(timer.tick, 1000)` doesn''t throw, but `timer.seconds` never changes. What is happening?'
+    choices:
+      - '`tick` is called without its object, so `this` is `window`, and it changes `window.seconds` instead'
+      - '`setTimeout` copies the object, so the change is lost'
+      - The callback never runs, because methods can't be passed to timers
+      - '`seconds` is private, so it can''t change'
+    answer: 0
+    explanation: |
+      The caller decides `this`. A browser timer calls the function with `this` set to `window`, so
+      the bug is silent. Use `() => timer.tick()` or `timer.tick.bind(timer)`.
+
+  - id: shared-default-state
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A fresh search shows a tag from the previous search. What does this print, and why?
+    code:
+      lang: javascript
+      text: |
+        const DEFAULT_SEARCH = { page: 1, filters: { tags: [] } }
+        const newSearch = () => ({ ...DEFAULT_SEARCH })
+
+        const s1 = newSearch()
+        s1.page = 3
+        s1.filters.tags.push('js')
+
+        const s2 = newSearch()
+        console.log(s2.page, s2.filters.tags)
+    choices:
+      - "1 [ 'js' ]: the spread is shallow, so every search shares the same `filters` object"
+      - '1 []: each search gets its own copy'
+      - "3 [ 'js' ]: `s1` and `s2` are the same object"
+      - '3 []: `page` is shared but `filters` is copied'
+    answer: 0
+    explanation: |
+      `page` is copied, but `filters` is the same nested object every time. Use `structuredClone`, or
+      build the default in the function so each call creates new objects.
+
+  - id: interview-tree-shaking
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why do ES modules allow tree-shaking, but CommonJS mostly does not?" Which answer is strongest?'
+    choices:
+      - ES module imports and exports are static, so the bundler knows before running the code which exports are unused and can drop them; `require` is a normal function call, so it can't be sure
+      - ES modules are newer, so bundlers support them better
+      - CommonJS files are bigger
+      - Tree-shaking only works in browsers, and CommonJS only runs in Node
+    answer: 0
+    explanation: |
+      The strong answer names the real reason, static structure, and contrasts it with how `require`
+      works.
+
+  - id: interview-this
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How is `this` decided in JavaScript?" Which answer is strongest?'
+    choices:
+      - By how a normal function is called; `new` gives the new object, `call`/`apply`/`bind` give the object passed, `obj.method()` gives `obj`, and a plain call gives `undefined` in strict mode; arrow functions take `this` from the surrounding code
+      - It always points to the object where the function is written
+      - It always points to the global object
+      - It points to the function itself
+    answer: 0
+    explanation: |
+      The strong answer gives the rules in order of priority and the arrow-function exception, which
+      is what the follow-up questions usually test.
+
+  - id: stale-interval
+    type: single
+    difficulty: apply
+    source: stale-closures
+    prompt: The button increases `count`, but the interval keeps logging 0. Why?
+    code:
+      lang: jsx
+      text: |
+        function Clicker() {
+          const [count, setCount] = useState(0)
+
+          useEffect(() => {
+            const id = setInterval(() => console.log(count), 1000)
+            return () => clearInterval(id)
+          }, [])
+
+          return <button onClick={() => setCount(count + 1)}>{count}</button>
+        }
+    choices:
+      - The interval callback closed over `count` from the first render, and the effect never runs again
+      - '`setInterval` copies variables when it starts'
+      - '`setCount` doesn''t change `count` until the component unmounts'
+      - '`console.log` caches its first value'
+    answer: 0
+    explanation: |
+      Each render has its own `count`, and the callback keeps the one from the render that created
+      it. Add `count` to the dependency array, or read the latest value from a ref.
