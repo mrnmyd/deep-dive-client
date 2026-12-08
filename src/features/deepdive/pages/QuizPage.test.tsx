@@ -36,7 +36,8 @@ describe('QuizPage', () => {
     renderAt(`/quiz/${TOPIC}?mode=practice`)
     fireEvent.click(await screen.findByRole('button', { name: 'Start' }, WAIT))
 
-    expect(screen.getByText('Question 1 of 10')).toBeTruthy()
+    // The Start button is gone, so focus moves to the first question.
+    expect(document.activeElement?.textContent).toBe('Question 1 of 10')
     expect(readSavedQuiz(TOPIC, 'practice')).not.toBeNull()
 
     // Submitting with gaps asks first.
@@ -44,7 +45,7 @@ describe('QuizPage', () => {
     expect(screen.getByRole('alert').textContent).toContain('unanswered')
     fireEvent.click(screen.getAllByRole('button', { name: 'Submit anyway' })[0])
 
-    expect(await screen.findByText(/of 10 correct/, undefined, WAIT)).toBeTruthy()
+    expect(await screen.findByText(/of 10 correct/, undefined, WAIT)).toBe(document.activeElement)
     expect(screen.getByText('Practice only: no stage change.')).toBeTruthy()
     expect(screen.getAllByText(/Read this section:/)).toHaveLength(10)
     expect(readSavedQuiz(TOPIC, 'practice')).toBeNull()

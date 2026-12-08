@@ -55,6 +55,8 @@ type Props = {
   kind: QuizKind
   bank: QuizBank
   onFinished: (finished: FinishedQuiz) => void
+  /** Passed to the runner: focus the first question. */
+  focusFirst?: boolean
 }
 
 /**
@@ -62,7 +64,7 @@ type Props = {
  * the quiz; submitting scores it, records it in the game and hands the
  * result to the parent.
  */
-export function QuizSession({ topicId, kind, bank, onFinished }: Props) {
+export function QuizSession({ topicId, kind, bank, onFinished, focusFirst }: Props) {
   const [run, setRun] = useState<Run>(() => startRun(topicId, kind, bank))
 
   const update = useCallback((change: (quiz: SavedQuiz) => SavedQuiz) => {
@@ -124,6 +126,7 @@ export function QuizSession({ topicId, kind, bank, onFinished }: Props) {
       onAnswer={onAnswer}
       onIndex={onIndex}
       onSubmit={onSubmit}
+      focusFirst={focusFirst}
     />
   )
 }

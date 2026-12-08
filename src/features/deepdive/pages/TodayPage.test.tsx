@@ -67,7 +67,7 @@ describe('TodayPage', () => {
     }
     useGameStore.setState({ game })
     renderToday()
-    const alert = screen.getByRole('alert')
+    const alert = screen.getByRole('region', { name: /rank is at risk/ })
     expect(alert.textContent).toContain('Your Junior rank is at risk')
     expect(alert.textContent).toContain('within 5 days')
     expect(within(alert).getByRole('link').getAttribute('href')).toBe(

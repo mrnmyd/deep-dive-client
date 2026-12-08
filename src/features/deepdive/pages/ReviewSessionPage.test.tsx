@@ -60,11 +60,12 @@ describe('ReviewSessionPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
 
     expect(screen.getByText('Review 2 of 2')).toBeTruthy()
+    expect(document.activeElement?.tagName).toBe('H1')
     await screen.findByText('Question 1 of 5', undefined, WAIT)
     fireEvent.click(screen.getAllByRole('button', { name: 'Submit quiz' })[0])
     fireEvent.click(screen.getAllByRole('button', { name: 'Submit anyway' })[0])
 
-    expect(screen.getByRole('heading', { name: 'Reviews done' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Reviews done' })).toBe(document.activeElement)
     expect(screen.getByText(/0 of 1 passed\. 1 skipped; it stays due\. \+\d+ XP\./)).toBeTruthy()
 
     const { game } = useGameStore.getState()

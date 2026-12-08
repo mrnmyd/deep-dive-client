@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { BookOpen, CheckCircle2, Sparkles, XCircle } from 'lucide-react'
 import { FlagButton } from '@/features/deepdive/components/quiz/FlagButton'
 import { QuizCode, QuizText } from '@/features/deepdive/components/quiz/QuizText'
+import { useFocusOnMount } from '@/features/deepdive/hooks/useFocusOnMount'
 import { useTopicStudyGuide } from '@/features/deepdive/hooks/useTopicStudyGuide'
 import { ProgressBar } from '@/features/deepdive/components/ui-helpers'
 import { GAME_CONFIG } from '@/features/deepdive/game/config'
@@ -87,6 +88,8 @@ export function QuizResults({
     ),
   ]
   const Heading = compact ? 'h2' : 'h1'
+  // The submit button is gone, so focus the score (an expanded review result is left alone).
+  const headingRef = useFocusOnMount<HTMLHeadingElement>(!compact)
 
   return (
     <div className="space-y-6">
@@ -102,7 +105,9 @@ export function QuizResults({
         <p className="text-sm text-muted-foreground">{topicTitle}</p>
         <Heading
           id={`summary-${topicId}`}
-          className={cn('mt-1 font-semibold', compact ? 'text-xl' : 'text-2xl')}
+          ref={headingRef}
+          tabIndex={-1}
+          className={cn('mt-1 font-semibold outline-none', compact ? 'text-xl' : 'text-2xl')}
         >
           {outcome.correct} of {outcome.total} correct
         </Heading>
@@ -240,7 +245,11 @@ function XpPanel({ xp }: { xp: QuizOutcome['xp'] }) {
         <p className="text-sm text-muted-foreground">{xp.items[0].label}</p>
       )}
       <div className="mt-3 space-y-1">
-        <ProgressBar value={(into / span) * 100} />
+        <ProgressBar
+          value={(into / span) * 100}
+          label={`Level ${level} progress`}
+          valueText={`${toNext.toLocaleString()} XP to level ${level + 1}`}
+        />
         <p className="text-xs text-muted-foreground tabular-nums">
           Level {level} · {toNext.toLocaleString()} XP to level {level + 1}
         </p>

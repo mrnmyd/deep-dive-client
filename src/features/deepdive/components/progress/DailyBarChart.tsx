@@ -1,6 +1,7 @@
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { format } from 'date-fns'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { CardHeading } from '@/features/deepdive/components/ui-helpers'
 import { dayToDate } from '@/features/deepdive/game/day'
 import type { GameDay } from '@/features/deepdive/game/types'
 
@@ -36,7 +37,7 @@ export function DailyBarChart({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        <CardHeading>{title}</CardHeading>
         <p className="text-sm text-muted-foreground">{summary}</p>
       </CardHeader>
       <CardContent>

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
+import { CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
 export function PageHeader({
@@ -25,16 +26,33 @@ export function ProgressBar({
   value,
   className,
   fillClassName,
+  label,
+  valueText,
 }: {
   value: number
   className?: string
   fillClassName?: string
+  /** Names the bar for screen readers. Without one the bar is decorative. */
+  label?: string
+  /** Read instead of the percentage, e.g. "3 of 10". */
+  valueText?: string
 }) {
+  const percent = Math.min(100, Math.max(0, value))
+  const semantics = label
+    ? {
+        role: 'progressbar',
+        'aria-label': label,
+        'aria-valuemin': 0,
+        'aria-valuemax': 100,
+        'aria-valuenow': Math.round(percent),
+        ...(valueText ? { 'aria-valuetext': valueText } : {}),
+      }
+    : { 'aria-hidden': true }
   return (
-    <div className={cn('h-2 overflow-hidden rounded-full bg-muted', className)}>
+    <div className={cn('h-2 overflow-hidden rounded-full bg-muted', className)} {...semantics}>
       <div
         className={cn('h-full rounded-full transition-all', fillClassName ?? 'bg-primary')}
-        style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
+        style={{ width: `${percent}%` }}
       />
     </div>
   )
@@ -62,4 +80,12 @@ export function StatusBadge({
       {label}
     </span>
   )
+}
+
+/** A card title that is also a heading, so screen readers can jump between cards. */
+export function CardHeading({
+  level = 2,
+  ...props
+}: ComponentProps<typeof CardTitle> & { level?: 2 | 3 }) {
+  return <CardTitle role="heading" aria-level={level} {...props} />
 }

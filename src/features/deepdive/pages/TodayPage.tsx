@@ -2,9 +2,9 @@ import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, CheckCircle2, Circle, Flame, Snowflake } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { ROUTES } from '@/constants/routes.constant'
-import { ProgressBar } from '@/features/deepdive/components/ui-helpers'
+import { CardHeading, ProgressBar } from '@/features/deepdive/components/ui-helpers'
 import { syllabus } from '@/features/deepdive/data/syllabus'
 import { CATALOG } from '@/features/deepdive/game/catalog'
 import { GAME_CONFIG } from '@/features/deepdive/game/config'
@@ -71,9 +71,13 @@ function LevelCard() {
   return (
     <Card>
       <CardContent className="space-y-2 pt-6">
-        <p className="text-sm text-muted-foreground">Level</p>
+        <h2 className="text-sm text-muted-foreground">Level</h2>
         <p className="text-3xl font-semibold tabular-nums">{level}</p>
-        <ProgressBar value={(into / span) * 100} />
+        <ProgressBar
+          value={(into / span) * 100}
+          label={`Level ${level} progress`}
+          valueText={`${toNext.toLocaleString()} XP to level ${level + 1}`}
+        />
         <p className="text-xs text-muted-foreground">
           {total.toLocaleString()} XP · {toNext.toLocaleString()} to level {level + 1}
         </p>
@@ -87,7 +91,7 @@ function StreakCard() {
   return (
     <Card>
       <CardContent className="space-y-2 pt-6">
-        <p className="text-sm text-muted-foreground">Streak</p>
+        <h2 className="text-sm text-muted-foreground">Streak</h2>
         <p className="flex items-center gap-2 text-3xl font-semibold tabular-nums">
           <Flame className="h-6 w-6 text-amber-500" aria-hidden />
           {streak.current} {streak.current === 1 ? 'day' : 'days'}
@@ -117,7 +121,7 @@ function RankCard() {
   return (
     <Card>
       <CardContent className="space-y-2 pt-6">
-        <p className="text-sm text-muted-foreground">Rank</p>
+        <h2 className="text-sm text-muted-foreground">Rank</h2>
         <p className="text-3xl font-semibold">{RANK_LABELS[rank]}</p>
         <Link to={ROUTES.PROFILE} className="text-xs text-primary hover:underline">
           What the next rank needs
@@ -144,13 +148,13 @@ function RankAtRisk({ today }: { today: string }) {
 
   return (
     <section
-      role="alert"
+      aria-labelledby="rank-at-risk"
       className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
     >
-      <p className="flex items-center gap-2 font-medium">
+      <h2 id="rank-at-risk" className="flex items-center gap-2 font-medium">
         <AlertTriangle className="h-4 w-4" aria-hidden />
         Your {RANK_LABELS[rank.current]} rank is at risk
-      </p>
+      </h2>
       <p className="mt-1">
         You are below its requirements. Get back above them{' '}
         {daysLeft === 0 ? 'today' : `within ${daysLeft} day${daysLeft === 1 ? '' : 's'}`} to keep
@@ -191,7 +195,7 @@ function NextUpCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Next up</CardTitle>
+        <CardHeading>Next up</CardHeading>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
@@ -217,7 +221,7 @@ function QuestsCard({ today }: { today: string }) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>Today's quests</CardTitle>
+        <CardHeading>Today's quests</CardHeading>
         {items.length > 0 && (
           <span className="text-sm text-muted-foreground">
             {done} of {items.length} done
@@ -248,6 +252,8 @@ function QuestsCard({ today }: { today: string }) {
                   <div className="flex items-center gap-3">
                     <ProgressBar
                       value={(quest.progress / quest.target) * 100}
+                      label={questSlotLabel(quest.slot)}
+                      valueText={questProgressText(quest)}
                       className="flex-1"
                       fillClassName={quest.done ? 'bg-green-600' : undefined}
                     />
@@ -279,7 +285,7 @@ function ReviewsCard({ today }: { today: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Reviews due</CardTitle>
+        <CardHeading>Reviews due</CardHeading>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-3xl font-semibold tabular-nums">{ready.length}</p>

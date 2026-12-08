@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Circle } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { ROUTES } from '@/constants/routes.constant'
-import { PageHeader, ProgressBar } from '@/features/deepdive/components/ui-helpers'
+import { CardHeading, PageHeader, ProgressBar } from '@/features/deepdive/components/ui-helpers'
 import { CumulativeSolvedChart } from '@/features/deepdive/components/progress/CumulativeSolvedChart'
 import { DailyBarChart } from '@/features/deepdive/components/progress/DailyBarChart'
 import { HeatmapChart } from '@/features/deepdive/components/progress/HeatmapChart'
@@ -109,7 +109,7 @@ function RankLadder({ today }: { today: GameDay }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Rank</CardTitle>
+        <CardHeading>Rank</CardHeading>
       </CardHeader>
       <CardContent className="space-y-5">
         <ol className="flex flex-wrap gap-2" aria-label="Rank ladder">
@@ -132,9 +132,9 @@ function RankLadder({ today }: { today: GameDay }) {
 
         {next ? (
           <section aria-labelledby="next-rank">
-            <h2 id="next-rank" className="text-sm font-medium">
+            <h3 id="next-rank" className="text-sm font-medium">
               To reach {RANK_LABELS[next]}
-            </h2>
+            </h3>
             <ul className="mt-2 space-y-2">
               {checks.map((check) => (
                 <li key={check.label} className="flex items-start gap-2 text-sm">
@@ -193,7 +193,7 @@ function MasteryByPaper({ today }: { today: GameDay }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Mastery by paper</CardTitle>
+        <CardHeading>Mastery by paper</CardHeading>
         <p className="text-sm text-muted-foreground">Core topics only.</p>
       </CardHeader>
       <CardContent>
@@ -209,7 +209,10 @@ function MasteryByPaper({ today }: { today: GameDay }) {
                     {row.core}
                   </span>
                 </div>
-                <ProgressBar value={percent} />
+                <ProgressBar
+                  value={percent}
+                  label={`${paperTitles.get(row.paperId) ?? row.paperId} mastery`}
+                />
               </li>
             )
           })}

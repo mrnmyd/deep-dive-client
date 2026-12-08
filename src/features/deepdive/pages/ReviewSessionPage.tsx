@@ -13,6 +13,7 @@ import { dueText } from '@/features/deepdive/game/describe'
 import { dueReviews, nextReview, type DueReview } from '@/features/deepdive/game/selectors'
 import type { GameState } from '@/features/deepdive/game/types'
 import { useNow } from '@/features/deepdive/hooks/useNow'
+import { useFocusOnMount } from '@/features/deepdive/hooks/useFocusOnMount'
 import { useQuizBank } from '@/features/deepdive/hooks/useQuizBank'
 import { hasBank } from '@/features/deepdive/quiz/banks'
 import { hasSavedQuiz } from '@/features/deepdive/quiz/session'
@@ -66,12 +67,11 @@ export function ReviewSessionPage() {
     return (
       <Page>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <p className="text-sm text-muted-foreground">
-              Review {position + 1} of {queue.length}
-            </p>
-            <h1 className="text-lg font-semibold">{titleOf(review.topicId)}</h1>
-          </div>
+          <StepHeading
+            key={review.topicId}
+            step={`Review ${position + 1} of ${queue.length}`}
+            title={titleOf(review.topicId)}
+          />
           <Button
             variant="ghost"
             size="sm"
@@ -100,6 +100,19 @@ export function ReviewSessionPage() {
     <Page>
       <ReviewSummary finished={finished} skipped={skipped} />
     </Page>
+  )
+}
+
+/** Focused when it mounts, so each review is announced as it starts. */
+function StepHeading({ step, title }: { step: string; title: string }) {
+  const ref = useFocusOnMount<HTMLHeadingElement>()
+  return (
+    <div>
+      <p className="text-sm text-muted-foreground">{step}</p>
+      <h1 ref={ref} tabIndex={-1} className="text-lg font-semibold outline-none">
+        {title}
+      </h1>
+    </div>
   )
 }
 
@@ -220,12 +233,18 @@ function ReviewIntro({
 function ReviewSummary({ finished, skipped }: { finished: FinishedQuiz[]; skipped: string[] }) {
   const [open, setOpen] = useState<string | null>(null)
   const passed = finished.filter((entry) => entry.outcome.passed).length
+  const headingRef = useFocusOnMount<HTMLHeadingElement>()
   const earned = finished.reduce((sum, entry) => sum + entry.outcome.xp.earned, 0)
 
   return (
     <div className="space-y-6">
       <section className="rounded-xl border bg-card p-6" aria-labelledby="summary-title">
-        <h1 id="summary-title" className="text-2xl font-semibold">
+        <h1
+          id="summary-title"
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-2xl font-semibold outline-none"
+        >
           Reviews done
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">

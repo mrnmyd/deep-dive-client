@@ -169,7 +169,10 @@ Waves follow the path order (Game_Design §8). Optional topics come last.
 
 ## Phase 6 — Polish, ship, tune
 
-- [ ] **6.1** Accessibility pass on quiz and Today (keyboard-only quiz, screen-reader labels, reduced motion).
+- [x] **6.1** Accessibility pass on quiz and Today (keyboard-only quiz, screen-reader labels, reduced motion).
+
+  _Covered by tests: radio groups are one tab stop with arrow keys, order moves keep focus and are announced, focus moves to each new screen (first question, results, next review), progress bars and card headings are labelled. Reduced motion is a global CSS rule. Still to do by hand: one pass with VoiceOver._
+
 - [x] **6.2** Bundle check against the Technical_Design §10 targets.
 - [ ] **6.3** Deploy to Vercel; check Chrome, Firefox and Safari; export from one browser and import in another.
 - [ ] **6.4** Use it daily for two weeks. Record the numbers that felt wrong (quiz size, pass mark, XP pacing, quest sizes) and tune `game/config.ts`. Answer the open questions in Game_Design §13.

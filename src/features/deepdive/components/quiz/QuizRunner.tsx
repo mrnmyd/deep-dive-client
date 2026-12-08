@@ -17,13 +17,23 @@ type Props = {
   onAnswer: (questionId: string, answer: Answer) => void
   onIndex: (index: number) => void
   onSubmit: () => void
+  /** Focus the first question too, when the quiz replaces a Start button. */
+  focusFirst?: boolean
 }
 
 /**
  * Runs a quiz one question per screen (Game_Design §4.3). No answers are
  * shown until the whole quiz is submitted.
  */
-export function QuizRunner({ items, answers, index, onAnswer, onIndex, onSubmit }: Props) {
+export function QuizRunner({
+  items,
+  answers,
+  index,
+  onAnswer,
+  onIndex,
+  onSubmit,
+  focusFirst = false,
+}: Props) {
   const item = items[index]
   const total = items.length
   const isLast = index === total - 1
@@ -36,10 +46,10 @@ export function QuizRunner({ items, answers, index, onAnswer, onIndex, onSubmit 
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false
-      return
+      if (!focusFirst) return
     }
     headingRef.current?.focus()
-  }, [index])
+  }, [index, focusFirst])
 
   const goTo = (next: number) => {
     setConfirming(false)
@@ -91,7 +101,11 @@ export function QuizRunner({ items, answers, index, onAnswer, onIndex, onSubmit 
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <ProgressBar value={((index + 1) / total) * 100} />
+        <ProgressBar
+          value={((index + 1) / total) * 100}
+          label="Quiz progress"
+          valueText={`Question ${index + 1} of ${total}, ${total - unanswered} answered`}
+        />
         <nav aria-label="Questions" className="flex flex-wrap gap-1.5">
           {items.map(({ question }, position) => {
             const done = isAnswered(answers[question.id])

@@ -137,6 +137,7 @@ function QuizScreen({ topicId, mode }: { topicId: string; mode: QuizKind }) {
           topicId={topicId}
           kind={mode}
           bank={bank.bank}
+          focusFirst
           onFinished={(result) => {
             setFinished(result)
             window.scrollTo({ top: 0 })
