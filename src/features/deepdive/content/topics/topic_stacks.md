@@ -1,157 +1,227 @@
 # Stacks: expression evaluation, monotonic stack, min-stack
 
-A stack is a "last in, first out" container. Push to the top, pop from the top. That is all. The power comes from what you choose to push: a number, a character, an unresolved problem, an index. In interviews, stacks usually encode **the last thing you have not finished yet**.
+## In one line
+
+A stack is "last in, first out" (LIFO): you add and remove items only at the top. In interviews, a stack usually holds the work you have started but not finished yet.
+
+## Why interviewers ask this
+
+- Stacks solve nested problems: brackets, expressions, undo history and depth-first search.
+- The **monotonic stack** pattern turns many O(n²) "next greater" problems into O(n). Interviewers like it because it is not obvious.
+- It shows whether you know the right Java class: `ArrayDeque`, not the old `Stack`.
+
+## The basics
 
 ```mermaid
-flowchart TD
-  subgraph "Push 1, 2, 3 then pop"
-    P1["[]"] --> P2["[1]"] --> P3["[1, 2]"] --> P4["[1, 2, 3]"]
-    P4 --> P5["pop → 3"] --> P6["[1, 2]"]
-  end
+flowchart LR
+  A["[ ]"] -->|push 1| B["[1]"] -->|push 2| C["[1, 2]"] -->|push 3| D["[1, 2, 3]"] -->|pop gives 3| E["[1, 2]"]
 ```
 
-In Java: `Deque<Integer> stack = new ArrayDeque<>()` (do not use `Stack` — it is a legacy synchronized class).
+| Operation | What it does                  | Cost |
+| --------- | ----------------------------- | ---- |
+| `push(x)` | Put `x` on top                | O(1) |
+| `pop()`   | Remove and return the top     | O(1) |
+| `peek()`  | Return the top, do not remove | O(1) |
 
-## 1. Balanced parentheses
+In Java, use `Deque<Integer> stack = new ArrayDeque<>()`. The old `java.util.Stack` class extends `Vector`, locks on every call, and is slower.
 
-The classic stack problem: check if a string of `()`, `[]`, `{}` is balanced.
+## Balanced brackets
+
+**Problem:** check that every `(`, `[` and `{` is closed in the right order.
+
+The invariant: the stack holds the open brackets that are not closed yet. Each closing bracket must match the top.
 
 ```java
+// Valid brackets: O(n) time, O(n) space
 boolean isValid(String s) {
     Deque<Character> stack = new ArrayDeque<>();
-    Map<Character, Character> match = Map.of(')', '(', ']', '[', '}', '{');
     for (char c : s.toCharArray()) {
-        if (match.containsValue(c)) stack.push(c);
-        else if (stack.isEmpty() || stack.pop() != match.get(c)) return false;
+        switch (c) {
+            case '(' -> stack.push(')');   // push the closer we expect
+            case '[' -> stack.push(']');
+            case '{' -> stack.push('}');
+            default -> {
+                if (stack.isEmpty() || stack.pop() != c) return false;
+            }
+        }
     }
-    return stack.isEmpty();
+    return stack.isEmpty();   // nothing left open
 }
 ```
 
-The invariant: at every position, the stack holds the open brackets we have not yet closed. A close bracket must match the top.
+Pushing the expected closing bracket makes the check one comparison. The `char` comparison here is safe, because `c` is a primitive `char`.
 
-## 2. Expression evaluation
+## Expression evaluation
 
-Postfix expressions (`3 4 + 2 *`) are easy because operators come after their operands.
+### Postfix (Reverse Polish notation)
+
+In **postfix**, the operator comes after its two values: `3 4 + 2 *` means `(3 + 4) * 2`. A stack evaluates it in one pass.
 
 ```java
-int evalPostfix(String[] tokens) {
+// Evaluate postfix tokens like ["3", "4", "+", "2", "*"]
+int evalRPN(String[] tokens) {
     Deque<Integer> stack = new ArrayDeque<>();
-    for (String tok : tokens) {
-        if ("+-*/".contains(tok)) {
-            int b = stack.pop(), a = stack.pop();
-            switch (tok) {
-                case "+" -> stack.push(a + b);
-                case "-" -> stack.push(a - b);
-                case "*" -> stack.push(a * b);
-                case "/" -> stack.push(a / b);
-            }
-        } else {
-            stack.push(Integer.parseInt(tok));
+    for (String t : tokens) {
+        switch (t) {
+            case "+" -> stack.push(stack.pop() + stack.pop());
+            case "*" -> stack.push(stack.pop() * stack.pop());
+            case "-" -> { int b = stack.pop(), a = stack.pop(); stack.push(a - b); }
+            case "/" -> { int b = stack.pop(), a = stack.pop(); stack.push(a / b); }
+            default -> stack.push(Integer.parseInt(t));
         }
     }
     return stack.pop();
 }
 ```
 
-For infix (`3 + 4 * 2`) you need two stacks (operands and operators) plus precedence handling, or you convert infix to postfix first using the **shunting-yard algorithm**.
+For `-` and `/`, order matters. The first pop is the right-hand value.
 
-## 3. Monotonic stack — next greater element
+### Infix with precedence
 
-This is the most-tested stack pattern at senior level. The stack holds elements (or indices) in **increasing or decreasing** order. Whenever a new element breaks that order, pop until it fits — and **the popped elements know their answer**.
+**Infix** is normal notation, like `3 + 4 * 2`. There are two common ways to evaluate it:
 
-Problem: for each `nums[i]`, find the next element to its right that is larger than `nums[i]`. Return `-1` if none.
+- **Two stacks:** one for numbers and one for operators. Before you push an operator, apply any operators on the stack with higher or equal precedence.
+- **Shunting-yard:** first convert infix to postfix, then evaluate the postfix.
+
+For a calculator with only `+`, `-` and brackets, keep a running result and a sign. Push both on a stack when you see `(`, and pop them at `)`.
+
+## Monotonic stack
+
+A **monotonic stack** keeps its items in increasing or decreasing order. When a new item breaks the order, you pop until the order holds again. Each popped item has just found its answer.
+
+**Problem:** for each element, find the next element to its right that is bigger. Use `-1` if there is none.
 
 ```java
+// Next greater element: O(n) time, O(n) space
 int[] nextGreater(int[] nums) {
-    int n = nums.length;
-    int[] result = new int[n];
+    int[] result = new int[nums.length];
     Arrays.fill(result, -1);
-    Deque<Integer> stack = new ArrayDeque<>();  // stack of indices
-    for (int i = 0; i < n; i++) {
+    Deque<Integer> stack = new ArrayDeque<>();   // indexes; values decrease
+    for (int i = 0; i < nums.length; i++) {
         while (!stack.isEmpty() && nums[stack.peek()] < nums[i]) {
-            int idx = stack.pop();
-            result[idx] = nums[i];
+            result[stack.pop()] = nums[i];   // nums[i] is its next greater
         }
         stack.push(i);
     }
-    return result;
+    return result;   // items left on the stack keep -1
 }
 ```
 
-Walk through `[2, 1, 3]`:
+Trace for `[2, 1, 3]`:
 
-```mermaid
-flowchart LR
-  S1["i=0  nums[i]=2  stack=[]  push → stack=[0]"] --> S2["i=1  nums[i]=1  1<2  push → stack=[0, 1]"]
-  S2 --> S3["i=2  nums[i]=3  3>1 pop idx=1 result[1]=3  3>2 pop idx=0 result[0]=3  push → stack=[2]"]
-  S3 --> S4["end  result=[3, 3, -1]"]
-```
+| i   | nums[i] | Action                                     | Stack (indexes) |
+| --- | ------- | ------------------------------------------ | --------------- |
+| 0   | 2       | Push 0                                     | [0]             |
+| 1   | 1       | 1 is smaller than 2, so push 1             | [0, 1]          |
+| 2   | 3       | Pop 1 (answer 3), pop 0 (answer 3), push 2 | [2]             |
 
-The same skeleton solves: previous-smaller, daily temperatures, stock span, largest rectangle in histogram, trapping rain water, online min/max queries.
+Result: `[3, 3, -1]`.
 
-**Why it is `O(n)`**: every index is pushed once and popped at most once. The inner `while` looks scary but does not break the linear bound.
+**Why it is O(n):** each index is pushed once and popped at most once. The inner `while` loop does at most `n` pops in total.
 
-## 4. Min-stack — `getMin` in `O(1)`
+### The same pattern solves
 
-The problem: a stack that supports `push`, `pop`, `top`, and `getMin`, all in `O(1)`.
+| Problem                        | Stack order | What a pop means                           |
+| ------------------------------ | ----------- | ------------------------------------------ |
+| Daily temperatures             | Decreasing  | Days until a warmer day                    |
+| Next smaller element           | Increasing  | The current item is its next smaller       |
+| Stock span                     | Decreasing  | Count of earlier days with a lower price   |
+| Largest rectangle in histogram | Increasing  | The popped bar's widest rectangle is known |
+| Trapping rain water            | Decreasing  | Water is trapped above the popped bar      |
 
-The trick: each entry stores the value **and the running minimum at that moment**.
+Store **indexes**, not values, when you need distances or widths.
+
+## Min-stack
+
+**Problem:** build a stack with `push`, `pop`, `top` and `getMin`, all O(1).
+
+The trick: each entry stores its value and the minimum of the stack at the time it was pushed.
 
 ```java
+// Min-stack: every entry remembers the minimum below it
 class MinStack {
-    private final Deque<int[]> stack = new ArrayDeque<>();  // [value, currentMin]
+    private record Entry(int val, int min) {}
+    private final Deque<Entry> stack = new ArrayDeque<>();
 
     public void push(int val) {
-        int min = stack.isEmpty() ? val : Math.min(val, stack.peek()[1]);
-        stack.push(new int[] { val, min });
+        int min = stack.isEmpty() ? val : Math.min(val, stack.peek().min());
+        stack.push(new Entry(val, min));
     }
     public void pop() { stack.pop(); }
-    public int top() { return stack.peek()[0]; }
-    public int getMin() { return stack.peek()[1]; }
+    public int top() { return stack.peek().val(); }
+    public int getMin() { return stack.peek().min(); }
 }
 ```
 
-A second stack of minimums works too. Both are `O(n)` extra space.
+A second stack that only holds minimums also works. Both use O(n) extra space in the worst case.
 
-## 5. Recursion is a stack
+## Recursion uses a stack
 
-Every recursive call pushes a frame on the call stack: locals, return address, parameters. Converting recursion to iteration almost always means **manually maintaining your own stack**. This is how you avoid stack-overflow errors on deep trees.
+Each recursive call adds a **frame** to the call stack, with its parameters and local variables. Very deep recursion causes `StackOverflowError`.
+
+To avoid that, replace recursion with your own stack:
 
 ```java
-// Iterative DFS — manual stack
-void dfs(Node root) {
-    Deque<Node> stack = new ArrayDeque<>();
+// Iterative pre-order DFS with an explicit stack
+void preorder(TreeNode root) {
+    if (root == null) return;
+    Deque<TreeNode> stack = new ArrayDeque<>();
     stack.push(root);
     while (!stack.isEmpty()) {
-        Node node = stack.pop();
-        process(node);
+        TreeNode node = stack.pop();
+        visit(node);
         if (node.right != null) stack.push(node.right);
-        if (node.left != null) stack.push(node.left);  // pushed last → popped first
+        if (node.left != null) stack.push(node.left);   // popped first
     }
 }
 ```
+
+## Queue with two stacks
+
+- Push goes onto the `in` stack.
+- To pop, if `out` is empty, move all items from `in` to `out`. This reverses their order. Then pop from `out`.
+- Each item moves at most once, so every operation is amortised O(1).
 
 ## Common mistakes
 
-- **Using Java's `java.util.Stack`**. It extends `Vector` and is synchronized. Slower than `ArrayDeque` and not recommended in modern code.
-- **Pushing values when you needed to push indices**. For monotonic-stack problems where the answer is "what index does this resolve to," push indices and look up values when needed.
-- **Popping from an empty stack**. Always check `isEmpty()` before pop in problems with malformed input.
-- **Forgetting to drain the stack at the end**. After the main loop, items still on the stack often need their answer set to a default (`-1`, `n`, etc.) because no future element resolved them.
+- **Using `java.util.Stack`.** Use `ArrayDeque`, which is faster and has no locking.
+- **Pushing values when you need indexes.** Widths and distances need indexes.
+- **Popping from an empty stack.** Check `isEmpty()` first, especially for bad input like `")("`.
+- **Forgetting items left on the stack.** After the loop, they still need a default answer, like `-1`.
+- **Wrong operand order for `-` and `/`.** The first pop is the right-hand value.
+- **Comparing `Character` or `Integer` objects with `==`.** It compares references. Use primitives or `equals`.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: Why is the monotonic-stack pattern `O(n)` even with a nested `while` loop?_
-A: Each index is pushed exactly once and popped at most once across the entire run. The total work in the inner `while` summed across all outer iterations is bounded by `n`. So total work is `O(n)`, not `O(n²)`.
+_Q: Why is a monotonic stack O(n) when it has a nested loop?_
+A: Each index is pushed exactly once and popped at most once. So across the whole run, the inner loop does at most `n` pops in total. The total work is O(n), not O(n²). I explain this as amortised cost: one push and one pop per element.
 
-_Q: When would you reach for a stack instead of a queue?_
-A: Whenever order of resolution matters and the most recently seen item should be processed first. Examples: parsing nested structures (HTML, JSON, parentheses), undo history, depth-first search, expression evaluation, backtracking.
+_Q: How do you check balanced brackets?_
+A: I scan the string and push the expected closing bracket for each opening one. For a closing bracket, I check that the stack is not empty and that the top matches. At the end, the stack must be empty. This is O(n) time and O(n) space.
 
-_Q: How would you implement a queue using two stacks?_
-A: Two stacks `in` and `out`. Push goes to `in`. Pop transfers everything from `in` to `out` (only when `out` is empty), then pops from `out`. Each element moves between stacks at most once, so amortized `O(1)`.
+_Q: How would you design a stack with O(1) `getMin`?_
+A: Each entry stores its value and the minimum at the time of the push. The new minimum is the smaller of the new value and the minimum below it. Then `getMin` just reads the top entry. Popping restores the old minimum automatically, because it is stored in the entry below.
 
-_Q: Walk me through trapping rain water with a stack._
-A: Maintain a decreasing monotonic stack of indices by height. When you see a height taller than the stack top, you have a "valley." Pop the top as the floor, peek at the new top as the left wall, and the current index is the right wall. Trapped water above the floor is `min(left, right) - floor` times the width.
+_Q: How do you solve trapping rain water with a stack?_
+A: I keep a stack of indexes with decreasing heights. When I see a bar taller than the top, the top is a valley floor, so I pop it. The new top is the left wall, and the current bar is the right wall. The water above that floor is the smaller wall height minus the floor height, times the distance between the walls.
 
-_Q: What is the difference between `ArrayDeque` and `LinkedList` as a stack?_
-A: `ArrayDeque` uses a resizable circular array. Better cache locality, no per-element allocation overhead, faster in practice for almost every workload. `LinkedList` allocates a node per push. Use `ArrayDeque`.
+_Q: How do you build a queue from two stacks?_
+A: New items go onto an input stack. To remove an item, I first check the output stack, and if it is empty, I move all items from input to output. Moving reverses the order, so the oldest item is on top. Each item moves only once, so each operation is amortised O(1).
+
+_Q: Why should you not use `java.util.Stack`?_
+A: It extends `Vector`, so every method is synchronised, which adds locking cost. It also exposes index-based methods that break the stack idea. `ArrayDeque` is faster and is the class the Java docs recommend. I use `push`, `pop` and `peek` on a `Deque`.
+
+## Words to know
+
+| Term                 | Meaning                                                         |
+| -------------------- | --------------------------------------------------------------- |
+| Stack                | A last in, first out (LIFO) collection.                         |
+| Push / pop / peek    | Add to the top / remove from the top / look at the top.         |
+| `ArrayDeque`         | Java's fast, array-based stack and queue class.                 |
+| Postfix              | Notation where the operator comes after its values.             |
+| Infix                | Normal notation, with the operator between its values.          |
+| Shunting-yard        | An algorithm that converts infix to postfix.                    |
+| Monotonic stack      | A stack that keeps its items in increasing or decreasing order. |
+| Min-stack            | A stack that returns its minimum in O(1).                       |
+| Call stack           | The stack of frames for active method calls.                    |
+| `StackOverflowError` | The Java error when the call stack is too deep.                 |
