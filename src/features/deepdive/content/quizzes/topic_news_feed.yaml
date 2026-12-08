@@ -1,0 +1,360 @@
+topic: topic_news_feed
+status: draft
+questions:
+  - id: fanout-write-meaning
+    type: single
+    difficulty: recall
+    source: two-ways-to-build-a-feed
+    prompt: What does **fan-out on write** mean?
+    choices:
+      - When someone posts, the post id is written into each follower's feed list
+      - When someone opens the app, the feed is built from every followed author's posts
+      - Posts are written to many databases for backup
+      - Each follower writes a copy of the post
+    answer: 0
+    explanation: |
+      Posting costs one write per follower, and reading is one fast read of a ready list. Fan-out on
+      read is the opposite.
+
+  - id: delay-ok
+    type: single
+    difficulty: recall
+    source: requirements
+    prompt: Which non-functional requirement makes background fan-out acceptable?
+    choices:
+      - A short delay of a few seconds before a new post appears in feeds is fine
+      - The feed must load in under 300 ms
+      - There are 50 million daily users
+      - Users can follow other users
+    answer: 0
+    explanation: |
+      Because feeds may lag a little, posting can return at once and workers fan out from a queue.
+
+  - id: snowflake-fill
+    type: fill
+    difficulty: recall
+    source: feed-storage
+    prompt: A unique id that also sorts by creation time, often used for post ids, is called a ____ id.
+    accept: ['Snowflake']
+    explanation: |
+      Sorting by id is then the same as sorting by time, which makes the feed tables simple.
+
+  - id: cursor-paging
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is **cursor paging**?
+    choices:
+      - Asking for "items after X" instead of page numbers
+      - Showing a mouse cursor while the page loads
+      - Loading all items at once
+      - Paging through items in random order
+    answer: 0
+    explanation: |
+      New posts arrive all the time, so page numbers would shift and show duplicates.
+
+  - id: ranking-stages
+    type: order
+    difficulty: recall
+    source: ranking
+    prompt: Put the two stages of a ranked feed in order, with what comes before and after.
+    choices:
+      - Collect a few hundred recent candidate posts from the feed list and celebrity posts
+      - Score each candidate with a model using recency, interaction with the author and engagement
+      - Return one page of the highest-scoring posts with a cursor
+    explanation: |
+      Candidate generation keeps the model's work small. The model itself is its own system, with a
+      feature store and an inference service.
+
+  - id: hybrid-rule
+    type: single
+    difficulty: recall
+    source: hybrid-design
+    prompt: In the hybrid design, which authors use fan-out on read?
+    choices:
+      - Authors with very many followers, above a threshold like about 10,000
+      - Authors who post rarely
+      - New users
+      - Every author on weekends
+    answer: 0
+    explanation: |
+      Normal authors use fan-out on write. Celebrity posts are merged in when a follower opens the
+      feed.
+
+  - id: kafka-absorbs
+    type: single
+    difficulty: recall
+    source: edge-cases
+    prompt: What happens when a burst of posts arrives at once?
+    choices:
+      - Kafka absorbs it; fan-out lag grows for a short time, and feeds catch up
+      - Posts are rejected until the burst passes
+      - Every feed is rebuilt from scratch
+      - Followers see the posts in random order
+    answer: 0
+    explanation: |
+      The queue decouples posting from fan-out, so posting stays fast during spikes.
+
+  - id: real-load
+    type: single
+    difficulty: apply
+    source: estimates
+    prompt: 'There are 300 posts per second, and users follow 200 accounts on average. What is the real write load to think about?'
+    choices:
+      - About 60,000 feed writes per second, from fan-out
+      - 300 writes per second, the posts themselves
+      - 200 writes per second
+      - 6,000 writes per second
+    answer: 0
+    explanation: |
+      300 × 200 = 60,000. The posts are a small load; the fan-out is the real question.
+
+  - id: team-app
+    type: single
+    difficulty: apply
+    source: two-ways-to-build-a-feed
+    prompt: 'A company app has 200,000 users. Nobody has more than 2,000 followers, and people open the feed 30 times a day. Which approach fits?'
+    choices:
+      - Fan-out on write, because reads are frequent and no author has a huge audience
+      - Fan-out on read, because it has cheaper posts
+      - The hybrid design with a celebrity path
+      - No feed lists; query the database with a join on every open
+    answer: 0
+    explanation: |
+      With no celebrities, push has no burst problem, and every open is one fast read of a ready list.
+
+  - id: celebrity-math
+    type: single
+    difficulty: apply
+    source: the-celebrity-problem
+    prompt: An account with 20 million followers posts 10 times a day. With pure fan-out on write, how many feed writes does it cause per day?
+    choices:
+      - 200 million
+      - 20 million
+      - 2 million
+      - '10'
+    answer: 0
+    explanation: |
+      20 million × 10. And each post arrives as a burst of millions of writes.
+
+  - id: pure-read-bad
+    type: single
+    difficulty: apply
+    source: the-celebrity-problem
+    prompt: Why not just use fan-out on read for everyone?
+    choices:
+      - Every feed open would read and merge posts from hundreds of authors, which is slow at 18,000 opens per second
+      - Fan-out on read loses posts
+      - Fan-out on read can't show celebrity posts
+      - Fan-out on read needs more storage than fan-out on write
+    answer: 0
+    explanation: |
+      The read path is the hot path. The hybrid keeps it to one list plus a few cached celebrity
+      lists.
+
+  - id: open-steps
+    type: single
+    difficulty: apply
+    source: opening-the-feed
+    prompt: In the hybrid design, what does the feed service do when a user opens the app?
+    choices:
+      - Reads the user's feed list and the followed celebrities' recent posts, merges and filters them, loads bodies in one batch, ranks and returns a page with a cursor
+      - Reads every followed author's full post history
+      - Waits for fan-out workers to build the feed now
+      - Returns the global top 100 posts
+    answer: 0
+    explanation: |
+      The celebrity lists are hot and cached, so the merge stays small.
+
+  - id: ids-not-bodies
+    type: single
+    difficulty: apply
+    source: feed-storage
+    prompt: Why do feed lists hold post ids instead of full post bodies?
+    code:
+      lang: sql
+      text: |
+        CREATE TABLE feed (
+          user_id uuid, post_id bigint, author_id uuid,
+          PRIMARY KEY ((user_id), post_id)
+        ) WITH CLUSTERING ORDER BY (post_id DESC);
+    choices:
+      - Ids are tiny, so lists fit in Redis, and an edit or delete changes one row instead of millions
+      - Post bodies can't be stored in Cassandra
+      - Ids load faster than bodies over the network
+      - Bodies would make the feed unsortable
+    answer: 0
+    explanation: |
+      The cost is one batch lookup for bodies, which is cheap because popular posts are cached.
+
+  - id: redis-memory
+    type: single
+    difficulty: apply
+    source: hot-feeds-in-redis
+    prompt: 30 million active users each have a feed list of 300 post ids of 8 bytes. About how much memory is that, before Redis overhead?
+    choices:
+      - About 72 GB
+      - About 7.2 GB
+      - About 720 GB
+      - About 72 TB
+    answer: 0
+    explanation: |
+      30 million × 300 × 8 bytes = 72 billion bytes. A small Redis cluster handles that.
+
+  - id: inactive-users
+    type: single
+    difficulty: apply
+    source: hot-feeds-in-redis
+    prompt: A user hasn't opened the app in six months. What happens to their feed list?
+    choices:
+      - They have no list; it's built on demand when they return
+      - Fan-out keeps writing to it every day
+      - Their account is deleted
+      - They see an empty feed forever
+    answer: 0
+    explanation: |
+      Building lists for inactive users is work that is never read.
+
+  - id: async-fanout
+    type: single
+    difficulty: apply
+    source: high-level-design
+    prompt: When does the post request return to the author?
+    choices:
+      - As soon as the post is saved and the "new post" event is sent; fan-out runs in background workers
+      - After every follower's feed has been updated
+      - After the ranking model scores the post
+      - After the first follower reads it
+    answer: 0
+    explanation: |
+      Doing fan-out inside the request would make posting slow, especially for authors near the
+      threshold.
+
+  - id: new-follow
+    type: single
+    difficulty: apply
+    source: edge-cases
+    prompt: A user follows a new account. What happens to that account's old posts?
+    choices:
+      - They aren't copied into the feed; only new posts fan out, and the next open may merge a few recent ones
+      - All of them are copied into the feed at once
+      - The user's whole feed is rebuilt
+      - The user must refresh the page to see them
+    answer: 0
+    explanation: |
+      Copying history is expensive and usually stale. The profile page still shows everything.
+
+  - id: edge-handling
+    type: multi
+    difficulty: apply
+    source: edge-cases
+    prompt: Which edge cases are handled at read time, when the feed is opened? Select all that apply.
+    choices:
+      - Posts from an author the user just unfollowed
+      - Deleted posts
+      - Posts from blocked authors
+      - A new post from a normal author the user follows
+    answer: [0, 1, 2]
+    explanation: |
+      Filtering at read time is cheap and correct right away. A normal author's new post is already in
+      the list from fan-out on write.
+
+  - id: scale-workers
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you scale the fan-out workers?" Which answer is strongest?'
+    choices:
+      - Workers in one consumer group share the Kafka partitions; I watch consumer lag and add workers up to the partition count; big authors near the threshold go to a separate topic so they don't delay normal posts; workers write in batches
+      - Run one worker per user
+      - Fan out inside the post service to skip the queue
+      - Add more partitions to the Redis cluster
+    answer: 0
+    explanation: |
+      The strong answer covers the scaling unit, the signal to watch, isolation of heavy work and write
+      efficiency.
+
+  - id: everyone-push
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A feed uses fan-out on write for every author. Each time a pop star posts, feed updates for everyone else lag by 20 minutes. Why?'
+    choices:
+      - One post creates millions of writes that fill the queue ahead of normal posts; use fan-out on read for authors above a threshold
+      - Kafka is too slow for feeds
+      - The pop star's posts are too long
+      - Redis can't store that many feeds
+    answer: 0
+    explanation: |
+      This is the celebrity problem. A separate path for huge authors removes the burst.
+
+  - id: page-numbers
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Users scrolling their feed see the same post twice on pages 2 and 3. The API uses `?page=3`. What is the cause?
+    choices:
+      - New posts arrived at the top and shifted every page; use cursor paging, "after post id X"
+      - The database returned duplicate rows
+      - The ranking model is random
+      - The client cached page 2
+    answer: 0
+    explanation: |
+      With a cursor, the next page always starts after the last item seen, whatever arrives at the top.
+
+  - id: unbounded-lists
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Feed storage grows by terabytes every month, though most users only scroll the first two pages. What is the fix?'
+    choices:
+      - Keep only the newest few hundred ids per user; older pages come from the authors' posts
+      - Buy more storage
+      - Compress the post ids
+      - Delete posts older than a week
+    answer: 0
+    explanation: |
+      Feed lists are a cache of recent items, not an archive.
+
+  - id: interview-breaks
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When does fan-out on write break?" Which answer is strongest?'
+    choices:
+      - When one author has millions of followers; each post becomes millions of feed writes in a burst, uneven and wasted for followers who never open the app; so I switch to fan-out on read above a follower threshold
+      - When there are more than 1,000 users
+      - When posts contain images
+      - It never breaks if you use Kafka
+    answer: 0
+    explanation: |
+      The strong answer names the breaking case, why it hurts, and the fix.
+
+  - id: interview-ids
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why store post ids and not full posts in the feed?" Which answer is strongest?'
+    choices:
+      - Ids are a few bytes, so lists stay small and fit in Redis; an edit or delete changes one row, not millions; bodies are loaded in a batch, mostly from cache; the trade-off is one extra cheap lookup
+      - Because full posts are private
+      - Because Redis can only store numbers
+      - Because it makes ranking unnecessary
+    answer: 0
+    explanation: |
+      The strong answer gives the benefits and admits the cost.
+
+  - id: interview-ranking
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How would you add ranking?" Which answer is strongest?'
+    choices:
+      - Keep the pipeline and add two read-time stages; collect a few hundred candidates from the feed list and celebrity posts, then score them with a model using recency, interaction with the author and engagement; start simple and measure
+      - Sort by the number of likes only
+      - Rank every post on the platform for every user
+      - Let users sort the feed themselves
+    answer: 0
+    explanation: |
+      The strong answer limits the work with candidates and treats ranking as something to measure and
+      improve.
