@@ -220,6 +220,7 @@ function ReviewIntro({
 function ReviewSummary({ finished, skipped }: { finished: FinishedQuiz[]; skipped: string[] }) {
   const [open, setOpen] = useState<string | null>(null)
   const passed = finished.filter((entry) => entry.outcome.passed).length
+  const earned = finished.reduce((sum, entry) => sum + entry.outcome.xp.earned, 0)
 
   return (
     <div className="space-y-6">
@@ -233,6 +234,7 @@ function ReviewSummary({ finished, skipped }: { finished: FinishedQuiz[]; skippe
             : `${passed} of ${finished.length} passed.`}
           {skipped.length > 0 &&
             ` ${skipped.length} skipped; ${skipped.length === 1 ? 'it stays' : 'they stay'} due.`}
+          {earned > 0 && ` +${earned.toLocaleString()} XP.`}
         </p>
       </section>
 
@@ -256,7 +258,10 @@ function ReviewSummary({ finished, skipped }: { finished: FinishedQuiz[]; skippe
                   <span className="block text-sm font-medium">{titleOf(entry.topicId)}</span>
                   <span className="block text-xs text-muted-foreground">
                     {entry.outcome.correct} of {entry.outcome.total} ·{' '}
-                    {entry.outcome.lines.map((line) => line.text).join(' ')}
+                    {[
+                      ...entry.outcome.lines.map((line) => line.text),
+                      ...(entry.outcome.xp.earned > 0 ? [`+${entry.outcome.xp.earned} XP.`] : []),
+                    ].join(' ')}
                   </span>
                 </span>
                 <ChevronDown

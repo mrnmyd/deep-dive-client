@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { buildCatalog } from './catalog'
-import { describeEffects, dueText, questProgressText, questText } from './describe'
+import { describeEffects, dueText, questProgressText, questText, xpBreakdown } from './describe'
 import type { Quest } from './types'
 
 const catalog = buildCatalog([])
@@ -78,5 +78,24 @@ describe('quest wording', () => {
   test('progress shows minutes where the goal is time', () => {
     expect(questProgressText(quest({ kind: 'learn', minutes: 30 }, 30, 12))).toBe('12 / 30 min')
     expect(questProgressText(quest({ kind: 'pass-reviews', count: 3 }, 3, 1))).toBe('1 / 3')
+  })
+})
+
+describe('xpBreakdown', () => {
+  test('totals the XP effects in award order and ignores the rest', () => {
+    expect(
+      xpBreakdown([
+        { type: 'xp', id: 'clear:a', amount: 20, label: 'Topic cleared' },
+        { type: 'level-up', level: 2 },
+        { type: 'xp', id: 'quest:x:learn', amount: 15, label: 'Learn quest' },
+      ])
+    ).toEqual({
+      earned: 35,
+      items: [
+        { amount: 20, label: 'Topic cleared' },
+        { amount: 15, label: 'Learn quest' },
+      ],
+    })
+    expect(xpBreakdown([{ type: 'streak-reset' }])).toEqual({ earned: 0, items: [] })
   })
 })

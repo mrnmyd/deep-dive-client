@@ -123,6 +123,19 @@ export function describeEffects(
   return lines
 }
 
+export type XpBreakdown = {
+  earned: number
+  items: Array<{ amount: number; label: string }>
+}
+
+/** The XP effects of one action, totalled, in the order they were awarded. */
+export const xpBreakdown = (effects: GameEffect[]): XpBreakdown => {
+  const items = effects.flatMap((effect) =>
+    effect.type === 'xp' ? [{ amount: effect.amount, label: effect.label }] : []
+  )
+  return { earned: items.reduce((sum, item) => sum + item.amount, 0), items }
+}
+
 /** A one-line summary for a toast: "+6 XP · Learn quest done". Empty when nothing happened. */
 export const effectsSummary = (effects: GameEffect[]): string => {
   const xp = effects.reduce((sum, effect) => sum + (effect.type === 'xp' ? effect.amount : 0), 0)

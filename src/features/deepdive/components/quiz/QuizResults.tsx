@@ -4,7 +4,10 @@ import { BookOpen, CheckCircle2, Sparkles, XCircle } from 'lucide-react'
 import { FlagButton } from '@/features/deepdive/components/quiz/FlagButton'
 import { QuizCode, QuizText } from '@/features/deepdive/components/quiz/QuizText'
 import { useTopicStudyGuide } from '@/features/deepdive/hooks/useTopicStudyGuide'
-import type { OutcomeLine } from '@/features/deepdive/game/describe'
+import { ProgressBar } from '@/features/deepdive/components/ui-helpers'
+import { GAME_CONFIG } from '@/features/deepdive/game/config'
+import type { OutcomeLine, XpBreakdown } from '@/features/deepdive/game/describe'
+import { levelProgress } from '@/features/deepdive/game/xp'
 import type { QuestionResult, QuizKind } from '@/features/deepdive/game/types'
 import { describeAnswer, describeCorrect, type AnswerText } from '@/features/deepdive/quiz/answer'
 import type { Answer } from '@/features/deepdive/quiz/score'
@@ -21,7 +24,10 @@ export type QuizOutcome = {
   passed: boolean
   correct: number
   total: number
+  /** Everything but XP, which `xp` carries. */
   lines: OutcomeLine[]
+  /** XP earned by this quiz, and the total right after it. */
+  xp: XpBreakdown & { total: number }
 }
 
 type Props = {
@@ -120,6 +126,7 @@ export function QuizResults({
             ))}
           </ul>
         )}
+        {outcome.xp.earned > 0 && <XpPanel xp={outcome.xp} />}
         {!outcome.passed && missedSections.length > 0 && (
           <div className="mt-4">
             <p className="text-sm font-medium">Sections to re-read</p>
@@ -210,6 +217,34 @@ function AnswerBlock({ text, tone }: { text: AnswerText; tone: 'right' | 'wrong'
           ))}
         </List>
       )}
+    </div>
+  )
+}
+
+/** XP earned, what for, and how far into the level it leaves you. */
+function XpPanel({ xp }: { xp: QuizOutcome['xp'] }) {
+  const { level, into, span, toNext } = levelProgress(xp.total, GAME_CONFIG)
+  return (
+    <div className="mt-4 rounded-lg border bg-background/60 p-4">
+      <p className="text-lg font-semibold tabular-nums">+{xp.earned.toLocaleString()} XP</p>
+      {xp.items.length > 1 && (
+        <ul className="mt-1 space-y-0.5 text-sm text-muted-foreground" aria-label="XP earned">
+          {xp.items.map((item, position) => (
+            <li key={position} className="tabular-nums">
+              +{item.amount} · {item.label}
+            </li>
+          ))}
+        </ul>
+      )}
+      {xp.items.length === 1 && (
+        <p className="text-sm text-muted-foreground">{xp.items[0].label}</p>
+      )}
+      <div className="mt-3 space-y-1">
+        <ProgressBar value={(into / span) * 100} />
+        <p className="text-xs text-muted-foreground tabular-nums">
+          Level {level} · {toNext.toLocaleString()} XP to level {level + 1}
+        </p>
+      </div>
     </div>
   )
 }

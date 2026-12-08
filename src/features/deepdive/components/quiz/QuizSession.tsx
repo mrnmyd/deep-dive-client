@@ -4,7 +4,7 @@ import type { QuizOutcome } from '@/features/deepdive/components/quiz/QuizResult
 import { CATALOG } from '@/features/deepdive/game/catalog'
 import { GAME_CONFIG } from '@/features/deepdive/game/config'
 import { gameDay } from '@/features/deepdive/game/day'
-import { describeEffects } from '@/features/deepdive/game/describe'
+import { describeEffects, xpBreakdown } from '@/features/deepdive/game/describe'
 import type { GameEffect, QuestionResult, QuizKind } from '@/features/deepdive/game/types'
 import type { Answer } from '@/features/deepdive/quiz/score'
 import type { QuizBank } from '@/features/deepdive/quiz/schema'
@@ -106,7 +106,12 @@ export function QuizSession({ topicId, kind, bank, onFinished }: Props) {
         passed: scored?.passed ?? false,
         correct,
         total: results.length,
-        lines: describeEffects(effects, { today: gameDay(now), catalog: CATALOG }),
+        // XP is shown in its own panel, so it's left out of the lines.
+        lines: describeEffects(
+          effects.filter((effect) => effect.type !== 'xp'),
+          { today: gameDay(now), catalog: CATALOG }
+        ),
+        xp: { ...xpBreakdown(effects), total: useGameStore.getState().game.xp.total },
       },
     })
   }
