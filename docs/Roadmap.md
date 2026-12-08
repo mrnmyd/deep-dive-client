@@ -1,0 +1,147 @@
+# DeepDive v3 — Roadmap
+
+What to build, in what order, and how each phase is judged done. Mark tasks `[x]` as they land; add a short note when the result isn't obvious.
+
+```mermaid
+flowchart LR
+  P0["0 · Foundations<br/>fix known bugs"] --> P2["2 · Quiz pipeline<br/>+ pilot banks"]
+  P1["1 · Content refresh<br/>fix + update pages"] --> P2
+  P2 --> P3["3 · Mastery engine"]
+  P3 --> P4["4 · Game layer"]
+  P2 --> P5["5 · All question banks<br/>(in waves, alongside 3–4)"]
+  P4 --> P6["6 · Polish, ship, tune"]
+  P5 --> P6
+```
+
+Phases 0 and 1 can run in parallel. Phase 5 (writing the remaining banks) runs alongside phases 3 and 4.
+
+---
+
+## Phase 0 — Foundations
+
+Fix what the December 2026 review found, so the game isn't built on wrong numbers.
+
+- [ ] **0.1 Game day.** Add `game/day.ts` (04:00 local boundary). Replace `todayKey()` in `utils/storage.ts` and the `toISOString().slice(0, 10)` calls in `utils/progress.ts`. Streak maths uses calendar days, not 24-hour steps.
+- [ ] **0.2 Honest timer.** Idle auto-pause stops the clock at the _last activity_, not when idleness is detected. Store `lastActivityAt` in the session (throttled). On load, or when the tab becomes visible again, a running session whose last activity is older than the idle limit is paused at that last activity. Sleep and closed tabs no longer count.
+- [ ] **0.3 Backup change check.** Hash only stored data (exclude `exportedAt` and `pt_backup_config`), so unchanged data isn't re-written every interval.
+- [ ] **0.4 Daily-log writes.** `useDailyLog` mutators build on the latest stored value (functional updates), so "mark done" no longer loses `topicsStudied`.
+- [ ] **0.5 Storage events.** `useLocalStorage` ignores `deepdive-storage` events for other keys.
+- [ ] **0.6 Lazy topic pages.** Switch `utils/study-content.ts` to lazy loading; the reader shows a short loading state. Main bundle drops by ~870 KB.
+- [ ] **0.7 Vitest.** Add Vitest + jsdom; first tests cover 0.1–0.4.
+- [ ] **0.8 Repo hygiene.** Add `.env` to `.gitignore` and untrack it (keep `.env.example`). Add `lint-staged`, `zod` and `yaml` as direct dependencies. Rewrite the root `README.md` for DeepDive (the template README moves out or is deleted, along with `README.ABOUT.md` and `README.SPRING-BOOT-EXCEPTION-HANDLER.md` if not needed).
+- [ ] **0.9 (Optional) Remove template leftovers** not used by any route: auth feature, admin/public layouts, form and table demos, unused stores and route constants.
+
+**Done when:** lint, typecheck, test and build pass; a manual check at 01:00 local logs minutes to the right day; a session left running over a closed lid logs only real minutes.
+
+---
+
+## Phase 1 — Content refresh
+
+Questions will be written from these pages, so the pages must be right first (Quiz_Authoring §1.5).
+
+### 1A. Known errors
+
+- [ ] `topic_networking_deep.md` — broken diagram (line ~51: `;` inside a message); TLS 1.3 diagram shows early data after Finished (0-RTT data travels with the ClientHello).
+- [ ] `topic_payments_deep.md` — broken diagram (line ~48: `;` inside a message).
+- [ ] `topic_multithreading.md` — `LinkedBlockingQueue` described as bounded; it is optionally bounded and unbounded by default (contradicts `topic_collections.md`).
+- [ ] `topic_caching.md` — "Cache-aside (read-through)" conflates two patterns; split them and explain the difference (Caffeine's `LoadingCache` is read-through).
+- [ ] `topic_ai_engineering.md` — chunker example says "recursive" and "tokens" but slices fixed-size characters.
+- [ ] `topic_star_method.md` — the strong example is ~130 words (~50 seconds spoken), not "110 seconds".
+- [ ] `topic_arrays_kadane.md` — remove the leftover draft sentence ("— wait, -2 > -3") in the walkthrough.
+
+### 1B. Out-of-date topics (as of December 2026)
+
+- [ ] **OWASP** (`topic_owasp_top10`) — move from the 2021 list to the 2025 edition.
+- [ ] **React** (`topic_react_engine`, `topic_react_hooks`, `topic_state_management`, `topic_react_patterns`) — React 19: Actions, `useActionState`, `useOptimistic`, `use()`, the React Compiler and what it means for `useMemo`/`useCallback`, Server Components at interview depth.
+- [ ] **Java** (`topic_modern_java`, `topic_multithreading`, `topic_jvm`) — Java 25 LTS: structured concurrency, scoped values, virtual-thread pinning changes, current GC defaults.
+- [ ] **Spring** (`topic_core_spring`, `topic_spring_security`, `topic_jpa_transactions`) — Spring Boot 3/4 and Spring Framework 7, `jakarta.*`, Spring Security's current configuration style.
+- [ ] **AI engineering** (`topic_ai_engineering`) — agents and tool use, MCP, evaluation practice, structured outputs; remove hard-coded model prices (they date quickly) in favour of how to reason about cost.
+
+### 1C. Coverage decisions (decide, then do or defer)
+
+- [ ] Paper 7 (Systems Fundamentals) has one topic; Papers 5 and 6 have five each, against 15–16 for Papers 1, 2 and 4. Add topics, or accept the imbalance?
+- [ ] The problem bank has 25 problems, all linked to 4 of the 16 DSA topics. Expand to cover trees, graphs, heaps, backtracking, DP, greedy and the rest (about 3–5 per topic)?
+
+**Done when:** 1A and 1B are merged, all 193 diagrams parse, and 1C is decided.
+
+The rest of the pages get an accuracy pass as their banks are drafted (phase 5): writing 20 questions from a page forces a careful read, and any error found is fixed in the page in the same change.
+
+---
+
+## Phase 2 — Quiz pipeline and pilot
+
+- [ ] **2.1** Zod schema in `quiz/schema.ts` matching Quiz_Authoring §3–4.
+- [ ] **2.2** `content.test.ts`: schema, file/topic match, ids, answer ranges, `source` slugs against real headings, composition warnings, mermaid parse check, coverage report.
+- [ ] **2.3** Pilot banks (draft → check code → validate → review): `topic_arrays_kadane` (DSA with code), `topic_react_hooks` (frontend, after 1B), `topic_caching` (system design), `topic_star_method` (behavioural).
+- [ ] **2.4** Review the pilots together and adjust Quiz_Authoring.md (question types, mix, size) before writing more.
+
+**Done when:** four reviewed banks pass validation and the authoring guide reflects what was learned.
+
+---
+
+## Phase 3 — Mastery engine
+
+- [ ] **3.1** `game/config.ts`, `game/types.ts`, `game/srs.ts` with tests.
+- [ ] **3.2** `game/reducer.ts` for `TOPIC_READING`, `TOPIC_READ_TO_END`, `QUIZ_COMPLETED` (mastery, stats, attempts; XP comes in phase 4), with scenario tests.
+- [ ] **3.3** `store/game.store.ts` (Zustand + persist to `pt_game`).
+- [ ] **3.4** `game/migrate.ts` (v2 → v3 per Game_Design §12), the `2 → 3` import step, `pt_game` in backups, import replaces instead of merging; tests with a v2 fixture.
+- [ ] **3.5** `quiz/load.ts`, `select.ts`, `score.ts` with tests.
+- [ ] **3.6** Quiz page: one question per screen, all six types, `sessionStorage` recovery, results with explanations, section links and flags; clear-retry cooldown.
+- [ ] **3.7** Review session page.
+- [ ] **3.8** Reader: replace "Mark done" with **Take the clear quiz / Practice**; state and stage in the header; state, due and rusty icons in the syllabus tree; `q` shortcut; route move to `/read`.
+
+**Done when:** on the four pilot topics you can read → clear → see the review come due the next game day → pass it → stage 2, and v2 data migrates as specified.
+
+---
+
+## Phase 4 — Game layer
+
+- [ ] **4.1** XP ledger and every rule in Game_Design §6.1 (`game/xp.ts`), levels, with tests including "same event twice pays once".
+- [ ] **4.2** Ranks, at-risk and demotion (`game/ranks.ts`) with tests.
+- [ ] **4.3** Daily quests per intensity (`game/quests.ts`) and `DAY_OPENED` handling.
+- [ ] **4.4** Streak and freezes (`game/streak.ts`).
+- [ ] **4.5** `recommend.ts`: path order and Next up.
+- [ ] **4.6** Session timer sends `FOCUS_MINUTES`; problems send `PROBLEM_SOLVED`.
+- [ ] **4.7** **Today** page (new home).
+- [ ] **4.8** **Profile** page: rank ladder and next-rank checklist, XP history, mastery by paper, 14-day review forecast, heatmap.
+- [ ] **4.9** Results screen effects: XP breakdown, level-up, rank change, topic mastered, quests completed.
+- [ ] **4.10** Settings: intensity, flagged-question list with export.
+
+**Done when:** a full simulated month (test fixture driving events day by day) produces the expected XP, level, rank, quests and streak, and the screens show it correctly.
+
+---
+
+## Phase 5 — All question banks
+
+Each wave: draft → check code → validate → fix page errors found → review → `status: reviewed`.
+
+| Wave | Paper                                                          | Topics | Status |
+| ---- | -------------------------------------------------------------- | ------ | ------ |
+| 1    | 1 · Data Structures & Algorithms                               | 16     | [ ]    |
+| 2    | 2 · Backend & Java                                             | 15     | [ ]    |
+| 3    | 3 · Frontend & React                                           | 9      | [ ]    |
+| 4    | 4 · System Design                                              | 16     | [ ]    |
+| 5    | 5, 6, 7 · DevOps/Cloud/AI, Senior Skills, Systems Fundamentals | 11     | [ ]    |
+
+(Pilot topics from 2.3 count toward their waves.)
+
+**Done when:** all 67 banks are `reviewed` and the content test reports no warnings.
+
+---
+
+## Phase 6 — Polish, ship, tune
+
+- [ ] **6.1** Accessibility pass on quiz and Today (keyboard-only quiz, screen-reader labels, reduced motion).
+- [ ] **6.2** Bundle check against the Technical_Design §10 targets.
+- [ ] **6.3** Deploy to Vercel; check Chrome, Firefox and Safari; export from one browser and import in another.
+- [ ] **6.4** Use it daily for two weeks. Record the numbers that felt wrong (quiz size, pass mark, XP pacing, quest sizes) and tune `game/config.ts`. Answer the open questions in Game_Design §13.
+- [ ] **6.5** Tag `v3.0.0`.
+
+---
+
+## Backlog (not planned yet)
+
+- Boss battles: timed mixed mock interview per module.
+- Skill-tree map of the papers.
+- Problem bank expansion (if deferred in 1C).
+- Optional AI mode for free-text answers (would need an API key and a small proxy).
