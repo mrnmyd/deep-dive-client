@@ -1,205 +1,258 @@
 # Backtracking: N-Queens, Sudoku, subset sum, rat in a maze
 
-Backtracking is **depth-first search through the space of partial solutions**, abandoning a branch the moment it cannot lead to a valid answer. It is the algorithmic spine of constraint problems: N-Queens, Sudoku, crosswords, scheduling, generating permutations and combinations.
+## In one line
 
-The mental model: build a tree of choices. At each node, you make one choice. If that choice violates a constraint, you do not recurse — you **prune**. If you reach a complete solution, you record it. Then you **undo** the choice and try the next one.
+Backtracking builds a solution one choice at a time. When a choice cannot lead to a valid answer, it undoes that choice and tries the next one.
+
+## Why interviewers ask this
+
+- "Generate all subsets, permutations or combinations" is a very common question family.
+- It tests clean recursion: choose, explore, undo. A missing undo step is an easy bug to spot.
+- Good **pruning** (cutting branches early) separates a slow answer from a fast one, and shows how you think about search.
+
+## The idea: a tree of choices
+
+Each level of recursion makes one choice. Each path from the root to a leaf is one candidate solution.
 
 ```mermaid
 flowchart TD
-  Root["{}"]
-  Root --> A["{1}"]
-  Root --> B["{2}"]
-  Root --> C["{3}"]
-  A --> AB["{1,2}"]
-  A --> AC["{1,3}"]
-  AB --> ABC["{1,2,3}"]
-  AC --> ACB["{1,3,2}"]
-  B --> BA["{2,1}"]
-  B --> BC["{2,3}"]
-  BA --> BAC["{2,1,3}"]
-  BC --> BCA["{2,3,1}"]
-  C --> CA["{3,1}"]
-  C --> CB["{3,2}"]
-  CA --> CAB["{3,1,2}"]
-  CB --> CBA["{3,2,1}"]
+  R["[ ]"] --> A["[1]"]
+  R --> B["[2]"]
+  R --> C["[3]"]
+  A --> AB["[1, 2]"] --> ABC["[1, 2, 3]"]
+  A --> AC["[1, 3]"] --> ACB["[1, 3, 2]"]
+  B --> BA["[2, 1]"] --> BAC["[2, 1, 3]"]
+  B --> BC["[2, 3]"] --> BCA["[2, 3, 1]"]
+  C --> CA["[3, 1]"] --> CAB["[3, 1, 2]"]
+  C --> CB["[3, 2]"] --> CBA["[3, 2, 1]"]
 ```
 
-Backtracking tree for permutations of `{1, 2, 3}`. Six leaves = six permutations.
+This tree builds all permutations of `[1, 2, 3]`. The six leaves are the six permutations.
 
 ## The template
 
 ```java
-void backtrack(State state) {
+// Backtracking template: choose, explore, undo
+void backtrack(State state, List<Answer> results) {
     if (isComplete(state)) {
-        record(state);
+        results.add(snapshot(state));   // copy; the state will keep changing
         return;
     }
-    for (Choice c : choices(state)) {
-        if (!isValid(state, c)) continue;     // prune
-        apply(state, c);                       // choose
-        backtrack(state);                      // explore
-        undo(state, c);                        // unchoose
+    for (Choice c : choicesFor(state)) {
+        if (!isValid(state, c)) continue;   // prune this branch early
+        apply(state, c);                     // choose
+        backtrack(state, results);           // explore
+        undo(state, c);                      // undo
     }
 }
 ```
 
-Five questions to answer before writing code:
+Answer these questions before you code:
 
-1. **What decision** does each level make?
-2. **What state** must I track to detect conflicts?
-3. **What is the base case** — when have I built a complete solution?
-4. **How do I prune** — what constraint can I check before recursing?
-5. **Should I mutate and undo, or copy state**? Mutation is faster but trickier.
+1. What choice does each level make?
+2. What state do I need to check if a choice is valid?
+3. When is a solution complete?
+4. What can I check early to skip a whole branch?
 
-## Generate all subsets
+## Subsets
 
-The simplest backtracking problem.
+Every element is either in the subset or not, so there are 2ⁿ subsets.
 
 ```java
-List<List<Integer>> subsets(int[] nums) {
-    List<List<Integer>> result = new ArrayList<>();
-    backtrack(0, nums, new ArrayList<>(), result);
-    return result;
-}
-
-void backtrack(int start, int[] nums, List<Integer> path, List<List<Integer>> result) {
-    result.add(new ArrayList<>(path));         // record at every node, not only leaves
+// All subsets: record at every node, not only at leaves
+void subsets(int[] nums, int start, List<Integer> path, List<List<Integer>> out) {
+    out.add(new ArrayList<>(path));
     for (int i = start; i < nums.length; i++) {
         path.add(nums[i]);
-        backtrack(i + 1, nums, path, result);
-        path.remove(path.size() - 1);          // undo
+        subsets(nums, i + 1, path, out);   // i + 1: never reuse earlier items
+        path.remove(path.size() - 1);      // undo
     }
 }
 ```
 
-The `start` parameter prevents revisiting earlier elements, which would generate duplicate subsets.
+The `start` index stops the code from making the same subset in a different order, like `[2, 1]` after `[1, 2]`.
+
+### When the input has duplicates
+
+For input like `[1, 2, 2]`, sort it first. Then, at the same level of the loop, skip a value that equals the one before it:
+
+```java
+// Inside the loop, for subsets or combinations with duplicate values
+if (i > start && nums[i] == nums[i - 1]) continue;
+```
 
 ## Permutations
 
+Order matters, so every unused element can come next. A `used` array tracks which elements are already in the path.
+
 ```java
-void permute(int[] nums, boolean[] used, List<Integer> path, List<List<Integer>> result) {
+// All permutations: O(n × n!) time
+void permute(int[] nums, boolean[] used, List<Integer> path, List<List<Integer>> out) {
     if (path.size() == nums.length) {
-        result.add(new ArrayList<>(path));
+        out.add(new ArrayList<>(path));
         return;
     }
     for (int i = 0; i < nums.length; i++) {
         if (used[i]) continue;
         used[i] = true;
         path.add(nums[i]);
-        permute(nums, used, path, result);
+        permute(nums, used, path, out);
         path.remove(path.size() - 1);
         used[i] = false;
     }
 }
 ```
 
-For permutations with duplicates, sort the array first and add `if (i > 0 && nums[i] == nums[i - 1] && !used[i - 1]) continue` to skip duplicate branches.
+## Combination sum (subset sum)
+
+**Problem:** find all combinations of numbers that add up to a target. Each number can be used many times.
+
+```java
+// Combination sum: candidates sorted, so we can stop early
+void combine(int[] cands, int start, int remaining, List<Integer> path, List<List<Integer>> out) {
+    if (remaining == 0) { out.add(new ArrayList<>(path)); return; }
+    for (int i = start; i < cands.length; i++) {
+        if (cands[i] > remaining) break;      // sorted: every later one is too big
+        path.add(cands[i]);
+        combine(cands, i, remaining - cands[i], path, out);   // i: may reuse
+        path.remove(path.size() - 1);
+    }
+}
+```
+
+The `break` is pruning. Because the array is sorted, once one candidate is too big, all the later ones are too.
+
+If you only need to know **whether** a subset reaches the target, not list them all, use dynamic programming instead. It runs in O(n × target).
 
 ## N-Queens
 
-Place `n` queens on an `n × n` board so no two attack each other.
+**Problem:** place `n` queens on an `n × n` board so that no two attack each other.
 
-The trick is to recognise that **each row gets exactly one queen**, so the decision at row `r` is "which column?" Track three boolean arrays:
-
-- `colUsed[c]` — column already taken
-- `diag1[r + c]` — anti-diagonal already taken
-- `diag2[r - c + n]` — diagonal already taken
+- Each row holds exactly one queen. So each level of recursion picks a column for one row.
+- Three boolean arrays make each check O(1): one for columns, and one for each diagonal direction.
+- On one diagonal, `row - col` is the same for every cell. On the other, `row + col` is the same.
 
 ```java
-List<List<String>> solveNQueens(int n) {
-    List<List<String>> result = new ArrayList<>();
-    int[] cols = new int[n];
-    Arrays.fill(cols, -1);
-    boolean[] colUsed = new boolean[n];
-    boolean[] diag1 = new boolean[2 * n];      // indexed by r + c
-    boolean[] diag2 = new boolean[2 * n];      // indexed by r - c + n
-    backtrack(0, n, cols, colUsed, diag1, diag2, result);
-    return result;
-}
-
-void backtrack(int row, int n, int[] cols, boolean[] cu, boolean[] d1, boolean[] d2,
-               List<List<String>> result) {
-    if (row == n) {
-        result.add(format(cols, n));
-        return;
-    }
+// N-Queens: count solutions with O(1) conflict checks
+int solve(int row, int n, boolean[] cols, boolean[] d1, boolean[] d2) {
+    if (row == n) return 1;
+    int count = 0;
     for (int c = 0; c < n; c++) {
-        if (cu[c] || d1[row + c] || d2[row - c + n]) continue;
-        cols[row] = c;
-        cu[c] = d1[row + c] = d2[row - c + n] = true;
-        backtrack(row + 1, n, cols, cu, d1, d2, result);
-        cu[c] = d1[row + c] = d2[row - c + n] = false;
+        int a = row + c, b = row - c + n;   // shift by n so the index is not negative
+        if (cols[c] || d1[a] || d2[b]) continue;
+        cols[c] = d1[a] = d2[b] = true;
+        count += solve(row + 1, n, cols, d1, d2);
+        cols[c] = d1[a] = d2[b] = false;    // undo
     }
+    return count;
 }
 ```
 
-Without the diagonal arrays, you would scan all earlier rows for conflicts — `O(n)` per attempted placement instead of `O(1)`. **Pruning data is what makes backtracking practical.**
+Call it with `solve(0, n, new boolean[n], new boolean[2 * n], new boolean[2 * n])`. Without the arrays, each check would scan earlier rows, which costs O(n) per check.
 
-## Sudoku — pruning and ordering matter
+## Sudoku
 
-Same skeleton as N-Queens, but with an additional optimisation: pick the cell with the **fewest legal options** first. This dramatically reduces the search tree.
+The same pattern, with two extra tricks:
+
+- **Fast checks:** keep a bitmask for each row, column and 3×3 box. A set bit means that digit is used there.
+- **Best cell first:** fill the empty cell with the fewest legal digits first. This makes the tree much smaller.
 
 ```java
-boolean solveSudoku(char[][] board) {
-    int[] cell = findMostConstrained(board);
-    if (cell == null) return true;            // all filled
+// Sudoku: return true as soon as one solution is found
+boolean solve(char[][] board) {
+    int[] cell = emptyCellWithFewestOptions(board);
+    if (cell == null) return true;            // no empty cells: solved
     int r = cell[0], c = cell[1];
     for (char d = '1'; d <= '9'; d++) {
-        if (isValid(board, r, c, d)) {
-            board[r][c] = d;
-            if (solveSudoku(board)) return true;
-            board[r][c] = '.';                 // undo
-        }
+        if (!canPlace(board, r, c, d)) continue;
+        board[r][c] = d;
+        if (solve(board)) return true;        // stop at the first solution
+        board[r][c] = '.';                    // undo
     }
     return false;
 }
 ```
 
-The `isValid` check scans the row, column, and 3×3 box. For maximum speed, maintain three bitmasks per row, column, and box and update them on choose/unchoose — same idea as N-Queens.
+Returning `true` right away stops the search after the first solution. To count all solutions, add them up instead.
 
-## Word break (with memoization)
+## Rat in a maze
 
-Backtracking + memoization is one boundary where backtracking shades into dynamic programming. If subproblems repeat, cache them.
+**Problem:** find a path from the top-left to the bottom-right of a grid. Cells with `0` are blocked.
 
 ```java
-boolean wordBreak(String s, Set<String> dict, Map<Integer, Boolean> memo) {
-    if (s.isEmpty()) return true;
-    if (memo.containsKey(s.length())) return memo.get(s.length());
-    for (int i = 1; i <= s.length(); i++) {
-        if (dict.contains(s.substring(0, i)) && wordBreak(s.substring(i), dict, memo)) {
-            memo.put(s.length(), true);
-            return true;
-        }
+// Maze path: mark the cell on the way in, unmark on the way out
+boolean findPath(int[][] maze, int r, int c, boolean[][] onPath) {
+    int n = maze.length;
+    if (r < 0 || c < 0 || r >= n || c >= n || maze[r][c] == 0 || onPath[r][c]) return false;
+    onPath[r][c] = true;
+    if (r == n - 1 && c == n - 1) return true;
+    if (findPath(maze, r + 1, c, onPath) || findPath(maze, r, c + 1, onPath)
+            || findPath(maze, r - 1, c, onPath) || findPath(maze, r, c - 1, onPath)) {
+        return true;
     }
-    memo.put(s.length(), false);
+    onPath[r][c] = false;   // dead end: undo
     return false;
 }
 ```
+
+Backtracking finds **a** path, or all paths. For the **shortest** path in a grid, use BFS instead.
+
+## Cost of backtracking
+
+| Problem                | Number of results | Typical time                   |
+| ---------------------- | ----------------- | ------------------------------ |
+| Subsets                | 2ⁿ                | O(n × 2ⁿ)                      |
+| Permutations           | n!                | O(n × n!)                      |
+| Combinations of size k | n choose k        | O(k × n choose k)              |
+| N-Queens               | Few               | Below O(n!), thanks to pruning |
+
+The extra `n` or `k` factor is the cost of copying each result. When the output itself is exponential, no algorithm can be faster than the output size.
+
+## Backtracking vs dynamic programming
+
+- If the same sub-problem appears in many branches, add **memoization**: cache the answer for each sub-problem.
+- Example: "word break" asks if a string can be split into dictionary words. The sub-problem is "can the rest of the string from index `i` be split?" There are only `n` of these.
+- With a cache, the time drops from exponential to O(n²) or so. This is the step from backtracking to dynamic programming.
 
 ## Common mistakes
 
-- **Forgetting to undo the choice**. The state leaks into sibling branches and silently corrupts results.
-- **Recording results without copying**. `result.add(path)` shares a reference. Use `new ArrayList<>(path)` so later mutations do not mess up the recorded snapshot.
-- **Pruning too late**. Always check `isValid(c)` **before** recursing, not after. Late pruning explores wasted subtrees.
-- **Not deduplicating with sort + skip**. For "permutations with duplicates" or "subsets II", you must sort and add the duplicate-skip check or you generate the same answer many times.
-- **Stack overflow on deep recursion**. For depth > ~10K, switch to iterative DFS with an explicit stack.
+- **Forgetting to undo a choice.** The state leaks into the next branch and corrupts results.
+- **Adding the path itself to the results.** `out.add(path)` stores a reference that keeps changing. Add `new ArrayList<>(path)`.
+- **Checking validity too late.** Check before you recurse, not at the leaf, or you explore dead branches.
+- **Duplicate results.** Sort the input and skip equal neighbours at the same level.
+- **Using backtracking for "shortest" or "count" questions.** BFS gives the shortest path, and DP usually counts faster.
+- **Mixing up `i` and `i + 1` in the recursive call.** `i` allows reusing an item, while `i + 1` does not.
 
-## Interview answers
+## How to answer in the interview
 
 _Q: How is backtracking different from plain DFS?_
-A: It is DFS plus pruning plus state mutation/undo. Plain DFS visits every reachable node. Backtracking abandons branches that cannot lead to a valid solution and undoes its mutations on the way back up.
+A: Both go deep first. Backtracking also builds a partial solution as it goes, and it undoes each choice when it returns. It prunes branches that cannot lead to a valid answer, so it often skips most of the tree. Plain DFS usually visits every reachable node once.
 
-_Q: Why is N-Queens with diagonals tracking faster than checking each prior row?_
-A: Diagonal lookup is `O(1)` per attempted placement when you maintain the boolean arrays. Re-scanning prior rows is `O(n)` per placement. For `n = 12` that is the difference between sub-second and many seconds.
+_Q: How do you generate subsets without duplicates when the input has repeated values?_
+A: I sort the input first so that equal values are next to each other. In the loop, I skip a value if it equals the previous one and it is not the first choice at this level. This keeps one branch for each distinct value at each level. The result has each subset exactly once.
 
-_Q: When does backtracking benefit from memoization, turning it into DP?_
-A: When the same subproblem appears down multiple branches. Word break, partition into palindromes, or "decode ways" all have overlapping subproblems indexed by string suffix or position. Without memoization they are exponential; with it they are polynomial.
+_Q: What is the time complexity of generating all permutations?_
+A: There are n! permutations, and copying each one costs O(n). So the total is O(n × n!). No algorithm can do better, because the output itself is that big. I mention this to show that the cost is in the output, not in waste.
 
-_Q: How would you find only **one** valid Sudoku solution instead of all?_
-A: Return a boolean from the recursion. As soon as one branch succeeds, propagate `true` up the call stack and stop exploring siblings. The early exit is the difference between solving for one and counting all.
+_Q: How do you make N-Queens fast?_
+A: I place one queen per row, so I only choose a column at each level. I keep three boolean arrays for used columns and the two diagonal directions, using `row + col` and `row - col` as indexes. That makes each conflict check O(1) instead of scanning earlier rows. Pruning like this keeps the search far below the n! worst case.
 
-_Q: How do you estimate the time complexity of N-Queens?_
-A: Worst case `O(n!)` — `n` choices in the first row, `n - 1` in the second, etc. Pruning cuts this drastically; in practice solutions for `n = 12` run in milliseconds. The exponential bound matters when explaining to interviewers but is rarely tight in real runs.
+_Q: When does backtracking become dynamic programming?_
+A: When the same sub-problem appears in many branches. Word break is an example: many split choices lead to the same remaining suffix. If I cache the answer for each suffix, each one is solved once. That turns an exponential search into polynomial time, which is what top-down DP is.
 
-_Q: When should I use BFS instead of backtracking for a constraint problem?_
-A: When the goal is the **shortest** sequence of decisions and each decision is uniform cost. Backtracking explores depth-first; BFS finds shortest solutions. Examples: word ladder (BFS), open lock combinations (BFS). Backtracking is for "all" or "any" — not for shortest.
+_Q: When would you use BFS instead of backtracking?_
+A: When the question asks for the shortest sequence of steps and every step costs the same. BFS finds the shortest answer first, while backtracking may find a long one first. Word ladder and "open the lock" are BFS problems. I use backtracking when I need all solutions, or any valid one.
+
+## Words to know
+
+| Term         | Meaning                                                           |
+| ------------ | ----------------------------------------------------------------- |
+| Backtracking | Building a solution step by step and undoing steps that fail.     |
+| Choice tree  | The tree of all possible choices; each path is a candidate.       |
+| Pruning      | Skipping a branch early because it cannot lead to a valid answer. |
+| Undo         | Reversing a choice after exploring it.                            |
+| Subset       | Any selection of items, in no particular order.                   |
+| Permutation  | An ordering of all the items.                                     |
+| Combination  | A selection of items where order does not matter.                 |
+| Bitmask      | An integer whose bits record which values are used.               |
+| Memoization  | Caching the answer to a sub-problem so it is solved only once.    |
