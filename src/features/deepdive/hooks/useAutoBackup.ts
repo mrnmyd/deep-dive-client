@@ -3,11 +3,12 @@ import { toast } from 'sonner'
 import { useLocalStorage } from '@/features/deepdive/hooks/useLocalStorage'
 import type { BackupConfig } from '@/features/deepdive/types/deepdive.types'
 import {
+  backupFingerprint,
   ensureDirectoryPermission,
   formatBackupFilename,
   isAutoBackupSupported,
+  NON_BACKUP_KEYS,
   pruneOldBackups,
-  sha256Hex,
   writeBackupFile,
 } from '@/features/deepdive/utils/auto-backup'
 import {
@@ -65,7 +66,7 @@ export function useAutoBackup() {
 
         const backup = getDeepDiveBackup()
         const content = JSON.stringify(backup, null, 2)
-        const hash = await sha256Hex(content)
+        const hash = await backupFingerprint(backup)
 
         if (config.lastBackupHash && hash === config.lastBackupHash && reason !== 'manual') {
           setStatus('idle')
@@ -147,7 +148,7 @@ export function useAutoBackup() {
     let queued = false
     const onChange = (event: Event) => {
       const detail = (event as CustomEvent<{ key?: string }>).detail
-      if (detail?.key === STORAGE_KEYS.backupConfig) return
+      if (detail?.key && NON_BACKUP_KEYS.includes(detail.key)) return
       if (queued) return
       queued = true
       window.setTimeout(() => {

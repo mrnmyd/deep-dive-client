@@ -1,3 +1,5 @@
+import { STORAGE_KEYS, type DeepDiveBackup } from '@/features/deepdive/utils/storage'
+
 export type PermissionMode = 'read' | 'readwrite'
 
 export const isAutoBackupSupported = (): boolean =>
@@ -9,6 +11,39 @@ export const sha256Hex = async (input: string): Promise<string> => {
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('')
+}
+
+/**
+ * Storage keys whose changes do not call for a new backup: the backup
+ * settings themselves (rewritten after every backup) and the running
+ * session (rewritten every few seconds while studying).
+ */
+export const NON_BACKUP_KEYS: readonly string[] = [
+  STORAGE_KEYS.backupConfig,
+  STORAGE_KEYS.activeSession,
+]
+
+/** JSON with object keys sorted, so equal data always gives equal text. */
+const stableStringify = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${stableStringify(item)}`).join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'null'
+}
+
+/**
+ * Fingerprint of the stored study data only. The export time and the
+ * NON_BACKUP_KEYS are left out, so an unchanged store gives the same hash.
+ */
+export const backupFingerprint = (backup: DeepDiveBackup): Promise<string> => {
+  const data = Object.fromEntries(
+    Object.entries(backup.data).filter(([key]) => !NON_BACKUP_KEYS.includes(key))
+  )
+  return sha256Hex(stableStringify({ schemaVersion: backup.schemaVersion, data }))
 }
 
 export const ensureDirectoryPermission = async (
