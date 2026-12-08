@@ -10,8 +10,8 @@ import { HomeRoute } from '@/app/router/HomeRoute'
 const ProblemsPage = lazy(() =>
   import('@/features/deepdive/pages/ProblemsPage').then((mod) => ({ default: mod.ProblemsPage }))
 )
-const ProgressPage = lazy(() =>
-  import('@/features/deepdive/pages/ProgressPage').then((mod) => ({ default: mod.ProgressPage }))
+const ProfilePage = lazy(() =>
+  import('@/features/deepdive/pages/ProfilePage').then((mod) => ({ default: mod.ProfilePage }))
 )
 const QuizPage = lazy(() =>
   import('@/features/deepdive/pages/QuizPage').then((mod) => ({ default: mod.QuizPage }))
@@ -53,10 +53,10 @@ const router = createBrowserRouter([
             ),
           },
           {
-            path: ROUTES.PROGRESS,
+            path: ROUTES.PROFILE,
             element: (
-              <Suspense fallback={fallback('Progress')}>
-                <ProgressPage />
+              <Suspense fallback={fallback('Profile')}>
+                <ProfilePage />
               </Suspense>
             ),
           },
@@ -87,7 +87,7 @@ const router = createBrowserRouter([
         ],
       },
       { path: ROUTES.DASHBOARD, element: <Navigate to={ROUTES.TODAY} replace /> },
-      { path: ROUTES.PROFILE, element: <Navigate to={ROUTES.PROGRESS} replace /> },
+      { path: ROUTES.PROGRESS, element: <Navigate to={ROUTES.PROFILE} replace /> },
       { path: ROUTES.STUDY, element: <Navigate to={ROUTES.READER} replace /> },
       { path: ROUTES.SYLLABUS, element: <Navigate to={ROUTES.READER} replace /> },
       { path: ROUTES.SYLLABUS_DETAIL, element: <Navigate to={ROUTES.READER} replace /> },

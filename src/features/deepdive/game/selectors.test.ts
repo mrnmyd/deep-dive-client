@@ -2,7 +2,15 @@ import { describe, expect, test } from 'vitest'
 import { syllabus } from '@/features/deepdive/data/syllabus'
 import { buildCatalog } from './catalog'
 import { GAME_CONFIG as config } from './config'
-import { dueReviews, nextReview, paperCompletion, quizModeFor, topicStatus } from './selectors'
+import {
+  dueReviews,
+  nextReview,
+  paperCompletion,
+  quizModeFor,
+  reviewForecast,
+  topicStatus,
+  xpHistory,
+} from './selectors'
 import { emptyMastery } from './srs'
 import type { Stage } from './types'
 
@@ -89,5 +97,30 @@ describe('topic status for the reader', () => {
     }
     expect(paperCompletion(topics, paperId, catalog)).toBe(Math.round(100 / total))
     expect(paperCompletion({}, paperId, catalog)).toBe(0)
+  })
+})
+
+describe('profile series', () => {
+  test('the forecast counts overdue reviews toward today', () => {
+    const topics = {
+      [first]: cleared(1, '2026-05-15'),
+      [second]: cleared(2, '2026-05-20'),
+      [third]: cleared(2, '2026-05-22'),
+      [fourth]: { ...emptyMastery(), state: 'reading' as const },
+    }
+    const forecast = reviewForecast(topics, '2026-05-20', catalog, 14)
+    expect(forecast).toHaveLength(14)
+    expect(forecast[0]).toEqual({ day: '2026-05-20', count: 2 })
+    expect(forecast[2]).toEqual({ day: '2026-05-22', count: 1 })
+    expect(forecast.reduce((sum, entry) => sum + entry.count, 0)).toBe(3)
+  })
+
+  test('XP history fills missing days with 0 and ends today', () => {
+    const history = xpHistory({ '2026-05-19': 40, '2026-05-20': 15 }, '2026-05-20', 3)
+    expect(history).toEqual([
+      { day: '2026-05-18', xp: 0 },
+      { day: '2026-05-19', xp: 40 },
+      { day: '2026-05-20', xp: 15 },
+    ])
   })
 })

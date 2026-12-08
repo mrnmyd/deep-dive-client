@@ -154,12 +154,12 @@ export function CommandPalette() {
       },
     },
     {
-      id: 'nav-progress',
-      label: 'Open Progress',
+      id: 'nav-profile',
+      label: 'Open Profile',
       icon: <BarChart3 className="h-4 w-4" />,
       group: 'Navigate',
       run: () => {
-        navigate(ROUTES.PROGRESS)
+        navigate(ROUTES.PROFILE)
         close()
       },
     },

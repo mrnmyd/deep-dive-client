@@ -1,5 +1,5 @@
 import type { GameConfig } from '@/features/deepdive/game/config'
-import { daysBetween } from '@/features/deepdive/game/day'
+import { addDays, daysBetween } from '@/features/deepdive/game/day'
 import { isCleared, isDue, isRusty, overdueDays } from '@/features/deepdive/game/srs'
 import type {
   Catalog,
@@ -124,3 +124,36 @@ export const isGroupComplete = (
   const core = catalog.order.filter((id) => catalog.topics[id].tier === 'core' && belongs(id))
   return core.length > 0 && core.every((id) => isCleared(topics[id]))
 }
+
+/**
+ * Reviews coming due on each of the next `days` days, today first. Overdue
+ * reviews count toward today, since that's when they can be taken.
+ */
+export const reviewForecast = (
+  topics: GameState['topics'],
+  today: GameDay,
+  catalog: Catalog,
+  days = 14
+): Array<{ day: GameDay; count: number }> => {
+  const series = Array.from({ length: days }, (_, offset) => ({
+    day: addDays(today, offset),
+    count: 0,
+  }))
+  Object.entries(topics).forEach(([topicId, mastery]) => {
+    if (!catalog.topics[topicId]?.hasQuiz || !isCleared(mastery) || !mastery.dueDay) return
+    const offset = Math.max(0, daysBetween(today, mastery.dueDay))
+    if (offset < days) series[offset].count += 1
+  })
+  return series
+}
+
+/** XP earned on each of the last `days` days, oldest first, ending today. */
+export const xpHistory = (
+  daily: GameState['xp']['daily'],
+  today: GameDay,
+  days = 30
+): Array<{ day: GameDay; xp: number }> =>
+  Array.from({ length: days }, (_, index) => {
+    const day = addDays(today, index - days + 1)
+    return { day, xp: daily[day] ?? 0 }
+  })

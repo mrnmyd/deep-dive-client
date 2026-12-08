@@ -67,9 +67,9 @@ export function AppShortcuts() {
       },
       {
         keys: 'g o',
-        description: 'Go to Progress',
+        description: 'Go to Profile',
         category: 'Navigate',
-        handler: () => navigate(ROUTES.PROGRESS),
+        handler: () => navigate(ROUTES.PROFILE),
       },
       {
         keys: 'g s',

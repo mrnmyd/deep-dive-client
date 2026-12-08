@@ -80,8 +80,8 @@ export function ReaderTopBar({ renderTreeDrawer, renderRailDrawer }: ReaderTopBa
             <ListChecks className="h-4 w-4" />
           </Link>
         </Button>
-        <Button asChild variant="ghost" size="icon" title="Progress">
-          <Link to={ROUTES.PROGRESS}>
+        <Button asChild variant="ghost" size="icon" title="Profile">
+          <Link to={ROUTES.PROFILE}>
             <BarChart3 className="h-4 w-4" />
           </Link>
         </Button>

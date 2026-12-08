@@ -9,7 +9,7 @@ const navItems = [
   { label: 'Today', path: ROUTES.TODAY, icon: House },
   { label: 'Reader', path: ROUTES.READER, icon: BookOpen },
   { label: 'Problems', path: '/problems', icon: ListChecks },
-  { label: 'Progress', path: '/progress', icon: BarChart3 },
+  { label: 'Profile', path: ROUTES.PROFILE, icon: BarChart3 },
   { label: 'Settings', path: '/settings', icon: Settings },
 ]
 

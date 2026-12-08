@@ -221,7 +221,7 @@ const banks = import.meta.glob<string>('../content/quizzes/*.yaml', {
 
 `src/constants/routes.constant.ts` holds DeepDive routes only; the template routes (auth, demos) were removed in phase 0.
 
-Keyboard: existing shortcuts stay; add `q` (take quiz for the open topic), `g t` (Today), `g r` (start reviews), and `1`–`5` to pick answers in a quiz. `g r` used to open Progress; that moves to `g o`.
+Keyboard: existing shortcuts stay; add `q` (take quiz for the open topic), `g t` (Today), `g r` (start reviews), and `1`–`5` to pick answers in a quiz. `g r` used to open Progress; `g o` now opens Profile, which replaces it.
 
 ---
 
