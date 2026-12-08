@@ -52,7 +52,7 @@ Questions will be written from these pages, so the pages must be right first (Qu
 ### 1B. Out-of-date topics (as of December 2026)
 
 - [x] **OWASP** (`topic_owasp_top10`) — move from the 2021 list to the 2025 edition. _(Backend batch.)_
-- [ ] **React** (`topic_react_engine`, `topic_react_hooks`, `topic_state_management`, `topic_react_patterns`) — React 19: Actions, `useActionState`, `useOptimistic`, `use()`, the React Compiler and what it means for `useMemo`/`useCallback`, Server Components at interview depth.
+- [x] **React** (`topic_react_engine`, `topic_react_hooks`, `topic_state_management`, `topic_react_patterns`) — React 19: Actions, `useActionState`, `useOptimistic`, `use()`, the React Compiler and what it means for `useMemo`/`useCallback`, Server Components at interview depth. _(Frontend batch.)_
 - [x] **Java** (`topic_modern_java`, `topic_multithreading`, `topic_jvm`) — Java 25 LTS: structured concurrency, scoped values, virtual-thread pinning changes, current GC defaults. _(Backend batch.)_
 - [x] **Spring** (`topic_core_spring`, `topic_spring_security`, `topic_jpa_transactions`) — Spring Boot 3/4 and Spring Framework 7, `jakarta.*`, Spring Security's current configuration style. _(Backend batch.)_
 - [ ] **AI engineering** (`topic_ai_engineering`) — agents and tool use, MCP, evaluation practice, structured outputs; remove hard-coded model prices (they date quickly) in favour of how to reason about cost.
@@ -70,9 +70,9 @@ New topic pages (9):
 
 - [x] `topic_rest_api_design` (Backend)
 - [x] `topic_spring_boot_practice` (Backend)
-- [ ] `topic_js_core` (Frontend)
-- [ ] `topic_js_async` (Frontend)
-- [ ] `topic_html_css` (Frontend)
+- [x] `topic_js_core` (Frontend)
+- [x] `topic_js_async` (Frontend)
+- [x] `topic_html_css` (Frontend)
 - [ ] `topic_kafka_messaging` (System Design)
 - [ ] `topic_lld_method` (System Design)
 - [ ] `topic_machine_coding` (System Design)
@@ -83,7 +83,7 @@ Batches, in path order:
 | Batch                                    | Pages                             | Status |
 | ---------------------------------------- | --------------------------------- | ------ |
 | Backend & Java                           | 16 core (14 rewritten, 2 new)     | [x]    |
-| Frontend & React                         | 12 (3 new, React 19 refresh of 9) | [ ]    |
+| Frontend & React                         | 12 (3 new, React 19 refresh of 9) | [x]    |
 | System Design                            | 17 core (3 new)                   | [ ]    |
 | Senior Skills                            | 6 (1 new)                         | [ ]    |
 | DevOps/Cloud/AI and Systems Fundamentals | 6                                 | [ ]    |
