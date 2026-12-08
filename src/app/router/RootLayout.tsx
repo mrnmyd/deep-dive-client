@@ -5,8 +5,11 @@ import { AppShortcuts } from '@/features/deepdive/components/reader/AppShortcuts
 import { OnboardingModal } from '@/features/deepdive/components/reader/OnboardingModal'
 import { ErrorBoundary } from '@/features/deepdive/components/shared/ErrorBoundary'
 import { SessionIdleWatch } from '@/features/deepdive/components/session/SessionIdleWatch'
+import { useDayOpener } from '@/features/deepdive/hooks/useDayOpener'
 
 export function RootLayout() {
+  useDayOpener()
+
   useEffect(() => {
     let warned = false
     const handler = (event: Event) => {

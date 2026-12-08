@@ -5,13 +5,8 @@ import { RootLayout } from '@/app/router/RootLayout'
 import { ReaderPage } from '@/features/deepdive/components/reader/ReaderPage'
 import { DeepDiveLayout } from '@/features/deepdive/components/deepdive-layout'
 import NotFoundPage from '@/pages/NotFoundPage'
-import { ReaderRedirect } from '@/app/router/ReaderRedirect'
+import { HomeRoute } from '@/app/router/HomeRoute'
 
-const DashboardPage = lazy(() =>
-  import('@/features/deepdive/pages/DashboardPage').then((mod) => ({
-    default: mod.DashboardPage,
-  }))
-)
 const ProblemsPage = lazy(() =>
   import('@/features/deepdive/pages/ProblemsPage').then((mod) => ({ default: mod.ProblemsPage }))
 )
@@ -44,19 +39,11 @@ const router = createBrowserRouter([
   {
     element: <RootLayout />,
     children: [
-      { path: ROUTES.ROOT, element: <ReaderRedirect /> },
       { path: ROUTES.READER, element: <ReaderPage /> },
       {
         element: <DeepDiveLayout />,
         children: [
-          {
-            path: ROUTES.DASHBOARD,
-            element: (
-              <Suspense fallback={fallback('Dashboard')}>
-                <DashboardPage />
-              </Suspense>
-            ),
-          },
+          { path: ROUTES.TODAY, element: <HomeRoute /> },
           {
             path: ROUTES.PROBLEMS,
             element: (
@@ -99,6 +86,8 @@ const router = createBrowserRouter([
           },
         ],
       },
+      { path: ROUTES.DASHBOARD, element: <Navigate to={ROUTES.TODAY} replace /> },
+      { path: ROUTES.PROFILE, element: <Navigate to={ROUTES.PROGRESS} replace /> },
       { path: ROUTES.STUDY, element: <Navigate to={ROUTES.READER} replace /> },
       { path: ROUTES.SYLLABUS, element: <Navigate to={ROUTES.READER} replace /> },
       { path: ROUTES.SYLLABUS_DETAIL, element: <Navigate to={ROUTES.READER} replace /> },

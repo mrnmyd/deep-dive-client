@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { expect, test } from 'vitest'
-import { ReaderRedirect } from './ReaderRedirect'
+import { HomeRoute } from './HomeRoute'
 
 function Where() {
   const { pathname, search, hash } = useLocation()
@@ -12,7 +12,7 @@ test('old reader links keep their topic and section', () => {
   render(
     <MemoryRouter initialEntries={['/?topic=topic_jvm#heap']}>
       <Routes>
-        <Route path="/" element={<ReaderRedirect />} />
+        <Route path="/" element={<HomeRoute />} />
         <Route path="/read" element={<Where />} />
       </Routes>
     </MemoryRouter>

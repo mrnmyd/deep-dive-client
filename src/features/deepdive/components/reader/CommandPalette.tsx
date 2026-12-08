@@ -5,7 +5,7 @@ import {
   BarChart3,
   BookOpen,
   Download,
-  LayoutDashboard,
+  House,
   ListChecks,
   Moon,
   RefreshCcw,
@@ -134,12 +134,12 @@ export function CommandPalette() {
       },
     },
     {
-      id: 'nav-dashboard',
-      label: 'Open Dashboard',
-      icon: <LayoutDashboard className="h-4 w-4" />,
+      id: 'nav-today',
+      label: 'Open Today',
+      icon: <House className="h-4 w-4" />,
       group: 'Navigate',
       run: () => {
-        navigate(ROUTES.DASHBOARD)
+        navigate(ROUTES.TODAY)
         close()
       },
     },

@@ -4,7 +4,7 @@ import {
   BarChart3,
   Command,
   Flame,
-  LayoutDashboard,
+  House,
   ListChecks,
   Settings as SettingsIcon,
 } from 'lucide-react'
@@ -70,9 +70,9 @@ export function ReaderTopBar({ renderTreeDrawer, renderRailDrawer }: ReaderTopBa
           <Flame className="h-3.5 w-3.5 text-amber-500" />
           <span className="font-medium tabular-nums">{streak}</span>
         </span>
-        <Button asChild variant="ghost" size="icon" title="Dashboard">
-          <Link to={ROUTES.DASHBOARD}>
-            <LayoutDashboard className="h-4 w-4" />
+        <Button asChild variant="ghost" size="icon" title="Today">
+          <Link to={ROUTES.TODAY}>
+            <House className="h-4 w-4" />
           </Link>
         </Button>
         <Button asChild variant="ghost" size="icon" title="Problems">

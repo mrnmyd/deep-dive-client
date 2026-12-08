@@ -6,6 +6,7 @@ import type {
   GameDay,
   GameEffect,
   MasteryState,
+  Quest,
   QuestSlot,
   RankId,
 } from '@/features/deepdive/game/types'
@@ -132,3 +133,37 @@ export const effectsSummary = (effects: GameEffect[]): string => {
   })
   return parts.join(' · ')
 }
+
+/** What a quest asks, in words (Game_Design §9.2). `paperTitle` names neglected papers. */
+export const questText = (quest: Quest, paperTitle: (paperId: string) => string): string => {
+  const { goal } = quest
+  switch (goal.kind) {
+    case 'pass-reviews':
+      return goal.count === 1 ? 'Pass the due review' : `Pass ${goal.count} due reviews`
+    case 'practice-quizzes':
+      if (goal.clearedOnly) return 'Do a practice quiz on a cleared topic'
+      return goal.count === 1 ? 'Do a practice quiz' : `Do ${goal.count} practice quizzes`
+    case 'learn':
+      return `Study ${goal.minutes} focused minutes on new material, or clear a topic`
+    case 'focus-minutes':
+      return `Study ${goal.minutes} focused minutes`
+    case 'solve-problem':
+      return 'Solve a problem linked to a topic'
+    case 'neglected-paper': {
+      const names = goal.paperIds.map(paperTitle)
+      const list =
+        names.length > 3 ? `${names.slice(0, 3).join(', ')} or another` : names.join(' or ')
+      return `Pass a quiz in a paper you haven't touched for a week: ${list}`
+    }
+    case 'perfect-quiz':
+      return 'Score 100% on any quiz'
+  }
+}
+
+/** "12 / 30 min" or "1 / 3". */
+export const questProgressText = (quest: Quest): string => {
+  const minutes = quest.goal.kind === 'learn' || quest.goal.kind === 'focus-minutes'
+  return `${quest.progress} / ${quest.target}${minutes ? ' min' : ''}`
+}
+
+export const questSlotLabel = (slot: QuestSlot) => QUEST_LABELS[slot]

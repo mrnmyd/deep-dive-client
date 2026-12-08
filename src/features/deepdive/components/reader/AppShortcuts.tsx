@@ -48,10 +48,10 @@ export function AppShortcuts() {
         handler: () => navigate(ROUTES.READER),
       },
       {
-        keys: 'g d',
-        description: 'Go to Dashboard',
+        keys: 'g t',
+        description: 'Go to Today',
         category: 'Navigate',
-        handler: () => navigate(ROUTES.DASHBOARD),
+        handler: () => navigate(ROUTES.TODAY),
       },
       {
         keys: 'g r',

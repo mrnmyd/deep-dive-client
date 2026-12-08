@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { buildCatalog } from './catalog'
-import { describeEffects, dueText } from './describe'
+import { describeEffects, dueText, questProgressText, questText } from './describe'
+import type { Quest } from './types'
 
 const catalog = buildCatalog([])
 catalog.topics.topic_x = {
@@ -46,5 +47,36 @@ describe('describeEffects', () => {
       { today, catalog }
     )
     expect(lines).toEqual([{ tone: 'warn', text: 'Stage 5 → 3. Next review tomorrow.' }])
+  })
+})
+
+describe('quest wording', () => {
+  const quest = (goal: Quest['goal'], target: number, progress = 0): Quest => ({
+    slot: 'review',
+    goal,
+    target,
+    progress,
+    done: false,
+  })
+  const title = (paperId: string) => paperId.toUpperCase()
+
+  test('each goal reads plainly', () => {
+    expect(questText(quest({ kind: 'pass-reviews', count: 3 }, 3), title)).toBe(
+      'Pass 3 due reviews'
+    )
+    expect(
+      questText(quest({ kind: 'practice-quizzes', count: 1, clearedOnly: true }, 1), title)
+    ).toBe('Do a practice quiz on a cleared topic')
+    expect(questText(quest({ kind: 'learn', minutes: 30 }, 30), title)).toBe(
+      'Study 30 focused minutes on new material, or clear a topic'
+    )
+    expect(questText(quest({ kind: 'neglected-paper', paperIds: ['a', 'b'] }, 1), title)).toBe(
+      "Pass a quiz in a paper you haven't touched for a week: A or B"
+    )
+  })
+
+  test('progress shows minutes where the goal is time', () => {
+    expect(questProgressText(quest({ kind: 'learn', minutes: 30 }, 30, 12))).toBe('12 / 30 min')
+    expect(questProgressText(quest({ kind: 'pass-reviews', count: 3 }, 3, 1))).toBe('1 / 3')
   })
 })

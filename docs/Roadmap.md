@@ -134,7 +134,7 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 - [x] **4.4** Streak and freezes (`game/streak.ts`).
 - [x] **4.5** `recommend.ts`: path order and Next up.
 - [x] **4.6** Session timer sends `FOCUS_MINUTES`; problems send `PROBLEM_SOLVED`.
-- [ ] **4.7** **Today** page (new home).
+- [x] **4.7** **Today** page (new home).
 - [ ] **4.8** **Profile** page: rank ladder and next-rank checklist, XP history, mastery by paper, 14-day review forecast, heatmap.
 - [ ] **4.9** Results screen effects: XP breakdown, level-up, rank change, topic mastered, quests completed.
 - [ ] **4.10** Settings: intensity, flagged-question list with export.

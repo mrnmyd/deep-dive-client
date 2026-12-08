@@ -1,6 +1,7 @@
 export const ROUTES = {
   NOT_FOUND: '*',
   ROOT: '/',
+  TODAY: '/',
   READER: '/read',
   DASHBOARD: '/dashboard',
   SYLLABUS: '/syllabus',
@@ -8,6 +9,7 @@ export const ROUTES = {
   STUDY: '/study',
   PROBLEMS: '/problems',
   PROGRESS: '/progress',
+  PROFILE: '/profile',
   SETTINGS: '/settings',
   QUIZ: '/quiz/:topicId',
   REVIEW: '/review',
