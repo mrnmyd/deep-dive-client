@@ -1,217 +1,214 @@
 # Segment Trees & Fenwick (BIT): range queries, lazy propagation
 
-Segment trees and Fenwick (Binary Indexed) trees solve the same problem: **answer range queries and apply updates in `O(log n)` each**. Without them, range-sum is either `O(n)` per query (scan) or `O(n)` per update (rebuild prefix sums). Either is fast; both at the same time is the trick.
+## In one line
 
-| Need                                                             | Use                                |
-| ---------------------------------------------------------------- | ---------------------------------- |
-| Point update + prefix sum (or invertible op)                     | Fenwick (BIT)                      |
-| Range update + range query, or non-invertible op (min, max, gcd) | Segment tree                       |
-| Range update + range query, very hot loop                        | Segment tree with lazy propagation |
+Segment trees and Fenwick trees answer range questions, like "sum of items 3 to 9". Queries and updates both take O(log n). Use them when the data changes between queries.
 
-## Fenwick tree (BIT)
+## Why interviewers ask this
 
-The Fenwick tree is a clever array layout where `tree[i]` stores the sum of a specific range of `nums` defined by the lowest set bit of `i`. Two short loops give you point update and prefix sum in `O(log n)`.
+- They come up in harder rounds as the follow-up to "what if the array changes between queries?"
+- They test if you can pick the simplest structure that works: prefix sums, a Fenwick tree or a segment tree.
+- Lazy propagation shows if you understand deferring work until it is needed.
+
+## Choosing a structure
+
+| Situation                                        | Use                                    |
+| ------------------------------------------------ | -------------------------------------- |
+| The array never changes                          | Prefix sums: O(1) query                |
+| Point updates, plus sums (or XOR) over ranges    | **Fenwick tree**                       |
+| Point updates, plus min, max or GCD over ranges  | **Segment tree**                       |
+| Add a value to a whole range, plus range queries | **Segment tree with lazy propagation** |
+
+Why not plain prefix sums? A query is O(1), but one update changes every prefix after it, which is O(n).
+
+## Fenwick tree (binary indexed tree)
+
+A **Fenwick tree**, or **BIT** (binary indexed tree), is one array of size n + 1, indexed from 1. Each cell `tree[i]` stores the sum of a block of items that ends at `i`. The block's length is the **lowest set bit** of `i`.
+
+| i (binary) | Lowest set bit | `tree[i]` covers |
+| ---------- | -------------- | ---------------- |
+| 1 (0001)   | 1              | items 1..1       |
+| 2 (0010)   | 2              | items 1..2       |
+| 3 (0011)   | 1              | items 3..3       |
+| 4 (0100)   | 4              | items 1..4       |
+| 6 (0110)   | 2              | items 5..6       |
+| 8 (1000)   | 8              | items 1..8       |
+
+`i & -i` gives the lowest set bit, because of how negative numbers work in two's complement.
 
 ```java
-class BIT {
-    int[] tree;
-    BIT(int n) { tree = new int[n + 1]; }   // 1-indexed
+// Fenwick tree: point update and prefix sum, both O(log n)
+class Fenwick {
+    private final long[] tree;
+    Fenwick(int n) { tree = new long[n + 1]; }   // indexes 1..n
 
-    void update(int i, int delta) {
-        for (; i < tree.length; i += i & -i) tree[i] += delta;
+    void add(int i, long delta) {
+        for (; i < tree.length; i += i & -i) tree[i] += delta;   // climb to covering blocks
     }
 
-    int prefix(int i) {
-        int sum = 0;
-        for (; i > 0; i -= i & -i) sum += tree[i];
+    long prefix(int i) {   // sum of items 1..i
+        long sum = 0;
+        for (; i > 0; i -= i & -i) sum += tree[i];               // strip one block at a time
         return sum;
     }
 
-    int range(int l, int r) { return prefix(r) - prefix(l - 1); }
+    long range(int l, int r) { return prefix(r) - prefix(l - 1); }
 }
 ```
 
-The magic is `i & -i` — it isolates the lowest set bit. Walking `i += i & -i` jumps up to the next responsible parent; walking `i -= i & -i` walks back through ancestors covering the prefix.
-
-```mermaid
-flowchart TD
-  T8["tree[8]: covers nums[1..8]"]
-  T8 --> T4["tree[4]: covers nums[1..4]"]
-  T8 --> T6["tree[6]: covers nums[5..6]"]
-  T8 --> T7["tree[7]: covers nums[7..7]"]
-  T4 --> T2["tree[2]: covers nums[1..2]"]
-  T4 --> T3["tree[3]: covers nums[3..3]"]
-  T2 --> T1["tree[1]: covers nums[1..1]"]
-  T6 --> T5["tree[5]: covers nums[5..5]"]
-```
-
-Memorise the two loops; they are short enough to write live in interviews.
-
-**Limitation**: only works for invertible operations. Sum and XOR are fine; min and max are not (you cannot "subtract" a min).
+- `prefix(13)` reads `tree[13]`, then `tree[12]`, then `tree[8]`. Those cover 13..13, 9..12 and 1..8.
+- A range sum is the difference of two prefix sums. This needs an **inverse**, like subtraction for sums.
+- So a Fenwick tree cannot do range minimum. You cannot "subtract" a minimum.
 
 ## Segment tree
 
-A segment tree explicitly stores aggregate values for every contiguous range, organised as a binary tree. Each leaf holds one element; each internal node holds the aggregate of its children.
+A **segment tree** is a binary tree over the array. Each leaf holds one item. Each inner node holds the combined value, like the sum or the minimum, of its range.
 
 ```mermaid
 flowchart TD
-  R["seg[1]: sum 0..7"]
-  R --> L1["seg[2]: sum 0..3"]
-  R --> R1["seg[3]: sum 4..7"]
-  L1 --> LL["seg[4]: sum 0..1"]
-  L1 --> LR["seg[5]: sum 2..3"]
-  R1 --> RL["seg[6]: sum 4..5"]
-  R1 --> RR["seg[7]: sum 6..7"]
-  LL --> A["seg[8]: nums[0]"]
-  LL --> B["seg[9]: nums[1]"]
-  LR --> C["seg[10]: nums[2]"]
-  LR --> D["seg[11]: nums[3]"]
+  R["node 1: items 0..7"] --> A["node 2: 0..3"]
+  R --> B["node 3: 4..7"]
+  A --> C["node 4: 0..1"]
+  A --> D["node 5: 2..3"]
+  B --> E["node 6: 4..5"]
+  B --> F["node 7: 6..7"]
 ```
 
-Allocate `seg = new int[4 * n]` to be safe for the recursive layout. Build, query, and point-update are short:
+Store it in an array: node `k` has children `2k` and `2k + 1`. An array of size `4n` is always big enough.
 
 ```java
-class SegmentTree {
-    int[] seg;
-    int n;
+// Segment tree for range sums, part 1: build
+class SegTree {
+    private final long[] t;
+    private final int n;
 
-    SegmentTree(int[] a) {
-        n = a.length;
-        seg = new int[4 * n];
-        build(1, 0, n - 1, a);
+    SegTree(int[] a) { n = a.length; t = new long[4 * n]; build(1, 0, n - 1, a); }
+
+    private void build(int k, int l, int r, int[] a) {
+        if (l == r) { t[k] = a[l]; return; }
+        int m = (l + r) >>> 1;
+        build(2 * k, l, m, a);
+        build(2 * k + 1, m + 1, r, a);
+        t[k] = t[2 * k] + t[2 * k + 1];   // change + to Math.min for range min
+    }
+```
+
+```java
+    // Segment tree, part 2: range query and point update, O(log n) each
+    long query(int k, int l, int r, int ql, int qr) {
+        if (qr < l || r < ql) return 0;            // no overlap
+        if (ql <= l && r <= qr) return t[k];       // fully inside the query
+        int m = (l + r) >>> 1;
+        return query(2 * k, l, m, ql, qr) + query(2 * k + 1, m + 1, r, ql, qr);
     }
 
-    private void build(int node, int l, int r, int[] a) {
-        if (l == r) { seg[node] = a[l]; return; }
+    void set(int k, int l, int r, int idx, long val) {
+        if (l == r) { t[k] = val; return; }
         int m = (l + r) >>> 1;
-        build(2 * node, l, m, a);
-        build(2 * node + 1, m + 1, r, a);
-        seg[node] = seg[2 * node] + seg[2 * node + 1];
-    }
-
-    int query(int ql, int qr) { return query(1, 0, n - 1, ql, qr); }
-
-    private int query(int node, int l, int r, int ql, int qr) {
-        if (qr < l || r < ql) return 0;             // outside
-        if (ql <= l && r <= qr) return seg[node];   // fully inside
-        int m = (l + r) >>> 1;
-        return query(2 * node, l, m, ql, qr)
-             + query(2 * node + 1, m + 1, r, ql, qr);
-    }
-
-    void update(int idx, int val) { update(1, 0, n - 1, idx, val); }
-
-    private void update(int node, int l, int r, int idx, int val) {
-        if (l == r) { seg[node] = val; return; }
-        int m = (l + r) >>> 1;
-        if (idx <= m) update(2 * node, l, m, idx, val);
-        else update(2 * node + 1, m + 1, r, idx, val);
-        seg[node] = seg[2 * node] + seg[2 * node + 1];
+        if (idx <= m) set(2 * k, l, m, idx, val);
+        else set(2 * k + 1, m + 1, r, idx, val);
+        t[k] = t[2 * k] + t[2 * k + 1];            // recompute on the way up
     }
 }
 ```
 
-Swap `+` for `Math.min`, `Math.max`, GCD, or any associative operation. The structure is the same.
+Call them from the root: `query(1, 0, n - 1, ql, qr)`.
 
-## Lazy propagation — range update + range query
+**Why a query is O(log n):** at each level, at most two nodes partly overlap the query range. All other nodes are fully inside or fully outside, so they stop at once.
 
-Naive range update on a segment tree is `O(n log n)` (touch every leaf in the range). Lazy propagation defers the work: store the pending update at the smallest node fully covered, push it down only when a query or another update reaches deeper.
+The combine step can be any **associative** operation, like sum, min, max or GCD. With a few values per node, it can even track "max subarray sum".
+
+## Lazy propagation
+
+**Problem:** add 5 to every item from index 2 to 900, many times, with range sums in between.
+
+Updating every leaf in the range is O(n).
+
+**Lazy propagation** stops at the nodes that are fully inside the range. It updates their totals and writes a note, called a **lazy tag**, saying "my children still need +5". The note is pushed down only when a later call needs to go below that node.
 
 ```java
-class LazySegTree {
-    long[] seg, lazy;
-    int n;
+// Lazy tags: apply a pending add to a node, and push it to children when needed
+long[] t, lazy;   // both sized 4n
 
-    LazySegTree(int[] a) {
-        n = a.length;
-        seg = new long[4 * n];
-        lazy = new long[4 * n];
-        build(1, 0, n - 1, a);
-    }
+void apply(int k, int l, int r, long add) {
+    t[k] += add * (r - l + 1);   // the node's total grows by add per item
+    lazy[k] += add;              // remember: children still need this
+}
 
-    private void push(int node, int l, int r) {
-        if (lazy[node] != 0) {
-            int m = (l + r) >>> 1;
-            apply(2 * node, l, m, lazy[node]);
-            apply(2 * node + 1, m + 1, r, lazy[node]);
-            lazy[node] = 0;
-        }
-    }
-
-    private void apply(int node, int l, int r, long delta) {
-        seg[node] += (long)(r - l + 1) * delta;
-        lazy[node] += delta;
-    }
-
-    void rangeAdd(int ql, int qr, long delta) { rangeAdd(1, 0, n - 1, ql, qr, delta); }
-
-    private void rangeAdd(int node, int l, int r, int ql, int qr, long delta) {
-        if (qr < l || r < ql) return;
-        if (ql <= l && r <= qr) { apply(node, l, r, delta); return; }
-        push(node, l, r);
-        int m = (l + r) >>> 1;
-        rangeAdd(2 * node, l, m, ql, qr, delta);
-        rangeAdd(2 * node + 1, m + 1, r, ql, qr, delta);
-        seg[node] = seg[2 * node] + seg[2 * node + 1];
-    }
-
-    long rangeSum(int ql, int qr) { return rangeSum(1, 0, n - 1, ql, qr); }
-
-    private long rangeSum(int node, int l, int r, int ql, int qr) {
-        if (qr < l || r < ql) return 0;
-        if (ql <= l && r <= qr) return seg[node];
-        push(node, l, r);
-        int m = (l + r) >>> 1;
-        return rangeSum(2 * node, l, m, ql, qr) + rangeSum(2 * node + 1, m + 1, r, ql, qr);
-    }
-
-    private void build(int node, int l, int r, int[] a) {
-        if (l == r) { seg[node] = a[l]; return; }
-        int m = (l + r) >>> 1;
-        build(2 * node, l, m, a);
-        build(2 * node + 1, m + 1, r, a);
-        seg[node] = seg[2 * node] + seg[2 * node + 1];
-    }
+void push(int k, int l, int r) {
+    if (lazy[k] == 0) return;
+    int m = (l + r) >>> 1;
+    apply(2 * k, l, m, lazy[k]);
+    apply(2 * k + 1, m + 1, r, lazy[k]);
+    lazy[k] = 0;
 }
 ```
 
-The `apply` adds `delta` to the aggregate of an entire range without traversing it. The `push` propagates the pending delta down only when needed. Total amortised cost: `O(log n)` per operation.
+```java
+// Range add with lazy propagation: O(log n)
+void rangeAdd(int k, int l, int r, int ql, int qr, long add) {
+    if (qr < l || r < ql) return;
+    if (ql <= l && r <= qr) { apply(k, l, r, add); return; }   // stop here
+    push(k, l, r);                                             // before going deeper
+    int m = (l + r) >>> 1;
+    rangeAdd(2 * k, l, m, ql, qr, add);
+    rangeAdd(2 * k + 1, m + 1, r, ql, qr, add);
+    t[k] = t[2 * k] + t[2 * k + 1];
+}
+```
 
-## Complexity summary
+The range query is the same as before, with one extra line: call `push(k, l, r)` before going into the children.
 
-| Structure                            | Build        | Query            | Point update     | Range update    | Memory  |
-| ------------------------------------ | ------------ | ---------------- | ---------------- | --------------- | ------- |
-| Fenwick                              | `O(n log n)` | `O(log n)`       | `O(log n)`       | not directly    | `O(n)`  |
-| Fenwick (range update + point query) | `O(n log n)` | `O(log n)` point | `O(log n)` range | not range query | `O(n)`  |
-| Segment tree                         | `O(n)`       | `O(log n)`       | `O(log n)`       | not directly    | `O(4n)` |
-| Segment tree + lazy                  | `O(n)`       | `O(log n)`       | `O(log n)`       | `O(log n)`      | `O(4n)` |
+## Costs
 
-## When you might use these in real systems
+| Structure              | Build | Query    | Point update | Range update | Memory |
+| ---------------------- | ----- | -------- | ------------ | ------------ | ------ |
+| Prefix sums            | O(n)  | O(1)     | O(n)         | O(n)         | n      |
+| Fenwick tree           | O(n)  | O(log n) | O(log n)     | —            | n      |
+| Segment tree           | O(n)  | O(log n) | O(log n)     | O(n)         | 4n     |
+| Segment tree with lazy | O(n)  | O(log n) | O(log n)     | O(log n)     | 8n     |
 
-- Time-series databases use related ideas (compressed range trees) to answer aggregate queries over windows.
-- Database query optimisers build histograms that look like coarse segment trees.
-- Any "running median," "k-th order statistic in a range," or "interval arithmetic" workload at scale.
+A Fenwick tree can also do range add with point query, by storing differences. Two Fenwick trees can do range add with range sum. In an interview, the lazy segment tree is easier to explain.
 
 ## Common mistakes
 
-- **Forgetting `push` before recursing in lazy segment tree**. The pending lazy value is mid-flight; descending without pushing returns stale aggregates.
-- **Using Fenwick for non-invertible operations**. Min and max do not have inverses, so prefix-min minus prefix-min is meaningless. Use a segment tree.
-- **Allocating `seg = new int[2 * n]`**. Sometimes too small for the recursive indexing scheme. `4 * n` is the safe size.
-- **Off-by-one between 0-indexed and 1-indexed**. Fenwick trees are conventionally 1-indexed; segment trees are usually 0-indexed. Pick a convention and document it.
+- **Forgetting `push` before going into children.** The children then hold old values and answers are wrong.
+- **Using a Fenwick tree for min or max.** They have no inverse. Use a segment tree.
+- **Mixing 0-based and 1-based indexes.** Fenwick trees are 1-based. Convert at the edges, in one place.
+- **An array of size `2n` for the recursive segment tree.** It can be too small. Use `4n`.
+- **Integer overflow in sums.** Use `long`, especially with range adds.
+- **Using these when prefix sums are enough.** If the data never changes, prefix sums are simpler and faster.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: How does the Fenwick tree's `i & -i` trick work?_
-A: It isolates the lowest set bit of `i`. That bit determines the size of the range `tree[i]` covers. Walking `i -= i & -i` strips one bit at a time, visiting at most `log n` ancestors that together cover the prefix.
+_Q: When do you use a Fenwick tree, and when a segment tree?_
+A: If I only need point updates and sums or XOR over ranges, I use a Fenwick tree: it is short and uses n memory. If I need min, max or GCD, I use a segment tree, because those operations have no inverse. If I need to update whole ranges, I use a segment tree with lazy propagation. If the data never changes, plain prefix sums are enough.
 
-_Q: When would you pick a segment tree over a Fenwick tree?_
-A: When the operation is not invertible (min, max, gcd, set membership) or when you need range updates. Fenwick is shorter and uses less memory, so use it whenever you can.
+_Q: How does `i & -i` work in a Fenwick tree?_
+A: In two's complement, `-i` flips all bits of `i` and adds one. The result shares only the lowest set bit with `i`, so `i & -i` isolates it. That bit is the length of the block `tree[i]` covers. Subtracting it moves to the previous block, and adding it moves to the next block that includes `i`.
 
-_Q: How does lazy propagation save time?_
-A: Without lazy, a range update touches every leaf in the range — `O(n)` per update in the worst case. Lazy stores the pending delta at the smallest fully-covering node and applies it only when a deeper operation needs accurate values. Each `push` happens at most `O(log n)` times per operation, giving `O(log n)` amortised cost.
+_Q: Why is a segment tree query O(log n)?_
+A: The tree has O(log n) levels. At each level, at most two nodes partly overlap the query range, and only those go deeper. Nodes fully inside the range return their stored value at once, and nodes fully outside return nothing. So the total work is a small constant times the height.
 
-_Q: Walk me through querying `range(2, 5)` on a segment tree of 8 elements._
-A: Start at root, range 0–7. Query overlaps 0–3 and 4–7. Recurse left with 2–5 query: range 0–3 partially overlaps. Recurse left into 0–1 (no overlap, return 0) and 2–3 (fully inside, return `seg[5]`). Right child 4–7 partially overlaps. Recurse into 4–5 (fully inside, return `seg[6]`) and 6–7 (no overlap). Sum = `seg[5] + seg[6]`.
+_Q: What is lazy propagation?_
+A: For a range update, I stop at the highest nodes that are fully inside the range. I update their totals and store a lazy tag that says the children still need the change. When a later call has to go below such a node, I first push the tag down to its two children. This keeps range updates at O(log n) instead of O(n).
 
-_Q: How would you implement "find the k-th smallest element" with a segment tree?_
-A: Build a segment tree where each node stores the count of elements in that range. To find the k-th smallest, descend: if the left subtree has ≥ k elements, go left; otherwise subtract and go right with `k - leftCount`. `O(log n)` per query. This is the basis of "merge sort tree" and "persistent segment tree" patterns for offline range-rank queries.
+_Q: How would you find the k-th smallest value with a segment tree?_
+A: I build the tree over the possible values, and each node stores how many items fall in its value range. To find the k-th, I start at the root. If the left child has at least k items, I go left; otherwise I subtract its count from k and go right. This takes O(log n) per query and supports adding and removing values.
+
+_Q: Where do these ideas appear in real systems?_
+A: Monitoring and time-series systems pre-aggregate data into blocks, like per-minute and per-hour rollups, to answer range queries fast. That is the same idea as storing totals for ranges. Game leaderboards and rank queries can use Fenwick trees over score buckets. Most application code uses a database for this, but the idea explains how those systems stay fast.
+
+## Words to know
+
+| Term               | Meaning                                                          |
+| ------------------ | ---------------------------------------------------------------- |
+| Range query        | A question about a contiguous part of an array, like its sum.    |
+| Prefix sum         | The running total up to each index.                              |
+| Fenwick tree (BIT) | An array where each cell sums a block set by the lowest set bit. |
+| Lowest set bit     | The rightmost 1 bit in a number; `i & -i` in code.               |
+| Segment tree       | A binary tree where each node stores a value for its range.      |
+| Associative        | An operation where grouping does not matter, like sum or min.    |
+| Lazy propagation   | Delaying range updates until a call needs to look deeper.        |
+| Lazy tag           | A note on a node about a change its children still need.         |
+| Two's complement   | The way computers store negative integers.                       |
