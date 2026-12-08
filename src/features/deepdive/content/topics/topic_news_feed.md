@@ -1,226 +1,219 @@
 # Walkthrough: social news feed (fan-out on read vs write)
 
-The news feed is the canonical "scale to celebrity users" problem. The core trade-off — fanout on write vs fanout on read — is the textbook answer for any system with imbalanced producer/consumer ratios.
+## In one line
 
-## Step 1 — Clarify requirements
+A news feed shows each user recent posts from the people they follow. The key choice is when you build each feed. You can build it when someone posts (fan-out on write), or when someone opens the app (fan-out on read).
 
-**Functional**:
+## Why interviewers ask this
 
-- Post text or media.
-- Follow / unfollow other users.
-- Open feed → see chronologically (or ranked) ordered posts from followed users.
-- Like, comment.
+- Fan-out on write versus read is a classic trade-off. It appears in any system where a few producers have huge audiences.
+- The "celebrity problem" tests if you can find the case that breaks a simple design.
+- It covers caching, queues, storage design and ranking in one question.
 
-**Non-functional**:
+## Requirements
 
-- Feed open < 300ms p95.
-- 50M DAU.
-- Follower distribution skewed: 99% have < 1K followers, 1% are "celebrities" with millions.
-- Posts are durable.
+**Functional:**
 
-## Step 2 — Estimate
+- Users create posts and follow other users.
+- Opening the app shows a feed of recent posts from followed users.
+- Newest first at the start. Ranking can come later.
 
+**Non-functional:**
+
+- Feed loads in under 300 ms at p95.
+- 50 million daily users.
+- Followers are very uneven: most users have under 1,000, a few have millions.
+- A short delay before a new post appears in feeds is fine, for example a few seconds.
+
+## Estimates
+
+```text
+DAU                     = 50 million
+Posts per user per day  = 0.5   -> 25 million posts/day ≈ 300/s (peak ≈ 900/s)
+Feed opens per user     = 10    -> 500 million reads/day ≈ 6,000/s (peak ≈ 18,000/s)
+Average follows         = 200
 ```
-DAU                  = 50M
-Posts/user/day       = 0.5 (avg)
-Total posts/day      = 25M ≈ 290 posts/sec, peak ~900
 
-Feed opens per user  = 5/day
-Total feed reads     = 250M/day ≈ 3K/sec, peak ~9K
+- 300 posts per second is a small write load.
+- But if each post is copied to 200 followers, that becomes 60,000 feed writes per second.
+- So the real question is not the posts themselves. It is the fan-out.
 
-Avg posts in a feed  = 50
-Storage per post     = 1 KB
-```
+## Two ways to build a feed
 
-The interesting numbers: 290 writes/sec is small; the explosion happens in fanout if push-based.
-
-## Step 3 — Two fanout strategies
+**Fan-out** means taking one post and delivering it to many feeds.
 
 ```mermaid
 flowchart LR
-  subgraph "Fanout on write (push)"
-    Post1["User A posts"] --> F1["Push to every follower's inbox"]
-    F1 --> I1["Follower 1 inbox"]
-    F1 --> I2["Follower 2 inbox"]
-    F1 --> I3["..."]
-    F1 --> IN["Follower N inbox"]
-    Open1["Reader opens feed"] --> IRead["Read from own inbox: O(1)"]
+  subgraph W["Fan-out on write (push)"]
+    P1["A posts"] --> F1["Write post id into each follower's feed"]
+    R1["Reader opens app"] --> D1["Read own feed list"]
+  end
+  subgraph R["Fan-out on read (pull)"]
+    P2["A posts"] --> S2["Save in A's posts only"]
+    R2["Reader opens app"] --> M2["Read posts of everyone followed, then merge"]
   end
 ```
 
-```mermaid
-flowchart LR
-  subgraph "Fanout on read (pull)"
-    Post2["User A posts"] --> Store["Persist to A's posts only"]
-    Open2["Reader opens feed"] --> Pull["Pull recent posts from each followed user, merge"]
-  end
+| Approach         | Post cost              | Read cost                         | Best for                           |
+| ---------------- | ---------------------- | --------------------------------- | ---------------------------------- |
+| Fan-out on write | One write per follower | One read of a ready list: fast    | Normal users, read-heavy apps      |
+| Fan-out on read  | One write              | Read and merge many authors: slow | Authors with millions of followers |
+
+## The celebrity problem
+
+```text
+One celebrity with 20 million followers posts 10 times a day
+Fan-out on write = 200 million feed writes per day from one account
+100 such accounts = 20 billion writes per day ≈ 230,000/s, in bursts
 ```
 
-| Strategy        | When user posts                           | When user opens feed                             |
-| --------------- | ----------------------------------------- | ------------------------------------------------ |
-| Fanout on write | Push to every follower's inbox (N writes) | Read from own inbox (O(1))                       |
-| Fanout on read  | Persist to author's posts only            | Pull recent posts from each followed user, merge |
+- Pure fan-out on write breaks: one post creates a burst of millions of writes.
+- Pure fan-out on read is also bad: every feed open must read hundreds of authors and merge them.
 
-| Strategy        | Strength                       | Weakness                                         |
-| --------------- | ------------------------------ | ------------------------------------------------ |
-| Fanout on write | Reads are cheap (single inbox) | Celebrity posts cause millions of writes         |
-| Fanout on read  | Writes are cheap (one row)     | Reads are expensive — query and merge per follow |
+## Hybrid design
 
-## Step 4 — The celebrity problem
-
-A user with 10M followers posts once. Fanout-on-write triggers 10M inbox writes. If they post 10 times a day, that's 100M writes from one account.
-
-```
-Celebrity posts/day        = 10
-Followers                  = 10M
-Daily writes per celebrity = 100M
-Across 100 celebrities     = 10B writes/day → 116K writes/sec just for fanout
-```
-
-Pure fanout-on-write breaks. Pure fanout-on-read is also bad — every feed open queries 10K accounts, merges them, ranks. 50M opens × 10K queries = 500B queries/day.
-
-## Step 5 — Hybrid (industry standard)
+Most large social apps use a mix.
 
 ```mermaid
 flowchart TD
-  Post["User A posts"] --> Q{"Follower count"}
-  Q -- "< 10K (normal)" --> Push["Fanout-on-write: push to follower inboxes"]
-  Q -- "≥ 10K (celebrity)" --> Pull["Fanout-on-read: store in A's posts only"]
-
-  Open["Reader opens feed"] --> Inbox["Read own inbox"]
-  Open --> Celebs["Pull recent posts from celebrity follows"]
-  Inbox --> Merge["Merge + rank"]
-  Celebs --> Merge
-  Merge --> Render["Return to user"]
+  Post["New post"] --> Q{"Author has more than about 10,000 followers?"}
+  Q -->|no| Push["Fan-out on write to followers' feeds"]
+  Q -->|yes| Keep["Store in author's posts only"]
+  Open["User opens feed"] --> Own["Read own feed list"]
+  Open --> Celeb["Read recent posts of followed celebrities"]
+  Own --> Merge["Merge and rank"]
+  Celeb --> Merge
 ```
 
-The split:
+- **Normal authors:** fan-out on write. Their posts are already in each follower's feed list.
+- **Celebrity authors:** fan-out on read. Their posts are merged in when a follower opens the feed.
+- A user follows only a few celebrities, so the read-time merge stays small. Celebrity posts are also very cacheable.
 
-- For **normal users**, fanout-on-write at post time.
-- For **celebrities** (above some threshold like 10K followers), fanout-on-read.
-- At feed open: read own inbox (precomputed) + pull from celebrity follows + merge + rank.
-
-This bounds both write load (no celebrity blasts) and read load (most posts are pre-arranged in inbox).
-
-## Step 6 — Architecture
+## High-level design
 
 ```mermaid
 flowchart LR
-  Client --> GW[API Gateway]
-  GW --> PS[Post Service]
-  GW --> FS[Feed Service]
-  GW --> Follow[Follow Service]
-
-  PS --> Posts[(Posts: author_id partition)]
-  PS --> K[Kafka: post-events]
-  K --> FOW[Fanout Workers]
-  FOW --> Inbox[(Inbox per user)]
-  FOW --> FollowCache[(Follow graph)]
-
-  FS --> Inbox
+  C["Client"] --> GW["API gateway"]
+  GW --> PS["Post service"]
+  GW --> FS["Feed service"]
+  PS --> Posts[("Posts store")]
+  PS --> K["Kafka: new posts"]
+  K --> FW["Fan-out workers"]
+  FW --> G[("Follow graph")]
+  FW --> Feeds[("Feed lists (Redis)")]
+  FS --> Feeds
   FS --> Posts
-  FS --> Cache[(Redis: hot feeds)]
 ```
 
-| Component         | Notes                                                         |
-| ----------------- | ------------------------------------------------------------- |
-| Post service      | Validate, persist, emit event                                 |
-| Posts table       | Cassandra; partitioned by `author_id`, sorted by time         |
-| Follow graph      | Sharded MySQL or graph DB; `(follower, followee)`             |
-| Kafka post events | Decouples post from fanout; replayable                        |
-| Fanout workers    | Read post events, look up author's followers, write to inbox  |
-| Inbox table       | Per-user, cassandra; partitioned by `user_id`, sorted by time |
-| Feed service      | Reads inbox, pulls celebrity posts, merges, ranks             |
-| Redis             | Caches hot feeds (active users)                               |
+| Part            | Job                                                            |
+| --------------- | -------------------------------------------------------------- |
+| Post service    | Saves the post and publishes a "new post" event                |
+| Posts store     | Cassandra, partitioned by author, newest first                 |
+| Follow graph    | Who follows whom, stored both ways for fast lookups            |
+| Fan-out workers | Read events, look up followers, write post ids into feed lists |
+| Feed lists      | For each user, the latest few hundred post ids                 |
+| Feed service    | Reads the list, adds celebrity posts, loads post bodies, ranks |
 
-## Step 7 — Storage schema
+The post request returns as soon as the post is saved and the event is sent. Fan-out happens in the background, so posting stays fast.
 
-```cql
--- Posts (by author)
+## Feed storage
+
+```sql
+-- Cassandra: posts by author, and post ids per reader
 CREATE TABLE posts (
-    author_id   UUID,
-    post_id     BIGINT,
-    body        TEXT,
-    created_at  TIMESTAMP,
-    PRIMARY KEY ((author_id), post_id)
+  author_id uuid, post_id bigint, body text, created_at timestamp,
+  PRIMARY KEY ((author_id), post_id)
 ) WITH CLUSTERING ORDER BY (post_id DESC);
 
--- Inbox (per follower)
-CREATE TABLE inbox (
-    user_id     UUID,
-    post_id     BIGINT,
-    author_id   UUID,
-    created_at  TIMESTAMP,
-    PRIMARY KEY ((user_id), post_id)
+CREATE TABLE feed (
+  user_id uuid, post_id bigint, author_id uuid,
+  PRIMARY KEY ((user_id), post_id)
 ) WITH CLUSTERING ORDER BY (post_id DESC);
 ```
 
-Inbox stores `post_id` references, not full post bodies. Bodies are in `posts`. This keeps inbox writes small (~24 bytes) and lets you update a post without touching every follower's inbox.
+- Feed lists hold **post ids**, not post bodies. Each entry is tiny, and an edit or delete does not touch millions of rows.
+- `post_id` is a time-sortable id, like a Snowflake id. Sorting by id is the same as sorting by time.
+- Keep only the newest few hundred ids per user. Older pages come from the authors' posts.
 
-For long-tail inactive users, compute inbox lazily — only run fanout for users active in the last N days. Inactives compute their feed on demand.
+### Hot feeds in Redis
 
-## Step 8 — Ranking
+- Keep each active user's feed list in a Redis sorted set, scored by post id.
+- 30 million active users × 300 ids × 8 bytes is about 72 GB, plus Redis overhead. A small cluster handles it.
+- Inactive users have no list. Build it on demand when they return.
 
-Chronological is the simplest. Ranked feeds (Facebook, Twitter algorithmic) require a separate ranking model: features (recency, author affinity, engagement signals) → score → re-order.
+## Opening the feed
 
-For interview, mention you would:
+1. Read the newest post ids from the user's feed list.
+2. Read recent post ids from each celebrity the user follows. These lists are hot and cached.
+3. Merge the ids, then remove blocked authors and deleted posts.
+4. Load the post bodies in one batch, mostly from cache.
+5. Rank, then return one page and a **cursor** for the next page.
 
-- Pull a candidate set (last few hundred posts from inbox + celebrity follows).
-- Score each candidate via a model (recency + engagement features).
-- Sort by score, return top N.
+Use cursor paging ("after post id X"), not page numbers. New posts arrive all the time, and page numbers would show duplicates.
 
-The ranking model is its own system (feature store, ML inference service). For a senior interview, naming the components is enough.
+## Ranking
 
-## Step 9 — Caching
+A newest-first feed is simple. A ranked feed usually works in two stages:
 
-Hot path: open feed → lookup last-N posts. Cache the top 50-100 posts per active user in Redis with TTL.
+1. **Candidate generation:** collect a few hundred recent posts from the feed list and celebrity posts.
+2. **Scoring:** a model scores each post using signals like how recent it is, how often you interact with the author, and how much engagement it has.
 
-```
-Active users (last 24h): ~30M
-Avg cache size per user:  50 posts × 24 bytes = 1.2 KB
-Total cache size:         30M × 1.2 KB ≈ 36 GB
-```
+The ranking model is its own system, with a feature store and an inference service. In a 45-minute interview, naming these parts is usually enough.
 
-A 50 GB Redis cluster handles it comfortably.
+## Edge cases
 
-Cache invalidation: when fanout writes a new post to a user's inbox, also publish to Redis pub/sub to invalidate that user's cached feed. Or use cache TTL of 1-5 minutes and accept some staleness.
+- **New follow:** do not copy the author's old posts into the feed. Only new posts fan out. Optionally merge a few recent ones on the next open.
+- **Unfollow:** filter that author at read time. A background job can clean the list later.
+- **Deleted post:** the body lookup returns nothing, so the feed skips it.
+- **Private accounts:** fan out only to approved followers.
+- **A burst of posts:** Kafka absorbs it. Fan-out lag grows for a short time, and feeds catch up.
 
-## Step 10 — Edge cases
+## Common mistakes
 
-- **Posting to a private account**: filter at fanout; only fanout to approved followers.
-- **Block list**: filter at read time; if blocked author appears in the inbox, drop.
-- **Edited or deleted posts**: post bodies live in `posts` table. Fetching by post_id always shows current state (or null if deleted).
-- **New follow relationship**: do not retroactively backfill the follower's inbox; just affect future posts. Acceptable.
-- **Massive backfill on follow celebrity**: do not write 10K celebrity posts to the new follower's inbox; pull on demand.
+- **Fan-out on write for everyone.** One celebrity post causes millions of writes.
+- **Full post bodies in feed lists.** Huge duplication, and edits must update millions of rows.
+- **Fan-out inside the post request.** Posting becomes slow; use a queue and workers.
+- **Feed lists with no size limit.** Storage grows forever. Keep only the newest few hundred.
+- **Building lists for inactive users.** Most of that work is never read.
+- **Page numbers for paging.** New posts shift pages and cause duplicates.
 
-## Common pitfalls
+## How to answer in the interview
 
-- **Fanout-on-write for everyone, including celebrities**. Breaks at celebrity scale. Always hybrid.
-- **Storing full post bodies in inbox**. Massive duplication and updates of edited posts cascade to millions of rows.
-- **Missing the inbox-cache invalidation**. New posts arrive but cached feed is stale for minutes.
-- **Synchronous fanout on the post hot path**. Post should return as fast as possible; Kafka decouples.
-- **No cap on inbox size**. Inboxes grow unbounded. Cap at last N posts (TTL or scheduled cleanup).
-- **Rebuilding inboxes on every code deploy**. Inbox is the long-term derived store; changes to fanout logic should not invalidate it. Backfill carefully.
+_Q: When does fan-out on write break?_
+A: It breaks when one author has millions of followers. Each post then becomes millions of feed writes in a short burst. That load is huge, uneven and wasted for followers who never open the app. So I switch to fan-out on read for authors above a follower threshold.
 
-## Interview answers
+_Q: Walk me through opening the feed in a hybrid design._
+A: The feed service reads the user's ready-made list of post ids. In parallel, it reads recent posts from the few celebrities the user follows, which are cached. It merges them, filters blocked or deleted posts, and loads the post bodies in one batch. Then it ranks them and returns one page with a cursor.
 
-_Q: When does fanout-on-write break?_
-A: When a single post must be replicated to millions of inboxes — the celebrity problem. 10M followers × 10 posts/day = 100M writes/day from one account. Replication amplification is a write hot spot. Switch to fanout-on-read for high-follower accounts.
+_Q: Why store post ids and not full posts in the feed?_
+A: An id is a few bytes, so the lists stay small and fit in Redis. If a post is edited or deleted, I change one row, not millions of feed entries. The feed service loads bodies in a batch, and popular posts are in cache. The trade-off is one extra lookup, which is cheap.
 
-_Q: Walk me through what happens when I open my feed in a hybrid system._
-A: Feed service reads my inbox (the precomputed feed of normal-user posts). In parallel, queries celebrity authors I follow for their recent posts (fanout-on-read for them). Merges both streams, ranks (chronologically or by ML score), returns top N. Cached in Redis for the session.
+_Q: How do you scale the fan-out workers?_
+A: The post service publishes events to Kafka, and workers in one consumer group share the partitions. I watch consumer lag; if it grows, I add workers up to the partition count. Big authors near the threshold go to a separate topic, so they do not delay normal posts. Workers write in batches to reduce load on the feed store.
 
-_Q: How would you handle a new follow relationship?_
-A: Do not backfill the follower's inbox with 10 K of historical posts — too expensive and most are stale. New follow affects future posts only. If the user wants to see historical posts from this new follow, they navigate to the profile.
+_Q: What happens when I follow someone new?_
+A: Only their future posts fan out into my feed. I do not copy their old posts, because that is expensive and they are usually stale. If the product wants it, the next feed open can merge in a few of their recent posts. Their profile page still shows everything.
 
-_Q: How do you scale the fanout workers?_
-A: Kafka topic partitioned by `author_id`. Workers consume in parallel, fanout independently. For celebrity posts, queue to a separate "slow" topic so they do not block normal traffic. Track lag — if fanout falls behind, scale workers; if a worker dies, Kafka rebalances partitions.
+_Q: How much memory do feed lists need?_
+A: I keep lists only for active users, for example 30 million. With about 300 post ids of 8 bytes each, that is around 72 GB before Redis overhead. That fits in a small Redis cluster. Inactive users get their list rebuilt when they come back.
 
-_Q: What's the storage cost of inboxes?_
-A: Per inbox: ~50 recent posts × 24 bytes = 1.2 KB. 50M users → 60 GB. Plus replication. Manageable. The cost grows linearly with active users; bound it by capping inbox size.
+_Q: How would you add ranking?_
+A: I keep the same pipeline and add two stages at read time. First I collect a few hundred candidate posts from the feed list and celebrity posts. Then a model scores each one using recency, my interaction with the author, and engagement. I start simple, measure engagement, and improve the model over time.
 
-_Q: How does Twitter's "Tweet Timeline Service" handle this?_
-A: Hybrid — Tweet ID fanout to follower inboxes for normal users; pull from author cache for celebrities. Personalized ranking on top. Inboxes stored in a service called Manhattan (their NoSQL). Redis for hot caches. Feed open is a parallel fan-in: own inbox + ranked celebrity pulls + ad slot insertion + ranking model.
+## Words to know
 
-_Q: How would you implement "show new posts" badge without serving them?_
-A: Cheap counter per user. When fanout writes to inbox, increment "unread count" in Redis. Feed open zeroes it. Badge is a single Redis read on every page load — sub-millisecond.
+| Term                 | Meaning                                                           |
+| -------------------- | ----------------------------------------------------------------- |
+| Fan-out              | Delivering one post to many feeds.                                |
+| Fan-out on write     | Copying the post id to followers' feeds when the post is created. |
+| Fan-out on read      | Building the feed from authors' posts when the reader opens it.   |
+| Celebrity problem    | One account with so many followers that fan-out on write breaks.  |
+| Hybrid fan-out       | Push for normal authors, pull for very large ones.                |
+| Feed list            | A user's ready-made list of post ids.                             |
+| Follow graph         | The data about who follows whom.                                  |
+| Snowflake id         | A unique id that also sorts by creation time.                     |
+| Cursor paging        | Asking for "items after X" instead of page numbers.               |
+| Candidate generation | Picking the posts that the ranking model will score.              |
+| Consumer lag         | How far the workers are behind the newest events.                 |
+| Hot spot             | One part that gets far more load than the rest.                   |
+| Trade-off            | What you give up to get something else.                           |
