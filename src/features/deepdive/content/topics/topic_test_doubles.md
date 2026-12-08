@@ -1,190 +1,224 @@
 # Test doubles, property-based testing, mutation testing
 
-When you replace a real dependency with a test substitute, that substitute is called a **test double**. Most engineers say "mock" for everything; that imprecision causes tests to drift. The five-name taxonomy from Gerard Meszaros (xUnit Test Patterns) is worth knowing — both because it sharpens reasoning and because senior interviews ask about it.
+## In one line
 
-## The five doubles
+Test doubles replace real dependencies so a test is fast and focused. Property-based testing checks rules over many generated inputs, and mutation testing checks whether your tests would actually catch a bug.
+
+## Why interviewers ask this
+
+- Senior engineers are expected to write tests that catch bugs without breaking on every refactor.
+- "Mock or fake?" and "is high coverage enough?" show how you think about test quality.
+- Time, randomness and IDs are common sources of flaky tests, and the fix is a design choice.
+
+## The five kinds of test double
+
+A **test double** is anything that stands in for a real dependency in a test. "Mock" is often used for all of them, but they are different tools.
 
 ```mermaid
 flowchart TD
-  Real["Real dependency"] -. replaced by .-> Choice{"What does the test need?"}
-  Choice -- "ignore it" --> Dummy["Dummy: filler arg"]
-  Choice -- "canned answer" --> Stub["Stub: returns fixed values"]
-  Choice -- "track calls" --> Spy["Spy: records calls; real behaviour"]
-  Choice -- "assert on calls" --> Mock["Mock: pre-programmed expectations"]
-  Choice -- "lightweight working version" --> Fake["Fake: simplified implementation"]
+  Q{"What does the test need from the dependency?"}
+  Q -->|"Nothing; it must just exist"| D["Dummy"]
+  Q -->|"Fixed answers"| S["Stub"]
+  Q -->|"A working, simple version"| F["Fake"]
+  Q -->|"A record of calls on a real object"| Sp["Spy"]
+  Q -->|"Checks that certain calls happened"| M["Mock"]
 ```
 
-| Double | Behaviour                                  | When to use                                     |
-| ------ | ------------------------------------------ | ----------------------------------------------- |
-| Dummy  | Passed but never used                      | Filler argument; the test does not exercise it  |
-| Stub   | Returns canned values                      | You need a known answer for inputs              |
-| Spy    | Records calls; behaves like real           | You want to assert on side effects of real code |
-| Mock   | Pre-programmed expectations + verification | You want to assert on **interactions**          |
-| Fake   | Working implementation, simplified         | In-memory repository, fake clock                |
+| Double | What it does                              | Example                                          |
+| ------ | ----------------------------------------- | ------------------------------------------------ |
+| Dummy  | Fills a parameter; never used             | `null` or an empty object for an unused argument |
+| Stub   | Returns fixed answers                     | A price service that always returns 10.00        |
+| Fake   | A real but simple working implementation  | An in-memory repository; a fixed clock           |
+| Spy    | Wraps a real object and records the calls | Mockito `spy(realList)`                          |
+| Mock   | Is checked afterwards for expected calls  | `verify(email).send(...)`                        |
 
 ```java
-// Stub — Mockito's when().thenReturn() creates a stub
-when(repository.findById(1L)).thenReturn(Optional.of(user));
+// Stub: a fixed answer. Mock: verify a call happened.
+when(userRepo.findById(1L)).thenReturn(Optional.of(user));      // stub
 
-// Mock — verify interactions afterwards
-verify(emailClient).send(eq(user.email()), anyString());
-verify(emailClient, never()).send(eq("admin@example.com"), anyString());
+service.resetPassword(1L);
 
-// Fake — a real but simplified implementation
+verify(emailClient).send(eq(user.email()), contains("reset"));   // mock check
+verify(emailClient, never()).send(eq("admin@example.com"), any());
+```
+
+```java
+// Fake: a small in-memory version of the real interface
 class InMemoryUserRepo implements UserRepo {
-    private final Map<Long, User> store = new HashMap<>();
-    public Optional<User> findById(Long id) { return Optional.ofNullable(store.get(id)); }
-    public void save(User u) { store.put(u.id(), u); }
+    private final Map<Long, User> users = new HashMap<>();
+
+    @Override public Optional<User> findById(long id) { return Optional.ofNullable(users.get(id)); }
+    @Override public void save(User u) { users.put(u.id(), u); }
 }
 ```
 
-**Senior insight**: prefer fakes over mocks when the interface is small. Mocks couple tests to specific call sequences; refactoring breaks them even when behaviour is unchanged. Fakes test against actual semantics.
+## Prefer checking results over checking calls
 
-## When mocks become a problem
+Tests that check **what** the code produced survive refactoring. Tests that check **how** it got there break when the code is reorganised, even if the behaviour is the same.
 
 ```java
-// This test asserts the implementation, not the behaviour
+// Brittle: this test only describes the current implementation
 @Test
 void processesOrder() {
     service.process(order);
-    InOrder inOrder = inOrder(validator, payment, shipment, notifier);
-    inOrder.verify(validator).validate(order);
-    inOrder.verify(payment).charge(order);
-    inOrder.verify(shipment).schedule(order);
-    inOrder.verify(notifier).notify(order);
+    InOrder steps = inOrder(validator, payments, shipping);
+    steps.verify(validator).validate(order);
+    steps.verify(payments).charge(order);
+    steps.verify(shipping).schedule(order);
 }
 ```
 
-Refactor: notify before shipment? Combine validator and payment? Test breaks. The test is asserting **how** the service works, not **what** it does. Symptoms of over-mocking:
+Signs that a test uses too many mocks:
 
-- Test setup is longer than the production code.
-- Refactors break tests with no behaviour change.
-- Tests verify call order without good reason.
-- Mocks return mocks — the dependency graph is faked all the way down.
+- The setup is longer than the code under test.
+- A refactor with no change in behaviour breaks many tests.
+- Mocks return other mocks, several levels deep.
 
-The fix: replace some mocks with fakes; assert on observable outcomes (state, returned values) instead of interactions.
+Better options:
 
-## Property-based testing
+- Use a **fake** for things you own, like repositories. Then assert on the saved state.
+- Use **mock checks** only for real outgoing side effects, like "an email was sent" or "an event was published".
+- For a database, an integration test with **Testcontainers** and the real database often beats a mock.
 
-Traditional tests check specific examples. Property-based tests check **invariants** that should hold for all inputs. The framework generates random inputs (often hundreds), runs the property, and **shrinks** any failing input to its minimal counter-example.
+## Control time, randomness and IDs
+
+Code that calls `Instant.now()`, `UUID.randomUUID()` or `new Random()` directly gives different results on every run. Pass these in as dependencies instead.
 
 ```java
-// jqwik — JUnit 5 compatible
-@Property
-void reverseTwiceIsIdentity(@ForAll List<Integer> xs) {
-    assertThat(reverse(reverse(xs))).isEqualTo(xs);
-}
-
-@Property
-void sortIsIdempotent(@ForAll List<Integer> xs) {
-    List<Integer> sorted = sort(xs);
-    assertThat(sort(sorted)).isEqualTo(sorted);
-}
-
-@Property
-void encodeDecodeRoundtrip(@ForAll @StringLength(min = 0, max = 100) String s) {
-    assertThat(decode(encode(s))).isEqualTo(s);
-}
-```
-
-**Properties to look for**:
-
-- **Roundtrip**: `decode(encode(x)) == x`.
-- **Idempotency**: `f(f(x)) == f(x)` (sort, dedupe, normalise).
-- **Inverse**: `unzip(zip(a, b)) == (a, b)`.
-- **Invariants**: `length(sort(xs)) == length(xs)`, `sum(xs) == sum(reverse(xs))`.
-- **Oracle**: compare a fast implementation to a slow obviously-correct one.
-
-When a property fails, the framework shrinks the failing input. Random `[8, 0, -147, 22]` shrinks to `[0, -1]` — the minimal failing case.
-
-```mermaid
-flowchart LR
-  Gen["Generator: random List<Integer>"] --> Prop["Run property"]
-  Prop --> Pass{"Pass?"}
-  Pass -- "yes (100x)" --> OK["Property holds"]
-  Pass -- "no" --> Shrink["Shrink to minimal failing input"]
-  Shrink --> Report["Report: smallest counter-example"]
-```
-
-## Mutation testing — testing your tests
-
-Mutation testing changes your production code in small ways (`>` becomes `>=`, `+` becomes `-`, a line is removed) and runs your test suite against each mutation. If a mutated version still passes, the mutation **survived** — meaning your tests do not actually verify that behaviour.
-
-PIT (Java), Stryker (JS/TS), Mutmut (Python) are the standard tools.
-
-```
-=== PIT mutation report ===
-Killed:    127 mutations (88%)
-Survived:   17 mutations (12%)
-
-Survived mutations:
-  OrderService.java:42 — boundary check `if (count > 0)` mutated to `if (count >= 0)` — survived
-  PriceCalc.java:18  — multiplication mutated to division — survived
-```
-
-The 12% surviving mutations point at code paths your tests do not actually exercise. **Coverage > 90%** with **mutation kill rate < 60%** means most of your tests are running code without asserting anything meaningful.
-
-| Coverage | Mutation kill rate | Health                                                        |
-| -------- | ------------------ | ------------------------------------------------------------- |
-| Low      | Low                | Few tests, weak                                               |
-| High     | Low                | Tests run code but don't assert (false confidence)            |
-| High     | High               | Strong tests                                                  |
-| Low      | High               | Rare; often a tightly-tested core surrounded by untested glue |
-
-Mutation testing is slow (run the whole suite per mutation). Run it on critical packages, not the whole codebase, and as a nightly job.
-
-## Test doubles for time, randomness, IDs
-
-Production code that uses `Instant.now()`, `Random`, or `UUID.randomUUID()` is hard to test. **Inject a clock and an ID generator**:
-
-```java
+// Inject a Clock and an ID supplier instead of calling now() and randomUUID()
 class OrderService {
     private final Clock clock;
     private final Supplier<UUID> ids;
 
-    OrderService(Clock clock, Supplier<UUID> ids) {
-        this.clock = clock;
-        this.ids = ids;
-    }
+    OrderService(Clock clock, Supplier<UUID> ids) { this.clock = clock; this.ids = ids; }
 
-    Order place() {
-        return new Order(ids.get(), Instant.now(clock));
-    }
+    Order place(Cart cart) { return new Order(ids.get(), cart, Instant.now(clock)); }
 }
 
-// In test
-Clock fixed = Clock.fixed(Instant.parse("2024-01-01T00:00:00Z"), ZoneOffset.UTC);
-Supplier<UUID> deterministic = () -> UUID.fromString("11111111-1111-1111-1111-111111111111");
-
-OrderService service = new OrderService(fixed, deterministic);
+// Production: new OrderService(Clock.systemUTC(), UUID::randomUUID)
+// Test:
+Clock fixed = Clock.fixed(Instant.parse("2026-12-08T10:00:00Z"), ZoneOffset.UTC);
+var service = new OrderService(fixed, () -> UUID.fromString("00000000-0000-0000-0000-000000000001"));
 ```
 
-Now tests are deterministic. The clock can also be a **`MutableClock`** that advances on demand, allowing time-based behaviour tests.
+To test "expires after 30 days", use a mutable test clock that you can move forward. Do not use `Thread.sleep` in tests.
 
-## Common pitfalls
+## Test doubles in Spring Boot
 
-- **Treating all doubles as mocks**. Linguistic precision changes how you reason about tests.
-- **Mocks returning mocks ad infinitum**. Fix the design — the dependency graph is too deep, or the test is at the wrong level.
-- **Property tests that shrink to the same trivial case**. The generator is too narrow; broaden the input space.
-- **Mutation testing on UI code**. Most UI mutations are uninteresting. Run mutation testing on pure logic and core algorithms.
-- **Ignoring `@MockBean` performance cost in Spring**. Each new `@MockBean` invalidates the Spring context cache, restarting the context. Group tests by mock configuration.
+- Since Spring Framework 6.2, use `@MockitoBean` and `@MockitoSpyBean` to replace a bean in a Spring test. The old `@MockBean` was deprecated in Spring Boot 3.4 and removed in Boot 4.
+- Spring caches the application context between tests. Each different set of replaced beans creates a new context, which makes the suite slower.
+- For plain business logic, a unit test with constructor injection needs no Spring at all. It is much faster.
 
-## Interview answers
+## Property-based testing
 
-_Q: When would you choose a fake over a mock?_
-A: When the interface is small, well-defined, and the implementation is easy to reproduce in memory. A `Map`-backed `UserRepository` survives refactors that swap mocks for new ones. Fakes test the **contract**; mocks test **specific calls**.
+An example-based test checks one input you chose. A **property-based test** states a rule, a **property**, that must hold for every input. The framework then generates hundreds of inputs to try to break it.
 
-_Q: What kind of bugs does property-based testing find that example-based does not?_
-A: Edge cases you did not think to write. Off-by-one at boundaries, integer overflow, empty collections, very long strings, Unicode surprises. The shrinking step turns a 200-element failing case into a 2-element minimal one — much easier to debug than a random fuzz failure.
+When it finds a failing input, it **shrinks** it. It tries smaller, simpler versions until it finds the smallest one that still fails.
 
-_Q: When does mutation testing run too slow to use?_
-A: Each mutation runs the whole suite. For a 5-minute suite with 1000 mutations, that is ~83 hours. Mitigations: parallelise, run only on changed code, run nightly, scope to critical packages, use incremental analysis (PIT can do this).
+```mermaid
+flowchart LR
+  G["Generate random inputs"] --> R["Run the property"]
+  R --> P{"Passed?"}
+  P -->|"Yes, for all tries"| OK["Property holds"]
+  P -->|No| S["Shrink the failing input"]
+  S --> Rep["Report the smallest failing case"]
+```
 
-_Q: How would you test code that depends on the current time?_
-A: Inject a `Clock` (Java) or equivalent abstraction. In production, pass `Clock.systemUTC()`. In tests, pass `Clock.fixed(...)` or a mutable test clock. Avoid hidden static calls to `Instant.now()` or `LocalDate.now()`.
+```java
+// Property-based tests with jqwik (runs on the JUnit Platform)
+@Property
+void encodeThenDecodeGivesTheOriginal(@ForAll String s) {
+    assertThat(decode(encode(s))).isEqualTo(s);
+}
 
-_Q: What's the difference between a stub and a mock?_
-A: A stub returns canned values; the test asserts on the **outcome** (return value, state). A mock pre-programs expectations about how it will be called and verifies them as the test runs. Stubs help; mocks judge. Mocks are stricter, more brittle, and less refactor-friendly.
+@Property
+void sortingKeepsSizeAndOrder(@ForAll List<Integer> xs) {
+    List<Integer> sorted = mySort(xs);
+    assertThat(sorted).hasSameSizeAs(xs).isSorted();
+}
+```
 
-_Q: When is high coverage misleading?_
-A: When tests execute code without asserting on its behaviour. A 90% coverage suite that asserts only that "no exception is thrown" passes if you delete most of the production logic. Mutation testing is the cure — it measures whether your assertions actually depend on the code's behaviour.
+### Properties worth looking for
+
+| Property type | Example                                                     |
+| ------------- | ----------------------------------------------------------- |
+| Round trip    | `decode(encode(x))` equals `x`                              |
+| Idempotent    | `normalise(normalise(x))` equals `normalise(x)`             |
+| Invariant     | Sorting does not change the size or the items               |
+| Oracle        | A fast version gives the same answer as a slow, simple one  |
+| Commutative   | Applying two discounts in either order gives the same price |
+
+Property tests find edge cases people forget: empty lists, negative numbers, overflow, very long strings and unusual Unicode.
+
+## Mutation testing
+
+**Coverage** tells you which lines ran during tests. It does not tell you if any test would fail when those lines are wrong.
+
+**Mutation testing** checks that.
+
+The tool makes many small changes to your code, called **mutants**. For example, it changes `>` to `>=`, `+` to `-`, or removes a method call. Then it runs your tests against each mutant.
+
+- If a test fails, the mutant is **killed**. Good: your tests noticed the change.
+- If all tests pass, the mutant **survived**. Your tests do not really check that code.
+
+```text
+PIT mutation report (excerpt)
+Mutations: 140   Killed: 121 (86%)   Survived: 19
+SURVIVED  OrderService.java:42  changed conditional boundary  count > 0  ->  count >= 0
+SURVIVED  PriceCalc.java:18     replaced multiply with divide
+```
+
+Each survivor points to a missing assertion or a missing test case.
+
+| Line coverage | Mutation score | What it means                                         |
+| ------------- | -------------- | ----------------------------------------------------- |
+| High          | High           | Tests run the code and check its results              |
+| High          | Low            | Tests run the code but check little: false confidence |
+| Low           | —              | Many paths are not tested at all                      |
+
+Tools: **PIT** (Pitest) for Java, **Stryker** for JavaScript and TypeScript. Mutation testing is slow, because it runs tests once per mutant. Run it on core logic, or only on changed code in pull requests.
+
+## Common mistakes
+
+- **Mocking everything.** Tests break on refactors and still miss real bugs.
+- **Mocking types you do not own,** like a third-party HTTP client. Wrap it in your own small interface and fake that, or use an integration test.
+- **Calling `Instant.now()` or `randomUUID()` directly.** Tests become flaky. Inject a `Clock` and an ID supplier.
+- **Chasing a coverage number.** 90% coverage with weak assertions catches little. Check with mutation testing.
+- **Property tests with narrow generators.** If the generator only makes small positive numbers, it never finds overflow or negative cases.
+- **Many different `@MockitoBean` setups in Spring tests.** Each one starts a new context and slows the suite.
+
+## How to answer in the interview
+
+_Q: What is the difference between a stub, a mock and a fake?_
+A: A stub returns fixed answers so the code under test can run. A mock is checked afterwards to confirm that certain calls happened. A fake is a real, simplified implementation, like an in-memory repository. I prefer fakes and stubs with assertions on results, and I use mock checks for real side effects like sending an email.
+
+_Q: Why can heavy use of mocks be a problem?_
+A: Mock checks describe how the code works, not what it produces. When I refactor, for example by merging two calls, the tests fail even though the behaviour is the same. They can also pass while the real system is broken, because the mocks do not behave like the real dependency. So I mock only at the edges and test real behaviour where I can.
+
+_Q: How do you test code that depends on the current time?_
+A: I pass a `java.time.Clock` into the class instead of calling `Instant.now()` directly. Production code passes `Clock.systemUTC()`, and tests pass `Clock.fixed(...)` or a clock they can move forward. This makes time-based logic, like expiry, easy to test without sleeping. I do the same for IDs and random numbers.
+
+_Q: What is property-based testing, and when is it useful?_
+A: I describe a rule that must hold for every input, and the framework generates many inputs to try to break it. If one fails, it shrinks it to the smallest failing example, which makes debugging easy. It is great for parsers, encoders, sorting and money calculations. It finds edge cases I would not think to write by hand.
+
+_Q: Why is high code coverage not enough?_
+A: Coverage only shows that lines ran, not that any test checks their results. A test that calls a method and asserts nothing still adds coverage. Mutation testing makes small changes to the code and checks if a test fails. Surviving mutants show where assertions are missing.
+
+_Q: How would you speed up a slow Spring Boot test suite?_
+A: First, I move plain business logic into unit tests without Spring, using constructor injection. Then I use test slices like `@WebMvcTest` or `@DataJpaTest` instead of full `@SpringBootTest` where possible. I keep the set of replaced beans consistent, so Spring can reuse cached contexts. For databases, I reuse one Testcontainers container across tests.
+
+## Words to know
+
+| Term           | Meaning                                                        |
+| -------------- | -------------------------------------------------------------- |
+| Test double    | Any object that stands in for a real dependency in a test.     |
+| Stub           | A double that returns fixed answers.                           |
+| Mock           | A double that is checked for expected calls.                   |
+| Fake           | A simple, working implementation used in tests.                |
+| Spy            | A real object that also records the calls made to it.          |
+| `Clock`        | Java's interface for "now", which tests can replace.           |
+| Property       | A rule that must hold for all inputs.                          |
+| Shrinking      | Reducing a failing input to the smallest one that still fails. |
+| Mutant         | A copy of the code with one small, deliberate change.          |
+| Mutation score | The share of mutants that the tests detect.                    |
+| Testcontainers | A library that runs real services in Docker for tests.         |
