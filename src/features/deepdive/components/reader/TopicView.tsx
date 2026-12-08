@@ -8,7 +8,9 @@ import { useDailyLog, useTopicProgress } from '@/features/deepdive/hooks/useDeep
 import { allTopics, findNeighbourTopic } from '@/features/deepdive/utils/progress'
 import { paperColorTokens } from '@/features/deepdive/utils/paper-color'
 import { topicTone } from '@/features/deepdive/utils/status-styles'
-import { getModuleSupplement, getTopicStudyGuide } from '@/features/deepdive/utils/study-content'
+import { useTopicStudyGuide } from '@/features/deepdive/hooks/useTopicStudyGuide'
+import { getModuleSupplement, loadTopicStudyGuide } from '@/features/deepdive/utils/study-content'
+import { Spinner } from '@/components/ui/spinner'
 import { markTopicDone, markTopicReview } from '@/features/deepdive/utils/topic-actions'
 import { RelatedProblems } from '@/features/deepdive/components/reader/RelatedProblems'
 import { cn } from '@/lib/utils'
@@ -44,7 +46,7 @@ export function TopicView({ topicId, onNavigate }: TopicViewProps) {
 
   const status = topic ? topicProgress.getTopicStatus(topic.id) : 'not_started'
   const tokens = paper ? paperColorTokens[paper.color] : null
-  const markdown = useMemo(() => (topic ? getTopicStudyGuide(topic.id) : ''), [topic])
+  const guide = useTopicStudyGuide(topic?.id)
   const supplement = useMemo(() => (module ? getModuleSupplement(module.id) : null), [module])
   const previous = useMemo(() => (topic ? findNeighbourTopic(topic.id, -1) : undefined), [topic])
   const next = useMemo(() => (topic ? findNeighbourTopic(topic.id, +1) : undefined), [topic])
@@ -53,6 +55,11 @@ export function TopicView({ topicId, onNavigate }: TopicViewProps) {
   useEffect(() => {
     scrollContainerRef.current?.scrollTo({ top: 0 })
   }, [topicId])
+
+  // Fetch the next guide in the background once this one is showing.
+  useEffect(() => {
+    if (guide.status === 'ready' && next) void loadTopicStudyGuide(next.id).catch(() => {})
+  }, [guide.status, next])
 
   useEffect(() => {
     const node = scrollContainerRef.current
@@ -138,7 +145,29 @@ export function TopicView({ topicId, onNavigate }: TopicViewProps) {
           </div>
         </header>
 
-        <MarkdownContent content={markdown} />
+        {guide.status === 'ready' && <MarkdownContent content={guide.markdown} />}
+        {guide.status === 'loading' && (
+          <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground">
+            <Spinner />
+            Loading study guide…
+          </div>
+        )}
+        {guide.status === 'error' && (
+          <div role="alert" className="rounded-md border border-destructive/40 p-4 text-sm">
+            <p className="font-medium">This study guide could not be loaded.</p>
+            <p className="mt-1 text-muted-foreground">
+              Check the connection and try again. If the app was just updated, reload the page.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <Button size="sm" variant="outline" onClick={guide.retry}>
+                Try again
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => window.location.reload()}>
+                Reload page
+              </Button>
+            </div>
+          </div>
+        )}
 
         {supplement && (
           <section className="mt-10 rounded-lg border bg-muted/30">
