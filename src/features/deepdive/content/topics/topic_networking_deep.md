@@ -1,290 +1,256 @@
 # Networking deep dive: TLS handshake, HTTP/3 + QUIC, TCP slow-start, BGP routing
 
-The basic networking topic covers the components — load balancers, DNS, consistent hashing. This deep-dive goes into **how the protocols beneath them actually work**. Senior interviews increasingly ask about TLS internals, HTTP/3 motivations, why a connection feels slow on cold start, and how routing makes the internet work at all.
+## In one line
 
-## TCP refresher and slow-start
+Most web latency comes from round trips, not bandwidth. TCP, TLS and QUIC decide how many round trips a request needs. BGP decides which path packets take across the internet.
 
-TCP gives reliable, in-order, congestion-controlled byte streams. Two key behaviours every senior engineer should know:
+## Why interviewers ask this
+
+- "Why is the first request slow?" and "what does HTTP/3 change?" are common senior questions.
+- The answers explain real choices: connection pools, keep-alive, CDNs and TLS settings.
+- Outage stories, like BGP leaks and certificate expiry, show if you understand how the internet works beneath your service.
+
+## Round trips are the real cost
+
+A **round trip time (RTT)** is the time for a packet to go to the server and back. Within one region it is about 1 ms. Across an ocean it is about 100–250 ms.
+
+| Step for a new HTTPS connection | Round trips (TLS 1.3 over TCP) |
+| ------------------------------- | ------------------------------ |
+| DNS lookup (if not cached)      | About 1, to the resolver       |
+| TCP handshake                   | 1                              |
+| TLS 1.3 handshake               | 1                              |
+| HTTP request and response       | 1                              |
+
+So a cold request across an ocean can take about 4 RTTs before any data arrives. That can be close to a second. A reused connection needs only the last step.
+
+## TCP
+
+**TCP** gives a reliable, ordered stream of bytes. It retransmits lost packets and slows down when the network is congested.
 
 ### Three-way handshake
 
 ```mermaid
 sequenceDiagram
-    participant Client
-    participant Server
-    Client->>Server: SYN seq=x
-    Server->>Client: SYN-ACK seq=y, ack=x+1
-    Client->>Server: ACK ack=y+1
-    Note over Client,Server: Connection established (1 RTT)
+    participant C as Client
+    participant S as Server
+    C->>S: SYN
+    S->>C: SYN-ACK
+    C->>S: ACK (data can follow)
+    Note over C,S: One round trip before the request is sent
 ```
 
-One round trip before any data flows. **Latency, not bandwidth, is the bottleneck** for short HTTP exchanges. From a US client to an Indian server (~250ms RTT), TCP setup alone takes 250ms before the first byte of HTTP request leaves.
+### Slow start and congestion control
 
-### Slow-start and congestion control
+TCP does not know how fast the path is, so it starts slowly.
 
-TCP starts each connection conservatively, doubling the send rate per RTT until packet loss occurs. Then it backs off and ramps up more carefully (congestion avoidance).
+- The **congestion window** limits how much unacknowledged data can be in flight. Linux starts at 10 packets, about 14 KB.
+- In **slow start**, the window doubles every round trip until a packet is lost or a limit is reached.
+- After a loss, it reduces the window and grows it more carefully.
 
 ```mermaid
 flowchart LR
-  A["Connection start<br/>cwnd = 10 MSS (~14KB)"] --> B["1 RTT later: 20 MSS"]
-  B --> C["2 RTT later: 40 MSS"]
-  C --> D["...exponential until loss"]
-  D --> E["Loss → halve cwnd → linear ramp"]
+  A["RTT 1: about 14 KB"] --> B["RTT 2: about 28 KB"] --> C["RTT 3: about 56 KB"] --> D["... doubles until loss"]
+  D --> E["Loss: cut the window, then grow slowly"]
 ```
 
-For a high-bandwidth, high-latency link (e.g. 1 Gbps trans-Pacific, 150ms RTT), reaching full bandwidth from cold takes **many** RTTs. A short HTTP request finishes long before TCP reaches full speed.
+On a long, fast path, slow start takes many round trips to reach full speed. Most small responses finish before TCP ever gets there. This is why reusing warm connections matters so much.
 
-**Implications for performance**:
+**Congestion control algorithms:** Linux uses **CUBIC** by default. Google's **BBR** estimates bandwidth and delay instead of waiting for loss. It often does better on long or lossy links, and many large services enable it.
 
-- Reusing connections is huge (HTTP keep-alive, HTTP/2 multiplexing, connection pools).
-- HTTP/3 over QUIC moves congestion control to userspace and enables better cold-start (see below).
-- Modern Linux kernels use BBR congestion control instead of CUBIC for better throughput on lossy / high-RTT links.
+### Head-of-line blocking
 
-### TCP head-of-line blocking
+TCP delivers bytes in order. If one packet is lost, every byte after it waits in the kernel until the retransmission arrives. This is **head-of-line (HOL) blocking**.
 
-If packet 5 is lost, packets 6, 7, 8 cannot be delivered to the application until packet 5 is retransmitted. Packets sit in the kernel buffer waiting. Multiplexing many streams over one TCP connection (HTTP/2) means one stalled stream stalls all of them. **HTTP/3 fixes this.**
+## TLS 1.3
 
-## TLS handshake — the slow path
-
-TLS adds another 1-2 RTTs on top of TCP. Pre-TLS 1.3, full handshake was 2 RTTs.
+**TLS** encrypts the connection and proves the server's identity. TLS 1.3 (2018) needs one round trip for a full handshake. TLS 1.2 needed two.
 
 ```mermaid
 sequenceDiagram
-    participant Client
-    participant Server
-    Note over Client,Server: TCP handshake already done (1 RTT)
-    Client->>Server: ClientHello (TLS 1.3 supported, cipher suites, key share, random)
-    Server->>Client: ServerHello (chosen cipher, server random) + Certificate (signed by CA) + key share + Finished
-    Note over Client: Verify cert chain; derive session keys
-    Client->>Server: Finished (verifies handshake) + early app data (encrypted)
-    Note over Client,Server: 1 RTT for TLS 1.3, ready for app data
+    participant C as Client
+    participant S as Server
+    C->>S: ClientHello with supported ciphers and a key share
+    S->>C: ServerHello, key share, certificate, Finished
+    Note over C: Check the certificate chain and derive session keys
+    C->>S: Finished, then the encrypted HTTP request
 ```
 
-TLS 1.3 (current standard since 2018) reduces this to **1 RTT for the full handshake**. Combined with TCP, that's 2 RTTs from cold connection to first encrypted byte.
+What the handshake achieves:
 
-### What the handshake achieves
+- **Key agreement:** both sides compute a shared secret with **ECDHE**, usually X25519. Someone who sees all the traffic still cannot compute it.
+- **Server identity:** the server proves it owns the private key for a certificate signed by a trusted **certificate authority (CA)**.
+- **Forward secrecy:** each session uses fresh keys. Stealing the server's private key later does not decrypt old recordings. TLS 1.3 requires it.
 
-- **Server identity** — server presents a certificate signed by a CA the client trusts.
-- **Key exchange** — client and server agree on a session secret without an eavesdropper learning it (ECDHE / X25519).
-- **Cipher negotiation** — pick a cipher suite both sides support.
-- **Forward secrecy** — ephemeral keys mean compromise of long-term keys does not decrypt past sessions. **Mandatory in TLS 1.3.**
+TLS 1.3 also removed old, weak options. Only **AEAD** ciphers remain, which encrypt and check integrity together: AES-GCM and ChaCha20-Poly1305.
+
+**Post-quantum key exchange** is rolling out now. Major browsers and CDNs support a hybrid of X25519 and ML-KEM. It protects today's traffic against future quantum computers.
 
 ### 0-RTT resumption
 
-TLS 1.3 supports **0-RTT** (early data): client sends app data with the first message, using a key from a prior session. Saves a round trip on resumption.
+When a client reconnects, TLS 1.3 lets it send **early data** in its first message. It uses a key from the last session. That saves a round trip.
 
-**Trade-off**: 0-RTT data is replayable. If an attacker captures the encrypted early data, they can replay it. Servers must mark idempotent operations only as 0-RTT-safe.
+The catch: an attacker can capture early data and **replay** it. Servers should accept 0-RTT only for safe, idempotent requests, like a plain `GET`.
 
-### Cipher suites
+### Certificates in practice
 
-A cipher suite specifies: key exchange + signature + bulk cipher + hash. TLS 1.3 simplifies — only AEAD ciphers allowed (AES-GCM, ChaCha20-Poly1305).
+- **Certificate Transparency (CT):** CAs publish every certificate in public logs, and browsers require this. Domain owners can watch the logs for certificates they did not request.
+- **Short lifetimes:** since March 2026, public certificates last at most 200 days. The limit falls to 47 days by 2029, so automate renewal with ACME, for example Let's Encrypt or cert-manager.
+- **Expired certificates** are a common cause of outages. Monitor expiry dates.
 
-| Cipher suite                            | TLS version        |
-| --------------------------------------- | ------------------ |
-| `TLS_AES_128_GCM_SHA256`                | 1.3                |
-| `TLS_AES_256_GCM_SHA384`                | 1.3                |
-| `TLS_CHACHA20_POLY1305_SHA256`          | 1.3                |
-| `TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384` | 1.2 (still common) |
-| Anything with `RC4`, `MD5`, `CBC`       | **Avoid**          |
+## HTTP/2
 
-### Certificate transparency
+HTTP/1.1 sends one request at a time per connection, so browsers open about six connections per site. **HTTP/2** sends many requests at once over one connection, as separate **streams**.
 
-Every TLS certificate is logged to public **CT logs** (Certificate Transparency). Browsers refuse certs not in CT. This is how rogue CA-issued certs get caught — anyone monitors the logs and detects suspicious issuance.
+| Feature                 | HTTP/1.1      | HTTP/2                                |
+| ----------------------- | ------------- | ------------------------------------- |
+| Requests per connection | One at a time | Many at once (multiplexed)            |
+| Format                  | Text          | Binary frames                         |
+| Header compression      | None          | HPACK                                 |
+| Server push             | No            | Defined, but browsers removed support |
 
-## HTTP/2 — multiplexing over one TCP
+The flaw: all streams share one TCP connection. One lost packet stalls **every** stream, because of TCP head-of-line blocking.
 
-HTTP/1.1 forced one request at a time per connection (or pipelining, which broke). HTTP/2 multiplexes many concurrent streams over one TCP connection.
+## HTTP/3 and QUIC
 
-```mermaid
-flowchart LR
-  subgraph H1["HTTP/1.1"]
-    R1["Req 1"] --> Resp1["Wait for Resp 1"]
-    Resp1 --> R2["Req 2"]
-    R2 --> Resp2["Wait for Resp 2"]
-    Resp2 --> R3["Req 3"]
-  end
-  subgraph H2["HTTP/2"]
-    Mux["Single TCP connection"] --> S1["Stream 1: Req/Resp"]
-    Mux --> S2["Stream 2: Req/Resp"]
-    Mux --> S3["Stream 3: Req/Resp"]
-  end
-```
-
-| Feature                | HTTP/1.1         | HTTP/2                          |
-| ---------------------- | ---------------- | ------------------------------- |
-| Streams per connection | 1 (head-of-line) | Many (multiplexed)              |
-| Header compression     | None             | HPACK (huge win for small reqs) |
-| Server push            | No               | Yes (deprecated in browsers)    |
-| Binary or text         | Text             | Binary frames                   |
-| TLS required           | No               | Effectively yes (browsers)      |
-
-**HTTP/2's flaw**: streams multiplexed over one TCP connection still suffer TCP head-of-line blocking. One lost packet stalls all streams.
-
-## HTTP/3 — QUIC over UDP
-
-HTTP/3 abandons TCP. Built on **QUIC**, which runs over UDP and reimplements reliability and congestion control in userspace.
+**HTTP/3** runs on **QUIC**, a transport built on UDP. QUIC handles reliability, streams, congestion control and encryption itself, in user space.
 
 ```mermaid
 flowchart TB
-  H3["HTTP/3"] --> QUIC["QUIC (RFC 9000)"]
-  QUIC --> UDP["UDP"]
-  UDP --> IP["IP"]
-
-  H2["HTTP/2"] --> TLS["TLS 1.3"]
-  TLS --> TCP["TCP"]
-  TCP --> IP2["IP"]
-```
-
-### Why move off TCP?
-
-1. **TCP is implemented in the kernel** — slow to evolve. New congestion control or recovery features need kernel updates everywhere.
-2. **TCP head-of-line blocking** affects multiplexed protocols.
-3. **TCP + TLS handshake** takes 2-3 RTTs combined.
-4. **Connection migration** — TCP is bound to source IP+port. Mobile network → WiFi handoff drops the connection.
-
-### What QUIC fixes
-
-| Pain                 | TCP+TLS                         | QUIC                             |
-| -------------------- | ------------------------------- | -------------------------------- |
-| Connection setup     | 1 RTT TCP + 1 RTT TLS = 2 RTT   | 1 RTT (or 0 RTT on resume)       |
-| Stream multiplexing  | One stream stalls all (TCP HOL) | Streams independent (no HOL)     |
-| Connection migration | Fixed to IP+port                | Connection ID survives IP change |
-| Encryption           | Optional (TLS adds it)          | Mandatory                        |
-| Userspace evolution  | Kernel updates needed           | App-level updates only           |
-
-### When HTTP/3 helps
-
-- **Mobile users** with intermittent connections (network handoff).
-- **Lossy networks** (mobile, satellite, congested WiFi).
-- **High-latency cold starts** — 0-RTT resume.
-
-Major sites (Google, Cloudflare, Facebook) serve via HTTP/3 by default. Server-to-server traffic still mostly HTTP/2 — within a data centre, TCP is fine.
-
-## DNS deep dive
-
-Already covered in `topic_networking`. Worth knowing more:
-
-### Resolver hierarchy
-
-```mermaid
-flowchart LR
-  Client --> Resolver["Recursive resolver<br/>(ISP, 8.8.8.8, 1.1.1.1)"]
-  Resolver --> Root["Root servers<br/>(13 anycast IPs)"]
-  Root --> TLD["TLD servers<br/>(.com, .org)"]
-  TLD --> Auth["Authoritative server<br/>(your DNS provider)"]
-  Auth --> Resolver
-  Resolver --> Client
-```
-
-Caching at every layer keeps lookups fast. TTL controls cache duration.
-
-### DNSSEC
-
-Cryptographically signs DNS responses. Prevents cache poisoning attacks. Adoption is patchy; `1.1.1.1` and `8.8.8.8` validate.
-
-### DNS over HTTPS (DoH) / DNS over TLS (DoT)
-
-Encrypts DNS queries. Prevents ISP from seeing what domains you query. Browsers (Firefox, Chrome) use DoH by default in many regions.
-
-## BGP — how the internet routes
-
-The Border Gateway Protocol decides how packets traverse autonomous systems (ASes) — large networks like ISPs, cloud providers, big companies.
-
-```mermaid
-flowchart LR
-  AS1["AS 12345<br/>(ISP A)"] --> AS2["AS 67890<br/>(Tier 1 backbone)"]
-  AS2 --> AS3["AS 11111<br/>(Cloud DC)"]
-  AS3 --> Server["Your server"]
-  AS1 -. peer .-> AS4["AS 22222<br/>(ISP B)"]
-```
-
-Each AS announces what IP prefixes it owns and what routes it can reach. Routers pick the shortest-AS-path route by default.
-
-### BGP weaknesses
-
-- **No authentication by default** — any AS can announce any prefix. Misconfigurations and attacks ("BGP hijacks") have routed Google, AWS, Cloudflare traffic through random networks. **RPKI** (Resource Public Key Infrastructure) signs prefix announcements but adoption is incomplete.
-- **Slow convergence** — a route change can take minutes to propagate globally.
-- **Withdrawal anomalies** — when a route disappears, packets either drop or take a longer path.
-
-For application engineers: BGP failures are rare but spectacular. Mitigation is anycast (announce the same prefix from multiple sites) — Cloudflare and similar CDNs do this.
-
-## Anycast vs unicast
-
-```mermaid
-flowchart LR
-  subgraph Unicast["Unicast: one IP, one location"]
-    U1["IP 1.2.3.4"] --> Server1["Single server"]
+  subgraph Old["HTTP/2 stack"]
+    H2["HTTP/2"] --> TLS["TLS"] --> TCP["TCP"] --> IP1["IP"]
   end
-  subgraph Anycast["Anycast: one IP, many locations"]
-    A1["IP 1.2.3.4 announced<br/>from NY, London, Tokyo"]
-    A1 --> Routes{"BGP routes to nearest"}
-    Routes --> NY[NY server]
-    Routes --> LDN[London server]
-    Routes --> TYO[Tokyo server]
+  subgraph New["HTTP/3 stack"]
+    H3["HTTP/3"] --> Q["QUIC (TLS 1.3 built in)"] --> UDP["UDP"] --> IP2["IP"]
   end
 ```
 
-Anycast gives:
+| Problem                    | TCP + TLS                  | QUIC                                 |
+| -------------------------- | -------------------------- | ------------------------------------ |
+| Setup cost                 | 2 RTTs (TCP, then TLS)     | 1 RTT; 0 RTT when resuming           |
+| One lost packet            | Stalls all streams         | Stalls only its own stream           |
+| Phone switches Wi-Fi to 4G | Connection breaks (new IP) | Continues, using a **connection ID** |
+| Changing the protocol      | Needs OS kernel updates    | Ships in apps and libraries          |
+| Encryption                 | Added by TLS               | Always on, headers included          |
 
-- **Low latency** — user reaches the nearest edge.
-- **DDoS absorption** — traffic spreads across all sites.
-- **Failover** — if one site goes down, BGP routes to the next.
+**Where it helps most:** mobile users, lossy networks and long distances. Inside a data centre, links are fast and rarely lose packets, so HTTP/2 or gRPC over TCP is usually fine.
 
-DNS root servers, public DNS resolvers (`1.1.1.1`, `8.8.8.8`), CDNs all use anycast.
+**Costs:** QUIC uses more CPU than kernel TCP. Some corporate firewalls block UDP, so clients fall back to HTTP/2. Servers advertise HTTP/3 support with the `Alt-Svc` header or a DNS **HTTPS record**.
 
-## Connection pooling and keep-alive
+## DNS, in more depth
 
-Reusing a connection avoids re-running TCP + TLS handshakes.
+```mermaid
+flowchart LR
+  C["Client"] --> R["Recursive resolver"]
+  R --> Root["Root servers"]
+  R --> TLD["TLD servers (.com)"]
+  R --> A["Authoritative servers"]
+  A --> R
+  R --> C
+```
 
-| Setting                 | Effect                                              |
-| ----------------------- | --------------------------------------------------- |
-| HTTP/1.1 keep-alive     | Default; reuse connection for sequential requests   |
-| HTTP/1.1 pipelining     | Avoid; broken in practice                           |
-| Connection pool size    | Match expected concurrency × downstream latency     |
-| Connection idle timeout | Match server's; clients evict before server does    |
-| Maximum lifetime        | Cap at hours; prevents long-lived stale connections |
+- The **recursive resolver** does the work and caches answers for their **TTL** (time to live).
+- **DNSSEC** signs records so resolvers can detect forged answers. Adoption is still partial.
+- **DNS over HTTPS (DoH)** and **DNS over TLS (DoT)** encrypt queries between the client and the resolver.
+- Low TTLs help failover but add lookups. Many clients and resolvers also keep records longer than the TTL, so DNS alone is slow failover.
 
-In Java, `HttpClient` (JDK 11+) handles this with built-in pooling. Don't use `HttpURLConnection` for production; it's primitive.
+## BGP: how the internet routes
+
+The internet is made of more than 70,000 **autonomous systems (ASes)**: networks run by ISPs, clouds and large companies. **BGP** (Border Gateway Protocol) is how they tell each other which IP ranges they can reach.
+
+```mermaid
+flowchart LR
+  ISP["AS 64500: your ISP"] --> T1["AS 64501: backbone"]
+  T1 --> Cloud["AS 64502: cloud region"]
+  ISP -.->|peering| Other["AS 64503: another ISP"]
+```
+
+- Each AS **announces** the IP prefixes it owns, and passes on routes it has learned.
+- Routers pick paths by policy first, like business deals and preferences, and then usually the shortest AS path.
+
+### When BGP goes wrong
+
+- **Route leaks and hijacks:** an AS announces prefixes it does not own, by mistake or on purpose. Traffic then flows to the wrong network. In 2008, Pakistan Telecom's announcement took YouTube offline worldwide.
+- **RPKI** lets owners sign which AS may announce their prefixes. Networks that check it drop bad announcements. Adoption is growing but not complete.
+- **Withdrawals:** in 2021, a configuration change made Facebook withdraw its own routes. Its DNS servers became unreachable, and its services went down for hours.
+
+## Anycast
+
+With **anycast**, many sites announce the same IP prefix. BGP sends each user to the nearest site, in network terms.
+
+- **Lower latency:** users reach a nearby site.
+- **DDoS absorption:** attack traffic spreads across all sites.
+- **Failover:** if a site withdraws its route, traffic moves to the next nearest one.
+
+Public DNS resolvers like `1.1.1.1` and `8.8.8.8`, the root DNS servers and CDNs all use anycast. Anycast suits short requests best. A route change during a long connection can send packets to a different site.
+
+## What this means for your services
+
+| Practice                                    | Why                                         |
+| ------------------------------------------- | ------------------------------------------- |
+| Reuse connections (keep-alive, pools)       | Skips TCP and TLS handshakes and slow start |
+| Put a CDN or edge in front of global users  | Handshakes finish close to the user         |
+| Enable HTTP/3 at the edge                   | Helps mobile and lossy networks             |
+| Prefer TLS 1.3; disable TLS 1.0 and 1.1     | Faster handshake, no weak ciphers           |
+| Automate certificate renewal and monitor it | Expired certificates cause outages          |
+| Set client timeouts for connect and read    | A slow network should not hang your threads |
 
 ```java
+// One shared JDK HttpClient: it pools and reuses connections
 HttpClient client = HttpClient.newBuilder()
     .version(HttpClient.Version.HTTP_2)
-    .connectTimeout(Duration.ofSeconds(5))
+    .connectTimeout(Duration.ofSeconds(3))
     .build();
+// Set a per-request timeout too, with HttpRequest.newBuilder().timeout(...)
 ```
 
-## Common pitfalls
+Create one client and reuse it. A new client per request loses the connection pool.
 
-- **Treating HTTPS as "free"**. TLS handshake adds an RTT. Reuse connections.
-- **Default connection pool sizes**. Small pool starves under load. Tune for expected concurrency.
-- **Ignoring keep-alive**. Each request opens a new connection → cold-start penalty per request.
-- **Trusting DNS for failover**. Caches are unreliable. Use anycast or LB-level health checks.
-- **Disabling cipher suite negotiation**. Pinning a single cipher breaks fall-back when servers change.
-- **Mixing HTTP/1.1 and HTTP/2 paths in load balancers**. ALB → backend talks HTTP/1 even though client is HTTP/2; benefits halved.
-- **No TLS to backend**. "Internal network is trusted" until the network has a breach. Defence in depth — terminate TLS at edge, re-establish to backend or use service mesh mTLS.
+## Common mistakes
 
-## Interview answers
+- **A new HTTP client or connection per request.** Every call pays for TCP, TLS and slow start.
+- **Relying on DNS for fast failover.** Caches ignore or stretch TTLs. Use load balancer health checks or anycast.
+- **Accepting 0-RTT for non-idempotent requests.** Replayed early data could repeat a payment.
+- **Manual certificate renewal.** Someone eventually forgets. Automate it and alert on expiry.
+- **Assuming HTTP/3 always works.** Some networks block UDP. Keep HTTP/2 as the fallback.
+- **No timeouts on outgoing calls.** Default timeouts can be very long or infinite.
 
-_Q: Why is the first request to a server slower than subsequent ones?_
-A: Cold start incurs DNS lookup, TCP handshake (1 RTT), TLS handshake (1 RTT for TLS 1.3). Plus TCP slow-start: bandwidth ramps up exponentially per RTT until reaching capacity. Subsequent requests on the warmed-up connection skip handshakes and run at full bandwidth.
+## How to answer in the interview
 
-_Q: How does HTTP/3 help on mobile networks?_
-A: QUIC's connection migration uses connection IDs, not IP+port. WiFi-to-cellular handoff doesn't drop the session — same connection ID, new IP. Plus QUIC eliminates TCP head-of-line blocking; one lost packet doesn't stall all streams. Both matter on lossy mobile links.
+_Q: Why is the first request to a server slower than the rest?_
+A: A cold request may need a DNS lookup, a TCP handshake and a TLS handshake before the HTTP request, which is several round trips. Then TCP slow start limits how much data can flow in the first round trips. Later requests on the same connection skip the handshakes and use a larger congestion window. That is why connection reuse and CDNs make such a difference.
 
-_Q: What's TLS 0-RTT and what's the catch?_
-A: On reconnection, the client sends app data with the first message using a key from a prior session — saves an RTT. The catch: 0-RTT data is replayable. An attacker who captures the encrypted early data can replay it. Servers must mark only idempotent operations as 0-RTT-safe (typically `GET` with no side effects).
+_Q: What changed in TLS 1.3?_
+A: The full handshake takes one round trip instead of two, because the client sends its key share in the first message. Old ciphers and RSA key exchange were removed, so forward secrecy is always on. It also added 0-RTT resumption, which saves another round trip. The catch is that 0-RTT data can be replayed, so I allow it only for idempotent requests.
 
-_Q: How does TCP slow-start affect a "fast" network?_
-A: A 1 Gbps link with 150ms RTT has ~18 MB in flight at full speed. Slow-start doubles the congestion window per RTT, so reaching full bandwidth takes ~10 RTTs (~1.5 seconds). For a 1 MB transfer, the entire transfer happens in slow-start. Workarounds: connection reuse, BBR congestion control, large initial congestion windows on Linux.
+_Q: What problem does HTTP/3 solve that HTTP/2 does not?_
+A: HTTP/2 runs many streams over one TCP connection, so one lost packet stalls all of them. HTTP/3 runs on QUIC over UDP, where each stream recovers on its own. QUIC also combines the transport and TLS handshakes into one round trip, and it keeps a connection alive when the client's IP changes. The gains are largest for mobile users and lossy networks.
 
-_Q: Why does anycast improve latency and DDoS resilience?_
-A: Anycast announces the same IP from many locations. BGP routes the user to the nearest one — lower latency. A DDoS attacker hits all anycast sites; load distributes across the global footprint instead of overwhelming one. CDNs and DNS resolvers depend on anycast.
+_Q: What is TCP slow start, and why does it matter?_
+A: TCP starts with a small congestion window, about 14 KB on Linux, and doubles it every round trip until it sees loss. On a long, fast path, it takes many round trips to reach full speed. Most small responses finish before that happens, so latency, not bandwidth, limits them. Reusing warm connections and serving from nearby edges are the main fixes.
 
-_Q: What is BGP hijacking?_
-A: One AS announces an IP prefix it doesn't own; routers globally accept the announcement. Traffic intended for the real owner reroutes to the hijacker. Famous incidents: Pakistan blackholing YouTube globally (2008), MyEtherWallet redirected via Amazon's Route 53 (2018). RPKI mitigates by cryptographically signing announcements; adoption is incomplete.
+_Q: What is BGP, and how can it cause outages?_
+A: BGP is how networks on the internet announce which IP ranges they can reach. Routers trust these announcements, so a wrong announcement can pull traffic to the wrong place, as in the 2008 YouTube incident. A network can also withdraw its own routes by mistake, like Facebook did in 2021. RPKI signing reduces hijacks, but it is not yet checked everywhere.
 
-_Q: What's the difference between HTTP/2 server push and resource hints?_
-A: Server push: server unilaterally sends a resource the client hasn't asked for, reasoning it'll be needed. Largely deprecated — caches and prefetch turned out better. Resource hints: client-side `<link rel="preload">`, `<link rel="dns-prefetch">`, `<link rel="preconnect">` tell the browser to start fetching speculatively. Universally supported.
+_Q: How does anycast help a global service?_
+A: Many sites announce the same IP, and BGP sends each user to the nearest one. Users get lower latency, and a DDoS attack spreads across all the sites. If a site fails, it withdraws its route and traffic moves elsewhere. CDNs and public DNS resolvers rely on anycast.
 
-_Q: How would you decide between HTTP/2 and HTTP/3 for a backend service?_
-A: Internal data centre traffic: HTTP/2 over TCP is fine. Network is reliable; TCP works. Public-facing edge for mobile / global users: HTTP/3 over QUIC reduces handshake cost and survives network handoff. Most CDN providers (Cloudflare, Fastly) negotiate automatically based on what the client supports.
+_Q: Would you use HTTP/3 between your own backend services?_
+A: Usually not. Inside a data centre, round trips are short and packet loss is rare, so QUIC's benefits are small. QUIC also uses more CPU than kernel TCP, and our tools and proxies are more mature for HTTP/2. I would enable HTTP/3 at the edge for users and keep HTTP/2 or gRPC inside.
+
+## Words to know
+
+| Term                   | Meaning                                                            |
+| ---------------------- | ------------------------------------------------------------------ |
+| RTT                    | Round trip time: from client to server and back.                   |
+| Congestion window      | How much unacknowledged data TCP may have in flight.               |
+| Slow start             | TCP's doubling of the congestion window each round trip.           |
+| Head-of-line blocking  | Later data waiting behind one lost packet.                         |
+| TLS                    | The protocol that encrypts connections and checks server identity. |
+| Forward secrecy        | Old sessions stay safe even if a long-term key is stolen later.    |
+| 0-RTT                  | Sending data in the first message when resuming a TLS session.     |
+| QUIC                   | A UDP-based transport with built-in TLS and independent streams.   |
+| Connection ID          | QUIC's identifier that lets a connection survive an IP change.     |
+| Autonomous system (AS) | A network with its own routing policy on the internet.             |
+| BGP                    | The protocol networks use to share routes with each other.         |
+| RPKI                   | Signed records of which networks may announce which IP ranges.     |
+| Anycast                | One IP announced from many places; users reach the nearest.        |
