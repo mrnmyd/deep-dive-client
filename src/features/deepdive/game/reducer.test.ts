@@ -148,6 +148,18 @@ describe('applyEvent', () => {
     ])
   })
 
+  test('unflagging removes only that flag', () => {
+    let state = emptyGameState()
+    state = run(state, { type: 'QUESTION_FLAGGED', topicId: TOPIC, questionId: 'q1' }, at(1)).state
+    state = run(state, { type: 'QUESTION_FLAGGED', topicId: TOPIC, questionId: 'q2' }, at(1)).state
+    state = run(
+      state,
+      { type: 'QUESTION_UNFLAGGED', topicId: TOPIC, questionId: 'q1' },
+      at(2)
+    ).state
+    expect(state.flags.map((flag) => flag.questionId)).toEqual(['q2'])
+  })
+
   describe('XP (Game_Design §6.1)', () => {
     const xpOf = (effects: GameEffect[]) =>
       effects.flatMap((effect) => (effect.type === 'xp' ? [effect.id] : []))

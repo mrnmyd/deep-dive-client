@@ -147,6 +147,7 @@ export type GameEvent =
       topicId: TopicId | null
     }
   | { type: 'QUESTION_FLAGGED'; topicId: TopicId; questionId: string; note?: string }
+  | { type: 'QUESTION_UNFLAGGED'; topicId: TopicId; questionId: string }
   | { type: 'SETTINGS_CHANGED'; intensity: Intensity }
 
 export type GameEffect =

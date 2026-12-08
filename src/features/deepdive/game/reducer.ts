@@ -311,6 +311,13 @@ const onSimpleEvents: Step = (result, event, ctx) => {
       })
       return { ...result, state: { ...state, flags } }
     }
+    case 'QUESTION_UNFLAGGED': {
+      const flags = state.flags.filter(
+        (flag) => !(flag.topicId === event.topicId && flag.questionId === event.questionId)
+      )
+      if (flags.length === state.flags.length) return result
+      return { ...result, state: { ...state, flags } }
+    }
     case 'SETTINGS_CHANGED':
       return {
         ...result,

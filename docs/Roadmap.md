@@ -137,7 +137,7 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 - [x] **4.7** **Today** page (new home).
 - [x] **4.8** **Profile** page: rank ladder and next-rank checklist, XP history, mastery by paper, 14-day review forecast, heatmap.
 - [x] **4.9** Results screen effects: XP breakdown, level-up, rank change, topic mastered, quests completed.
-- [ ] **4.10** Settings: intensity, flagged-question list with export.
+- [x] **4.10** Settings: intensity, flagged-question list with export.
 
 **Done when:** a full simulated month (test fixture driving events day by day) produces the expected XP, level, rank, quests and streak, and the screens show it correctly.
 

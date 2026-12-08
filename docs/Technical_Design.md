@@ -98,16 +98,17 @@ Why: finishing a quiz changes topic mastery, question stats, the attempt log, XP
 
 ### 5.2 Events
 
-| Event               | Sent by                                        | Main effects                                                                             |
-| ------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `DAY_OPENED`        | App start and on focus if the game day changed | Settle streak and freezes for missed days; generate quests; check rank risk and demotion |
-| `TOPIC_READING`     | Reader (25% scroll or 3 minutes)               | New → Reading                                                                            |
-| `TOPIC_READ_TO_END` | Reader (bottom reached)                        | Read XP (once)                                                                           |
-| `QUIZ_COMPLETED`    | Quiz page                                      | Mastery update, question stats, attempt log, XP, quests, streak, rank                    |
-| `FOCUS_MINUTES`     | Session timer on stop                          | Minutes XP (capped), Learn/Stretch quest progress                                        |
-| `PROBLEM_SOLVED`    | Problems page / related problems               | Problem XP (once), Stretch quest                                                         |
-| `QUESTION_FLAGGED`  | Quiz results                                   | Adds to the flag list                                                                    |
-| `SETTINGS_CHANGED`  | Settings (intensity)                           | Applies from the next game day's quests                                                  |
+| Event                | Sent by                                        | Main effects                                                                             |
+| -------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `DAY_OPENED`         | App start and on focus if the game day changed | Settle streak and freezes for missed days; generate quests; check rank risk and demotion |
+| `TOPIC_READING`      | Reader (25% scroll or 3 minutes)               | New → Reading                                                                            |
+| `TOPIC_READ_TO_END`  | Reader (bottom reached)                        | Read XP (once)                                                                           |
+| `QUIZ_COMPLETED`     | Quiz page                                      | Mastery update, question stats, attempt log, XP, quests, streak, rank                    |
+| `FOCUS_MINUTES`      | Session timer on stop                          | Minutes XP (capped), Learn/Stretch quest progress                                        |
+| `PROBLEM_SOLVED`     | Problems page / related problems               | Problem XP (once), Stretch quest                                                         |
+| `QUESTION_FLAGGED`   | Quiz results                                   | Adds to the flag list                                                                    |
+| `QUESTION_UNFLAGGED` | Settings                                       | Removes it from the flag list, once the question is fixed                                |
+| `SETTINGS_CHANGED`   | Settings (intensity)                           | Applies from the next game day's quests                                                  |
 
 ### 5.3 State shape
 
