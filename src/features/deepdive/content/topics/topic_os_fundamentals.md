@@ -1,324 +1,273 @@
 # OS fundamentals: processes vs threads, virtual memory, paging, scheduling, context switches, IPC
 
-Operating systems are the foundation everything else runs on. **Most senior engineers will be asked at least one OS question** at FAANG-tier interviews — process vs thread, memory layout, scheduling, what a context switch costs. The answers help you reason about JVM internals, container resource limits, garbage collectors, networking — basically every performance question.
+## In one line
 
-## What an OS does
+The operating system (OS) shares the hardware between programs. It runs processes and threads, and gives each process its own memory. It also decides who uses the CPU, and lets processes talk to each other.
 
-```mermaid
-flowchart TB
-  Apps[Applications] --> SC[System calls]
-  SC --> K[Kernel]
-  K --> CPU[CPU scheduling]
-  K --> Mem[Memory management]
-  K --> FS[File systems]
-  K --> Net[Networking]
-  K --> Drivers[Device drivers]
-  Drivers --> HW[Hardware: CPU, RAM, disk, NIC]
-```
+## Why interviewers ask this
 
-The kernel manages shared hardware so applications don't conflict. Privileged operations (memory mapping, process creation, IO) go through **system calls** — the boundary between user space and kernel space.
+- OS ideas explain many production problems: too many threads, memory limits in containers, slow disks and "too many open files".
+- They are the base for JVM topics like threads, virtual threads, the heap and garbage collection.
+- Interviewers use short questions, like "process or thread?", to check how deep your fundamentals go.
 
-## Processes vs threads
-
-A **process** is a unit of resource ownership: address space, open files, environment. A **thread** is a unit of execution: a program counter, registers, stack.
+## What the OS does
 
 ```mermaid
 flowchart TB
-  subgraph P1["Process A"]
-    AS_A["Address space (heap + globals)"]
-    F_A["Open files"]
-    T1["Thread 1: PC, regs, stack"]
-    T2["Thread 2: PC, regs, stack"]
-    T3["Thread 3: PC, regs, stack"]
+  A["Applications (user space)"] --> SC["System calls"]
+  SC --> K["Kernel"]
+  K --> CPU["CPU scheduling"]
+  K --> MEM["Memory management"]
+  K --> FS["File systems"]
+  K --> NET["Networking"]
+  K --> HW["Hardware: CPU, RAM, disk, network card"]
+```
+
+- The **kernel** is the core of the OS. It runs with full access to the hardware.
+- Normal programs run in **user space** with limited rights.
+- To open a file, send data or start a process, a program makes a **system call**. The CPU then switches into the kernel and back. This switch has a small cost.
+
+## Processes and threads
+
+- A **process** is a running program with its own memory, open files and settings.
+- A **thread** is one path of execution inside a process. It has its own stack and registers, but shares the process's memory.
+
+```mermaid
+flowchart LR
+  subgraph PA["Process A"]
+    MA["Memory: heap, code, globals"]
+    T1["Thread 1: stack"]
+    T2["Thread 2: stack"]
   end
-  subgraph P2["Process B"]
-    AS_B["Address space (separate!)"]
-    F_B["Open files"]
-    T4["Thread 1: PC, regs, stack"]
+  subgraph PB["Process B"]
+    MB["Separate memory"]
+    T3["Thread 1: stack"]
   end
 ```
 
-| Concern             | Process                        | Thread                               |
-| ------------------- | ------------------------------ | ------------------------------------ |
-| Address space       | Own (isolated)                 | Shared with other threads in process |
-| Creation cost       | High (fork ~1ms, exec more)    | Low (~10-100µs)                      |
-| Context switch cost | High (TLB flush)               | Lower (same address space)           |
-| Communication       | IPC: pipes, sockets, shm       | Shared memory directly               |
-| Crash isolation     | One crash doesn't kill another | One thread crash often kills process |
-| Default protection  | Strong (kernel-enforced)       | None (developers must synchronise)   |
+| Point             | Process                                  | Thread                                   |
+| ----------------- | ---------------------------------------- | ---------------------------------------- |
+| Memory            | Its own; isolated                        | Shared with other threads in the process |
+| Cost to create    | Higher                                   | Lower                                    |
+| Switching cost    | Higher (memory map changes)              | Lower (same memory map)                  |
+| Talking to others | Needs IPC: pipes, sockets, shared memory | Reads and writes shared memory directly  |
+| If it crashes     | Other processes keep running             | Often the whole process dies             |
+| Safety            | The OS protects memory                   | You must synchronise access yourself     |
 
-**Multi-process** for safety and isolation (Chrome's per-tab process model, Postgres per-connection process). **Multi-threaded** for performance and shared state (web servers, JVM apps).
+- Use **processes** for isolation. Chrome runs tabs in separate processes. Postgres runs one process per connection.
+- Use **threads** to share data cheaply. A Spring Boot app is one JVM process with many threads.
 
-### How processes are created
-
-On Unix: `fork()` creates a copy of the calling process; `exec()` replaces the program. On Windows: `CreateProcess()` does both in one call.
+### Creating a process on Linux
 
 ```c
+// fork() copies the process; exec replaces the copy with a new program
 pid_t pid = fork();
 if (pid == 0) {
-    // Child process
-    execvp("/bin/ls", args);
+    execvp("ls", args);          // child: become "ls"
 } else {
-    // Parent process
-    waitpid(pid, &status, 0);
+    waitpid(pid, &status, 0);    // parent: wait for the child
 }
 ```
 
-Modern systems use **copy-on-write**: child shares parent's pages until either modifies them, then a new page is allocated. Makes fork cheap on Linux.
+`fork()` is fast because of **copy-on-write**. Parent and child share the same memory pages until one of them writes. Only then does the kernel copy that page.
 
-## Threads in the OS vs the language
+## Kernel threads and virtual threads
 
-**Kernel threads (1:1 model)** — every thread has a kernel thread underneath. Linux NPTL, Windows threads. JVM's old `Thread` class. Heavy: 1MB stack each, kernel-scheduled.
+| Model | How it works                                   | Examples                            |
+| ----- | ---------------------------------------------- | ----------------------------------- |
+| 1:1   | Each language thread is one kernel thread      | Java platform threads               |
+| M:N   | Many light threads run on a few kernel threads | Java virtual threads, Go goroutines |
 
-**Green threads / user-space threads (M:N model)** — many lightweight threads multiplexed onto few kernel threads. Go goroutines, Erlang processes, JVM virtual threads (Project Loom). Cheap: KB-sized, language-runtime-scheduled.
+- A platform thread has a large stack, often about 1 MB reserved, and the kernel schedules it. Thousands are fine; a million is not.
+- A **virtual thread** (Java 21+) is managed by the JVM. When it blocks on I/O, the JVM parks it and uses the kernel thread for other work.
+- Since Java 24, a virtual thread inside a `synchronized` block no longer **pins** its carrier thread while it waits. This removed the most common virtual-thread problem.
 
-```mermaid
-flowchart LR
-  subgraph "1:1 model (old Java threads)"
-    T1[Thread 1] --> K1[Kernel thread 1]
-    T2[Thread 2] --> K2[Kernel thread 2]
-    T3[Thread 3] --> K3[Kernel thread 3]
-  end
-  subgraph "M:N model (goroutines, virtual threads)"
-    G1[Goroutine 1]
-    G2[Goroutine 2]
-    G3[Goroutine 3]
-    G4[Goroutine 4]
-    G5[Goroutine 5]
-    G1 -.-> KT1[Kernel thread 1]
-    G2 -.-> KT1
-    G3 -.-> KT2[Kernel thread 2]
-    G4 -.-> KT2
-    G5 -.-> KT1
-  end
-```
-
-For high-concurrency IO-bound work, M:N wins. The runtime parks blocked goroutines and reuses kernel threads.
+Virtual threads help with many waiting tasks, like I/O-heavy web requests. They do not make CPU-heavy work faster.
 
 ## Virtual memory
 
-Each process sees a contiguous "address space" from 0 to the maximum (e.g. 256TB on x86-64). The OS maps virtual addresses to physical memory in pages (typically 4 KB).
+Each process sees its own large, continuous range of addresses, called its **virtual address space**. The OS maps these addresses to real memory in fixed-size blocks called **pages**, usually 4 KB.
 
 ```mermaid
 flowchart LR
-  subgraph "Process A's view"
-    VA["Virtual addresses 0 → 0xFFFF...FF"]
-  end
-  subgraph "Page table"
-    PT["VA → PA mapping"]
-  end
-  subgraph "Physical RAM"
-    PA["Actual pages, scattered"]
-  end
-  subgraph "Disk (if swapped)"
-    SW["Swap pages"]
-  end
-  VA --> PT
-  PT --> PA
-  PT -. "page fault" .-> SW
+  V["Virtual addresses of a process"] --> PT["Page table"]
+  PT --> R["Physical RAM pages"]
+  PT -.->|page fault| D["Disk: swap or file"]
 ```
 
-**Why virtual memory?**
+Why virtual memory exists:
 
-- Each process is isolated — can't read or write another's memory.
-- Programs don't need to fit in physical RAM — pages can be swapped to disk.
-- Memory can be over-committed — pages allocated lazily on first access.
-- Shared libraries map once into many processes.
+- **Isolation:** a process cannot read or write another process's memory.
+- **Lazy allocation:** the OS gives real memory only when a page is first used.
+- **Sharing:** shared libraries are loaded once and mapped into many processes.
+- **Files as memory:** `mmap` maps a file into the address space and loads pages on demand.
 
-### Page tables and TLB
+### The TLB
 
-For every memory access, the CPU must translate virtual → physical. Doing this through page tables every time would be devastating. The **Translation Lookaside Buffer (TLB)** caches recent translations in hardware.
-
-```
-Virtual address (48-bit)
-  → Page table walk (3-4 levels on x86-64)
-  → Physical address (or page fault if not present)
-
-TLB hit: 1 cycle
-TLB miss + page table walk: ~100 cycles
-```
-
-When a process is context-switched, the TLB is flushed (or partially preserved with PCID). This is one reason context switches are expensive.
+- Every memory access needs a translation from a virtual to a physical address.
+- Walking the page table each time would be slow. So the CPU caches recent translations in the **TLB (translation lookaside buffer)**.
+- A TLB hit is almost free. A miss needs a page table walk, which costs much more.
+- **Huge pages** (2 MB instead of 4 KB) cover more memory per TLB entry. Large JVM heaps and databases can benefit from them.
 
 ### Page faults
 
-Three kinds:
+A **page fault** happens when a process touches a page that is not mapped right now.
 
-- **Minor**: page is in RAM but not in this process's page table. Fast — kernel updates the table.
-- **Major**: page must be loaded from disk. Slow — milliseconds.
-- **Invalid**: program accessed memory it shouldn't. SIGSEGV; process crashes.
+| Type    | What happened                                           | Cost                                           |
+| ------- | ------------------------------------------------------- | ---------------------------------------------- |
+| Minor   | The page is in RAM, but not mapped for this process yet | Small                                          |
+| Major   | The page must be read from disk                         | Large: disk speed                              |
+| Invalid | The address is not allowed                              | The process gets `SIGSEGV` and usually crashes |
 
-`top` and `htop` show major fault rates. Sustained majfaults indicate memory pressure → swap → terrible latency.
+Many major faults mean memory pressure. The system is **swapping**: moving pages between RAM and disk, and latency becomes very bad.
 
-### mmap
+Most servers run with little or no swap and rely on memory limits.
 
-`mmap()` maps a file (or anonymous memory) into the address space. The kernel handles loading pages on demand. Used for:
-
-- **Memory-mapped IO** — read large files without explicit reads.
-- **Shared memory between processes**.
-- **Allocators** that mmap large regions and sub-allocate.
-- **Databases** — Postgres uses mmap for shared buffers; LMDB is built around mmap.
-
-## CPU scheduling
-
-The OS decides which thread runs on which CPU at which time. Modern Linux uses **CFS** (Completely Fair Scheduler), which gives each runnable thread a proportional share of CPU time.
-
-```mermaid
-flowchart LR
-  Threads["Runnable threads"] --> Sched["CFS: red-black tree by accumulated runtime"]
-  Sched --> Pick["Pick thread with lowest runtime"]
-  Pick --> Run["Run for time slice"]
-  Run --> Decision{Block / yield / preempt?}
-  Decision --> Threads
-```
-
-| Concept            | Meaning                                                   |
-| ------------------ | --------------------------------------------------------- |
-| Time slice         | How long a thread runs before potentially being preempted |
-| Niceness           | Priority hint (-20 to 19); CFS uses it to weight runtime  |
-| Real-time priority | `SCHED_FIFO`, `SCHED_RR` — preempt CFS threads            |
-| `taskset`          | Pin a thread to specific CPUs (CPU affinity)              |
-| `cgroup`           | Container CPU limits — Kubernetes uses this               |
-
-**For app developers**:
-
-- The scheduler is fair across processes; one runaway service can't fully starve others (unless real-time priority).
-- Latency-sensitive code: prefer `SCHED_FIFO` or fewer threads on isolated CPUs (SCHED_OTHER's preemption adds jitter).
-- Container CPU limits use **cgroups CPU shares** (proportional) and **CPU quotas** (hard cap). A quota that's too tight throttles even when CPU is otherwise idle.
-
-## Context switching
-
-When the OS switches the CPU from thread A to thread B, it must:
-
-```mermaid
-flowchart LR
-  Save["Save A's registers, PC, stack pointer"] --> SwitchAS["Switch address space (if process change)"]
-  SwitchAS --> FlushTLB["Flush / partially flush TLB"]
-  FlushTLB --> Load["Load B's registers, PC"]
-  Load --> Resume["Resume B"]
-```
-
-Cost:
-
-- **Direct cost**: saving and restoring CPU state. ~1 µs on modern x86.
-- **Indirect cost**: cache misses (instruction cache, data cache, TLB) until B's working set warms up. Often dominates the direct cost.
-
-For a process switch (different address space), TLB flush adds significant cost. For a thread switch within the same process, only registers + scheduler state.
-
-**Implication for performance**:
-
-- Excessive thread count → excessive context switching → CPU spent on bookkeeping, not work.
-- "Optimal thread count" depends on workload: CPU-bound → roughly = cores. IO-bound → many more (until context switching dominates).
-- Tools: `vmstat`, `pidstat -w` show context switch rates. Above ~100K voluntary CS/sec is high.
-
-## IPC — Inter-Process Communication
-
-Processes don't share memory by default; they need explicit channels.
-
-| Mechanism                              | Use                                              |
-| -------------------------------------- | ------------------------------------------------ |
-| **Pipes** (anonymous)                  | Parent-child streaming (shell pipelines)         |
-| **Named pipes (FIFO)**                 | Filesystem-named; unrelated processes            |
-| **Sockets** (Unix domain)              | Bidirectional, byte streams, files-as-paths      |
-| **Sockets** (TCP/UDP)                  | Network — even on same host                      |
-| **Shared memory** (`shm_open`, `mmap`) | Fast; multiple processes map same physical pages |
-| **Semaphores / mutexes** (POSIX, SysV) | Synchronisation primitives                       |
-| **Signals**                            | Async notifications: SIGTERM, SIGINT, SIGUSR1    |
-| **Message queues** (mq\_\*)            | Kernel-buffered messages                         |
-
-Modern systems mostly use **sockets** (Unix domain for local, TCP for cross-host) or **shared memory** for high-throughput cases (databases, GPU drivers, video codecs).
-
-## Memory layout of a process
+### Memory layout of a process
 
 ```mermaid
 flowchart TB
-  H["High addresses"] --> Stack["Stack (grows down)<br/>Local vars, frames"]
-  Stack --> Heap["Heap (grows up)<br/>malloc, JVM heap"]
-  Heap --> BSS["BSS<br/>Uninitialised globals"]
-  BSS --> Data["Data<br/>Initialised globals"]
-  Data --> Text["Text<br/>Code"]
-  Text --> Low["Low addresses"]
+  S["Stack: one per thread, grows down"] --> F["Free space, shared libraries, mmap"]
+  F --> H["Heap: grows up; the JVM heap lives here"]
+  H --> D["Data: global variables"]
+  D --> C["Code"]
 ```
 
-Each thread has its own stack; the heap is shared. Linker maps shared libraries somewhere in the middle.
+For a Java app, the process uses more memory than `-Xmx`. It also needs metaspace, thread stacks, the JIT code cache and direct buffers. Leave room for these under a container's memory limit.
 
-For a JVM: the JVM's own heap is one big chunk allocated from the process heap; objects live there. Native memory (direct buffers, JNI) is separate. Native stacks vary per thread (1MB default for JVM).
+## CPU scheduling
 
-## File descriptors
+The **scheduler** decides which thread runs on which CPU core, and for how long.
 
-Every open file, socket, or pipe is a file descriptor — a small integer indexing into a per-process table.
+- Linux used the **CFS** (Completely Fair Scheduler) for many years. Since kernel 6.6 (2023), the default is **EEVDF**. It is still "fair", but gives better latency to tasks that need short bursts of CPU.
+- **Nice values** (-20 to 19) give a thread a bigger or smaller share.
+- **Real-time policies** (`SCHED_FIFO`, `SCHED_RR`) always run before normal threads. Use them only for special cases.
+- **CPU affinity** (`taskset`) pins a thread to certain cores.
 
-```bash
-$ ls -la /proc/$$/fd
-0 → /dev/pts/0       # stdin
-1 → /dev/pts/0       # stdout
-2 → /dev/pts/0       # stderr
-3 → /tmp/file.txt    # opened file
-4 → socket:[12345]   # open TCP socket
-```
+### CPU limits in containers
 
-**FD limits** (`ulimit -n`) are per-process; default 1024 on many systems. Hit the limit and you get `Too many open files`. For high-concurrency servers (web servers, databases): bump to 65535 or higher.
+Containers use **cgroups** to limit CPU:
 
-## Disk IO
+- A **CPU request** (weight) sets the share a container gets when the CPU is busy.
+- A **CPU limit** (quota) is a hard cap per time period. When the container uses its quota, it is **throttled** until the next period, even if the node has idle CPU.
 
-Reads and writes go through the page cache by default — recently-read pages stay in RAM. Subsequent reads are RAM-fast.
+Throttling shows up as sudden latency spikes. Check the `nr_throttled` counter in the container's cgroup stats.
+
+## Context switches
+
+A **context switch** is when a CPU core stops running one thread and starts another.
 
 ```mermaid
 flowchart LR
-  App["read(file, buffer, n)"] --> SC["System call"]
-  SC --> Cache["Page cache"]
-  Cache -->|hit| App
-  Cache -->|miss| Disk["Disk"]
-  Disk --> Cache
+  S["Save registers of thread A"] --> M["Switch memory map (if new process)"]
+  M --> L["Load registers of thread B"]
+  L --> R["Run thread B"]
 ```
 
-Tunables:
+- **Direct cost:** saving and loading CPU state, usually a few microseconds or less.
+- **Indirect cost:** thread B's data is not in the CPU caches yet, so it runs slower for a while. This is often the bigger cost.
+- Switching between processes costs more than between threads, because the memory map changes.
 
-- **`O_DIRECT`** — bypass page cache. Used by databases that manage their own buffer pool.
-- **`fsync()`** — flush page cache to disk. Required after writing to ensure durability before declaring success.
-- **`fdatasync()`** — flush data only, not metadata. Faster.
+What this means for you:
 
-For a senior engineer:
+- Thousands of busy threads spend much CPU on switching, not on work.
+- For CPU-heavy work, use about one thread per core.
+- For I/O-heavy work, use more threads, or virtual threads, which block without holding a kernel thread.
+- Check switch rates with `vmstat` (the `cs` column) or `pidstat -w`.
 
-- Logs: write asynchronously to page cache; OS flushes periodically. Loss of recent logs on crash is acceptable for most apps.
-- Database WAL: must `fsync` after every commit for durability.
-- For performance-sensitive IO: `mmap` + manual page management, or `io_uring` (modern Linux).
+## Inter-process communication (IPC)
 
-## Common pitfalls
+Processes do not share memory by default. They talk through channels that the OS provides.
 
-- **Confusing process and thread costs**. Threads are 100x cheaper to create than processes; use threads for parallelism, processes for isolation.
-- **Spawning too many threads**. Above ~10K threads on standard Linux, context switching dominates. Use a thread pool or virtual threads.
-- **Ignoring container limits**. Setting `Xmx` to host RAM size in a container with cgroup limits → OOMKilled. Use `-XX:+UseContainerSupport` (default in modern JVM) and proper limits.
-- **Treating mmap as free**. Touching pages costs major faults until they're warm.
-- **Sync IO in hot loops**. `read()` in a tight loop = system call overhead per read. Buffer reads.
-- **Not handling `SIGPIPE`**. Writing to a closed pipe terminates by default. Servers should ignore and check write return values.
-- **Assuming `fsync` is fast**. It's milliseconds, not microseconds. Batch writes when durability allows.
+| Mechanism          | Use                                                        |
+| ------------------ | ---------------------------------------------------------- |
+| Pipe               | One-way stream between related processes, like `a \| b`    |
+| Unix domain socket | Fast two-way channel on the same machine                   |
+| TCP socket         | Communication between machines, or local services          |
+| Shared memory      | Fastest; both processes map the same pages, and need locks |
+| Signal             | A small notification, like `SIGTERM` ("please stop")       |
+| Message queue      | Messages buffered by the kernel                            |
 
-## Interview answers
+Most services talk over sockets. Shared memory is used where speed matters most. Postgres, for example, keeps its shared buffer cache in shared memory.
 
-_Q: Process vs thread — what's the difference and when do you use which?_
-A: A process owns resources (address space, files); a thread is a unit of execution within a process. Threads share memory, processes don't. Threads are cheaper to create (microseconds vs milliseconds) and switch between. Use threads when shared state is needed; use processes for isolation (Chrome tabs, Postgres connections) where one crash shouldn't kill others.
+### Signals in practice
 
-_Q: What is virtual memory and why does it exist?_
-A: Each process sees its own contiguous address space, mapped to physical RAM via page tables. It provides isolation (one process can't access another's memory), allows over-commit (allocate more virtual than physical RAM), and enables swapping pages to disk. Without it, every program would have to manage memory directly and conflict with others.
+- `SIGTERM` asks a process to stop. Kubernetes sends it before it kills a pod, so your app should shut down gracefully.
+- `SIGKILL` stops a process at once. It cannot be caught.
+- The kernel's **OOM killer** sends `SIGKILL` when memory runs out. That is why an `OOMKilled` pod has no chance to clean up.
 
-_Q: What is a context switch and why does it cost?_
-A: When the CPU switches from one thread to another, the kernel saves the current thread's registers and PC, then restores the target's. Direct cost is ~1µs. Indirect cost is bigger: caches and TLB warm up for the new thread; the previous one's working set may be evicted. Process switches add TLB flush. Heavy context switching means the CPU spends time on bookkeeping, not work.
+## File descriptors and I/O
 
-_Q: How does the OS schedule threads on a CPU?_
-A: Linux uses CFS — Completely Fair Scheduler — which gives each runnable thread a proportional share of CPU time based on its niceness / weight. Threads run in time slices; preempted when the slice expires or a higher-priority thread becomes runnable. Real-time threads (`SCHED_FIFO`, `SCHED_RR`) preempt CFS threads. Container CPU limits work via cgroups.
+- Every open file, socket or pipe is a **file descriptor**: a small number in a table for each process.
+- The limit is set with `ulimit -n`. When it is reached, you get "Too many open files". Busy servers need a high limit, and code must close what it opens.
+- Normal reads and writes go through the **page cache** in RAM. A repeated read is fast, and a write returns before the data is on disk.
+- `fsync()` forces the data to disk. Databases call it on commit, so committed data survives a power loss. It is slow, so they batch commits.
+- **`io_uring`** is a newer Linux interface for fast asynchronous I/O with fewer system calls.
+
+## Tools to investigate
+
+| Question                | Tool                                   |
+| ----------------------- | -------------------------------------- |
+| Who uses the CPU?       | `top`, `htop`, `pidstat`               |
+| Memory and swapping?    | `free`, `vmstat`, `/proc/<pid>/status` |
+| Disk busy?              | `iostat`, `iotop`                      |
+| Which system calls?     | `strace -p <pid>`                      |
+| Where does CPU time go? | `perf`, async-profiler for Java        |
+| Open files and sockets? | `lsof -p <pid>`, `ss -tanp`            |
+
+## Common mistakes
+
+- **One platform thread per connection at high scale.** Thousands of threads waste memory and CPU. Use pools or virtual threads.
+- **`-Xmx` equal to the container limit.** The JVM needs memory outside the heap, so the container is OOMKilled.
+- **Tight CPU limits on latency-critical services.** Throttling adds latency spikes even on idle nodes.
+- **Not closing files or sockets.** The process hits its file descriptor limit.
+- **Assuming a write is on disk.** Without `fsync`, a crash can lose recent writes.
+- **Ignoring `SIGTERM`.** The app is killed mid-request during every deploy.
+
+## How to answer in the interview
+
+_Q: What is the difference between a process and a thread?_
+A: A process is a running program with its own memory and resources, isolated from other processes. A thread runs inside a process and shares its memory with the other threads. Threads are cheaper to create and switch, and they can share data directly, but they need synchronisation. I use processes for isolation and threads for cheap sharing, like the many request threads in one JVM.
+
+_Q: What is virtual memory, and why does it exist?_
+A: Each process sees its own address space, and the OS maps it to physical RAM in pages. This isolates processes, so one cannot touch another's memory. It also lets the OS give memory only when it is used, share libraries, and map files into memory. The CPU caches address translations in the TLB, so it stays fast.
+
+_Q: What is a context switch, and why is it expensive?_
+A: It is when a CPU core stops one thread and starts another. The direct cost is saving and loading registers. The bigger cost is that the new thread's data is not in the CPU caches yet, so it runs slowly at first. With too many busy threads, the CPU spends a lot of time switching instead of working.
 
 _Q: What happens on a page fault?_
-A: The CPU tried to access a virtual page that isn't currently mapped. Three cases. Minor fault: page is in RAM but not in this process's table; kernel updates and resumes — fast. Major fault: page must come from disk; kernel reads it, updates the table, resumes — milliseconds. Invalid: address isn't valid; kernel sends SIGSEGV; process crashes.
+A: The process touched a page that is not mapped right now, so the CPU hands control to the kernel. For a minor fault, the page is already in RAM and the kernel just maps it, which is quick. For a major fault, the kernel must read the page from disk, which is slow. If the address is not valid at all, the process gets a segmentation fault.
 
-_Q: Why do JVM virtual threads matter?_
-A: They give you cheap M:N concurrency. Old Java threads are 1:1 with kernel threads — 1MB stack, kernel-scheduled. A few thousand max. Virtual threads (Project Loom, JDK 21+) are KB-sized, scheduled by the JVM. Millions can exist. For blocking IO at high concurrency, this is transformative — your REST handler can call DB and external APIs without thread-per-request scaling pain.
+_Q: How does Linux schedule threads?_
+A: The default scheduler gives each runnable thread a fair share of CPU time, weighted by its nice value. Since kernel 6.6, that scheduler is EEVDF, which replaced CFS and improves latency for short tasks. Real-time policies run before normal threads. In containers, cgroups add CPU weights and quotas on top of this.
 
-_Q: How does `fork()` work and why is it cheap?_
-A: `fork()` creates a copy of the calling process. Naively this would copy gigabytes of memory. Linux uses copy-on-write: the child initially shares the parent's pages, marked read-only. When either tries to write, a new physical page is allocated. So `fork` is fast (microseconds), and `exec` (which replaces the child's image) usually follows immediately.
+_Q: Why can a container get throttled when the node has free CPU?_
+A: A CPU limit is a quota per time period, for example 100 ms of CPU every 100 ms. If the container's threads use the quota early in the period, they must wait until the next period starts. That happens even if other cores are idle. It shows up as latency spikes, so for latency-critical services I often set CPU requests but no CPU limit.
 
-_Q: What does `fsync` do and why care?_
-A: `fsync(fd)` forces the kernel to flush the page cache for that file descriptor to disk. Without it, your `write()` returns immediately but the data is only in RAM; a power loss loses the last seconds of writes. Databases call `fsync` on every commit for durability. It's slow (milliseconds), so batching commits or using SSD with capacitor-backed cache helps.
+_Q: Why do Java virtual threads matter?_
+A: Platform threads map one-to-one to kernel threads, so each one is expensive, and we can only have thousands. Virtual threads are managed by the JVM, and a blocked one does not hold a kernel thread. So a server can handle many more concurrent blocking requests with simple code. They help I/O-heavy work, not CPU-heavy work.
 
-_Q: How do you find what's blocking a slow process?_
-A: `top` for CPU, `htop` for nicer view, `ps -eL` for threads. `iostat` for disk. `iotop` for per-process disk IO. `strace -p PID` to see syscalls. `perf top` or `perf record -p PID` for CPU profiling. `pidstat -w 1 -p PID` for context switch rate. For Java: jstack, jcmd for thread dumps, async-profiler for flame graphs.
+_Q: What does `fsync` do, and why does it matter?_
+A: A normal write goes to the page cache in RAM and returns before the data is on disk. `fsync` forces the data for that file to disk, so it survives a crash or power loss. Databases call it when a transaction commits. It is slow compared with a memory write, so databases group several commits into one `fsync`.
+
+## Words to know
+
+| Term            | Meaning                                                              |
+| --------------- | -------------------------------------------------------------------- |
+| Kernel          | The core of the OS, with full access to the hardware.                |
+| System call     | A request from a program to the kernel.                              |
+| Process         | A running program with its own memory.                               |
+| Thread          | A path of execution inside a process.                                |
+| Virtual thread  | A light Java thread managed by the JVM, not the kernel.              |
+| Virtual memory  | Each process's own address space, mapped to RAM by the OS.           |
+| Page            | A fixed-size block of memory, usually 4 KB.                          |
+| Page fault      | Touching a page that is not mapped right now.                        |
+| TLB             | A CPU cache of recent address translations.                          |
+| Swap            | Disk space used when RAM is full.                                    |
+| Scheduler       | The part of the kernel that decides which thread runs.               |
+| Context switch  | Stopping one thread on a CPU core and starting another.              |
+| cgroup          | A Linux feature that limits CPU and memory for a group of processes. |
+| Throttling      | Pausing a container that used up its CPU quota.                      |
+| IPC             | Ways for processes to communicate.                                   |
+| File descriptor | A number that stands for an open file, socket or pipe.               |
+| Page cache      | File data the kernel keeps in RAM.                                   |
