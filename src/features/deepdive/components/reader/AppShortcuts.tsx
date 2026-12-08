@@ -54,13 +54,19 @@ export function AppShortcuts() {
         handler: () => navigate(ROUTES.DASHBOARD),
       },
       {
+        keys: 'g r',
+        description: 'Start reviews',
+        category: 'Navigate',
+        handler: () => navigate(ROUTES.REVIEW),
+      },
+      {
         keys: 'g p',
         description: 'Go to Problems',
         category: 'Navigate',
         handler: () => navigate(ROUTES.PROBLEMS),
       },
       {
-        keys: 'g r',
+        keys: 'g o',
         description: 'Go to Progress',
         category: 'Navigate',
         handler: () => navigate(ROUTES.PROGRESS),
