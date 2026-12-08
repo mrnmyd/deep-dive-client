@@ -1,251 +1,233 @@
 # CI/CD: pipeline stages, GitHub Actions, blue-green and canary deployments
 
-CI/CD is the discipline of getting code from a developer's branch to production **safely and quickly**. CI catches bugs early; CD reduces the cost of each deploy so you can deploy often. "Deploy on Friday" stops being scary.
+## In one line
 
-| Term | Meaning                                                       |
-| ---- | ------------------------------------------------------------- |
-| CI   | Continuous Integration — every change is automatically tested |
-| CD   | Continuous Delivery — every passing change is deployable      |
-| CD   | Continuous Deployment — every passing change is auto-deployed |
+CI/CD is the automated path from a code change to production. **CI** tests every change, and **CD** makes every passing change ready to release, safely and often.
 
-The first CD is what most teams do; the second is the more aggressive version (e.g. Etsy, Facebook deploy hundreds of times per day).
+## Why interviewers ask this
+
+- Seniors own how code reaches production. Interviewers want to hear how you keep releases fast and safe.
+- Release strategies, like canary and blue-green, are common design follow-ups: "How would you roll this out?"
+- Database changes during a rollout are a classic hard question. It shows if you have really shipped to production.
+
+## The terms
+
+| Term                   | Meaning                                                   |
+| ---------------------- | --------------------------------------------------------- |
+| Continuous integration | Every change is merged often and tested automatically     |
+| Continuous delivery    | Every change that passes can be released with one click   |
+| Continuous deployment  | Every change that passes goes to production automatically |
+
+Most teams do continuous delivery. Some go further to continuous deployment, which needs very good tests and monitoring.
 
 ## A typical pipeline
 
 ```mermaid
 flowchart LR
-  PR["Pull request"] --> Lint["Lint + format check"]
-  Lint --> Type["Type check"]
-  Type --> Test["Unit tests"]
-  Test --> Build["Build"]
-  Build --> Sec["Security scan"]
-  Sec --> Image["Build container image"]
-  Image --> Push["Push to registry"]
-  Push --> Deploy["Deploy to staging"]
-  Deploy --> Smoke["Smoke tests"]
-  Smoke --> Approve{Manual gate?}
-  Approve -->|yes| Prod["Deploy to production"]
-  Prod --> Verify["Post-deploy verify"]
+  PR["Pull request"] --> F["Fast checks: lint, unit tests"]
+  F --> M["Merge to main"]
+  M --> B["Build and scan image"]
+  B --> S["Deploy to staging"]
+  S --> T["Smoke and integration tests"]
+  T --> P["Release to production"]
+  P --> V["Watch metrics, roll back if bad"]
 ```
 
-| Stage              | Catches                                           |
-| ------------------ | ------------------------------------------------- |
-| Lint + format      | Style errors, dead code, simple bugs              |
-| Type check         | Type mismatches before runtime                    |
-| Unit tests         | Logic regressions                                 |
-| Build              | Compile errors, missing imports                   |
-| Security scan      | Known CVEs in deps and base images                |
-| Build image        | Reproducible artifact tagged with commit SHA      |
-| Deploy to staging  | Wiring + integration issues                       |
-| Smoke / E2E tests  | User-visible regressions                          |
-| Manual approval    | Human-in-the-loop for high-risk changes (or skip) |
-| Production deploy  | Get the change to users                           |
-| Post-deploy verify | Health checks, error rate, latency under SLO      |
+| Stage                   | What it catches                                        |
+| ----------------------- | ------------------------------------------------------ |
+| Lint and format         | Style problems and simple bugs                         |
+| Unit tests              | Broken logic                                           |
+| Build                   | Compile errors                                         |
+| Integration tests       | Problems with the database, queues or other services   |
+| Security scans          | Known holes in dependencies and images, leaked secrets |
+| Image build             | Creates one versioned artifact for every environment   |
+| Staging and smoke tests | Wiring and configuration problems                      |
+| Production checks       | Error rate and latency after the release               |
 
-Aim for **the whole pipeline to finish in 10-15 minutes** for a typical PR. Longer pipelines hurt iteration speed; engineers context-switch and stop reading PRs.
+### Speed matters
+
+- Aim for pull request checks in **under 10 minutes**. Slow pipelines make people batch changes, and big changes are riskier.
+- Run jobs in parallel, and cache dependencies.
+- Run very slow tests, like full end-to-end or load tests, on main or every night, not on every pull request.
+
+### Build once, deploy many
+
+Build the image **once** and tag it with the commit SHA. Deploy that same image to staging and then to production. Never rebuild for production, or you release something you did not test.
 
 ## GitHub Actions example
 
 ```yaml
-# .github/workflows/ci.yml
-name: CI
-on:
-  pull_request:
-  push: { branches: [main] }
-
+# CI for a Spring Boot service: test, then build and push an image
+name: ci
+on: { pull_request: {}, push: { branches: [main] } }
+permissions: { contents: read, packages: write }
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run test:unit -- --coverage
-      - uses: codecov/codecov-action@v4
-
-  build:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '25', cache: gradle }
+      - run: ./gradlew check
+  image:
     needs: test
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v5
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v5
-        with:
-          push: true
-          tags: ghcr.io/myorg/app:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-  deploy-staging:
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment: staging
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          kubectl set image deployment/app app=ghcr.io/myorg/app:${{ github.sha }}
-          kubectl rollout status deployment/app
+      - uses: docker/build-push-action@v6
+        with: { push: true, tags: 'ghcr.io/acme/orders:${{ github.sha }}' }
 ```
 
-Key practices:
+Good practices:
 
-- **Cache dependencies** (`cache: 'npm'`) — saves 30-90 seconds per run.
-- **Pin action versions** (`@v4`, not `@latest`) — reproducibility.
-- **Tag images by commit SHA** — every deploy is traceable.
-- **Use environments** with required reviewers for production.
+- **Least privilege:** set `permissions` so the job token can only do what it needs.
+- **Pin third-party actions to a full commit SHA.** A tag like `@v3` can be moved by an attacker, as in the 2025 `tj-actions/changed-files` attack.
+- **No long-lived cloud keys.** Use **OIDC**: the workflow gets a short-lived token from AWS or GCP for each run.
+- **Protect production** with a GitHub environment that needs an approval and only allows the main branch.
 
-## Deployment strategies
+### GitOps
 
-```mermaid
-flowchart TD
-  subgraph "Recreate"
-    R1[Stop old] --> R2[Start new]
-  end
-  subgraph "Rolling"
-    Roll["Replace one pod at a time"]
-  end
-  subgraph "Blue-green"
-    BG1[Old: blue serving] --> BG2[New: green ready]
-    BG2 --> BG3[Switch traffic]
-    BG3 --> BG4[Keep blue as rollback]
-  end
-  subgraph "Canary"
-    C1[1% to new]
-    C2[5% to new]
-    C3[25% to new]
-    C4[100% to new]
-    C1 --> C2 --> C3 --> C4
-  end
-```
+With **GitOps**, the pipeline does not call `kubectl` itself. It updates the image tag in a Git repository with the deployment files. A tool in the cluster, like Argo CD or Flux, sees the change and applies it.
 
-| Strategy   | Pros                                        | Cons                                             |
-| ---------- | ------------------------------------------- | ------------------------------------------------ |
-| Recreate   | Simple                                      | Downtime; clean state for stateful migrations    |
-| Rolling    | Zero downtime; default in K8s               | Old + new running simultaneously (compatibility) |
-| Blue-green | Instant rollback; clean cutover             | Double capacity during deploy                    |
-| Canary     | Limited blast radius; data-driven decisions | Requires per-version metrics + auto-rollback     |
-| Shadow     | No user impact; production realism          | Complex; only validates non-effects              |
+- Git is the record of what runs where.
+- Rollback is a `git revert`.
+- The cluster does not need to accept credentials from CI.
 
-### Rolling update (default)
+## Release strategies
 
-K8s Deployment with `maxSurge: 1, maxUnavailable: 0`. New pods come up; old pods go down. Zero downtime. Old and new run simultaneously, so changes must be **backwards-compatible** (database migrations, API changes).
+| Strategy   | How it works                                           | Good                                   | Cost                                 |
+| ---------- | ------------------------------------------------------ | -------------------------------------- | ------------------------------------ |
+| Recreate   | Stop all old, start all new                            | Simple                                 | Downtime                             |
+| Rolling    | Replace instances a few at a time                      | No downtime; Kubernetes default        | Old and new run together for a while |
+| Blue-green | Start a full new copy, then switch all traffic         | Instant switch and rollback            | Double capacity during the release   |
+| Canary     | Send a small share of traffic to the new version first | Small blast radius; decided by metrics | Needs good metrics and tooling       |
 
 ### Blue-green
 
-Two complete environments. Cut traffic over via DNS, load balancer, or service mesh. Instant rollback by flipping back. Costs 2x infrastructure during deploy.
-
 ```mermaid
 flowchart LR
-  LB[Load balancer]
-  LB -->|100%| Blue[Blue env: old version]
-  Green[Green env: new version, idle]
-
-  LB2[Load balancer]
-  LB2 -->|0%| Blue2[Blue env: old, kept]
-  LB2 -->|100%| Green2[Green env: new, serving]
+  U["Users"] --> LB["Load balancer"]
+  LB -->|100%| Blue["Blue: current version"]
+  LB -.->|0%, ready| Green["Green: new version"]
 ```
+
+1. Deploy the new version to the idle environment (green) and test it there.
+2. Switch the load balancer to green.
+3. Keep blue running for a while. Rollback is switching back.
 
 ### Canary
 
-Send a small percentage of traffic to the new version; watch metrics; gradually increase if healthy.
+```mermaid
+flowchart LR
+  T["Traffic"] --> Split{"Split"}
+  Split -->|95%| Old["Current version"]
+  Split -->|5%| New["Canary"]
+  New --> M{"Errors and latency OK?"}
+  M -->|yes| Up["Increase: 5, 25, 50, 100%"]
+  M -->|no| Back["Roll back automatically"]
+```
+
+- Compare the canary with the current version, using the same metrics: error rate, p99 latency and key business numbers.
+- Decide automatically, with rules like "error rate more than 1% above the baseline". Tools: Argo Rollouts, Flagger.
+- The **blast radius**, how many users a bad release can hurt, stays small.
+
+## Database changes during a rollout
+
+During a rolling or canary release, old and new code run **at the same time** against the same database. So every schema change must work with both versions.
+
+The **expand and contract** pattern renames a column in safe steps:
 
 ```mermaid
 flowchart LR
-  Traffic[100% traffic] --> Split{Split}
-  Split -->|99%| Old[Old version]
-  Split -->|1%| New[New version]
-  Metrics[Error rate, latency, business metrics] -.-> Decision{Healthy?}
-  Decision -->|yes| Promote[Increase: 1% → 5% → 25% → 100%]
-  Decision -->|no| Rollback[Auto-rollback to 0%]
+  A["1. Add the new column"] --> B["2. Write to both columns"]
+  B --> C["3. Backfill old rows"]
+  C --> D["4. Read from the new column"]
+  D --> E["5. Stop writing the old one"]
+  E --> F["6. Drop the old column"]
 ```
 
-Canary requires:
+- Each step is a separate release, and each one can be rolled back.
+- Never rename or drop a column in the same release as the code that stops using it.
+- Run migrations with a tool like Flyway or Liquibase, as a step before the new code starts.
+- Large tables need care: add indexes without locking (in Postgres, `CREATE INDEX CONCURRENTLY`) and backfill in small batches.
 
-- Per-version metrics (Prometheus labels by version).
-- Automated rollback criteria (error rate > X, latency p99 > Y).
-- Tooling (Argo Rollouts, Flagger, Spinnaker).
+## Feature flags
 
-The trade-off: more setup, but the safest way to roll out big changes.
-
-## Database migrations in CI/CD
-
-The hardest part of CD. Schema changes must be **backwards-compatible during the rollout** — the old code is still running.
-
-The expand-contract pattern:
-
-```mermaid
-flowchart LR
-  Step1["1. Expand: add new column (nullable)"] --> Step2["2. Deploy code that writes both old and new"]
-  Step2 --> Step3["3. Backfill new column"]
-  Step3 --> Step4["4. Deploy code that reads new only"]
-  Step4 --> Step5["5. Contract: drop old column"]
-```
-
-Each step is independently deployable. Never combine "add column" and "use only new column" in one deploy — old running pods still expect old schema.
-
-Tools: Flyway, Liquibase (Java); Alembic (Python); Knex / Prisma migrate (Node).
-
-## Feature flags — decoupling deploy from release
-
-Code can ship to production without being active for users. Toggle on per user, per percentage, per region.
+A **feature flag** turns a feature on or off at runtime, without a new release. It separates **deploy** (code is in production) from **release** (users can see it).
 
 ```java
-if (featureFlags.isEnabled("new-checkout-flow", userId)) {
-    return newCheckout(user);
+// The new flow is deployed but only active for users in the flag's rollout
+if (flags.isEnabled("new-checkout", user.id())) {
+    return newCheckout.start(cart);
 }
-return oldCheckout(user);
+return oldCheckout.start(cart);
 ```
 
-Tools: LaunchDarkly, Split, Unleash, GrowthBook. Or DIY with a config service.
+- Turn features on for staff first, then 1%, then everyone.
+- Turn a broken feature off in seconds, without a rollback. This is a **kill switch**.
+- Remove old flags. Every flag is a branch in the code that someone must test.
 
-Benefits:
+Tools include LaunchDarkly, Unleash and OpenFeature-based SDKs.
 
-- Deploy at any time; release when ready.
-- Kill switches for misbehaving features.
-- A/B testing without separate deploys.
-- Gradual rollouts to specific cohorts.
+## Branching
 
-## Common pitfalls
+- **Trunk-based development:** small branches that live a day or two, merged to main often. This is the usual choice for CI/CD.
+- **Long-lived feature branches** merge late and cause big conflicts. Use feature flags instead to hide unfinished work.
 
-- **Long pipelines**. 90-minute CI breaks iteration. Parallelise jobs, cache dependencies, run E2E only on main.
-- **Flaky tests**. Retry-until-pass culture. Quarantine and fix the flake; never retry indefinitely.
-- **Manual deploys for production**. Increases deploy cost, reduces frequency, hurts safety. Automate.
-- **No automated rollback**. Canary fails → human paged → 30 min to revert. Should be 30 seconds, automated.
-- **Database migrations + code changes in one deploy**. Old pods crash on new schema or vice versa. Always expand-contract.
-- **Untracked deploys**. No record of what version is in production. Tag images by SHA; record deploys.
-- **Secrets in CI logs**. Mask secrets; rotate any that leak.
-- **Same pipeline for hotfix and feature**. Hotfix path should skip slow non-critical stages and deploy fast.
+## Common mistakes
 
-## Interview answers
+- **Slow pipelines.** People stop running them, or bundle many changes into one risky release.
+- **Flaky tests.** Retrying until green trains people to ignore failures. Quarantine and fix them.
+- **Rebuilding for each environment.** Production then runs an image that was never tested.
+- **Schema changes that break old code.** The old pods fail during the rollout.
+- **No automatic rollback.** A bad release waits for a person to notice.
+- **Long-lived cloud keys in CI secrets.** Use OIDC with short-lived tokens.
+- **Third-party actions pinned to tags.** A moved tag can run an attacker's code in your pipeline.
 
-_Q: How would you go from "deploy once a month" to "deploy daily"?_
-A: Reduce deploy cost. Speed up the pipeline (cache, parallelise). Add automated rollback so failed deploys self-heal. Decouple deploy from release with feature flags so risky changes can ship dark. Make small PRs the norm — smaller change, smaller blast radius. Once each deploy is cheap and safe, frequency follows.
+## How to answer in the interview
 
-_Q: When would you choose blue-green over rolling deploy?_
-A: When the new version is incompatible with running old pods (e.g. major data format change), when you need instant rollback (financial systems), or when the application is stateful in a way that mixed-version routing breaks. Cost: 2x capacity during deploy. Most stateless web apps just use rolling.
+_Q: How would you move a team from monthly to daily releases?_
+A: I would make each release cheap and safe. First, a fast pipeline with good tests, so every merge is ready to ship. Then automated rollouts with metrics and automatic rollback, so a bad release is caught quickly. I add feature flags to separate deploy from release, and push for small pull requests, because small changes are less risky.
 
-_Q: How does canary differ from blue-green?_
-A: Blue-green flips 100% of traffic at once after staging the new version. Canary gradually shifts a percentage based on observed metrics. Canary is safer for risky changes but requires good observability and automated rollback. Blue-green is simpler but riskier (one bad deploy is a global problem until you flip back).
+_Q: What is the difference between blue-green and canary?_
+A: Blue-green runs a full new copy and switches all traffic at once, with an instant switch back. Canary sends a small share of traffic to the new version first and increases it while metrics stay healthy. Canary limits how many users a bad release can hurt, but it needs good metrics and tooling. Blue-green is simpler, but it needs double capacity, and a problem hits everyone at the switch.
 
-_Q: How do you handle a database schema change during continuous deployment?_
-A: Expand-contract. Phase 1: add the new column nullable; deploy. Phase 2: write to both old and new; backfill; deploy. Phase 3: read from new only; deploy. Phase 4: drop old column. Each phase is independently safe — old code is always running until the next phase replaces it.
+_Q: How do you change a database schema with zero downtime?_
+A: I use expand and contract. First I add the new column, then release code that writes both, then backfill, then switch reads to the new column. Only after that do I stop writing the old column and drop it. Each step is its own release, so old and new code always work with the schema in between.
 
-_Q: What would you put in a pre-merge CI vs post-merge CI?_
-A: Pre-merge (PR builds): fast checks — lint, typecheck, unit tests, security scan. Goal: < 5 minutes. Post-merge (main builds): everything pre-merge + integration tests + container build + deploy to staging + smoke tests. Goal: < 15 minutes. Long heavy tests (full E2E, load tests) run nightly or pre-release, not per-PR.
+_Q: What should run before merge, and what after?_
+A: Before merge, I run fast checks: lint, unit tests, a build and security scans, in under about 10 minutes. After merge, I build the image once, deploy to staging, and run integration and smoke tests. Very slow suites, like full end-to-end and load tests, run every night or before a big release. The goal is quick feedback on pull requests without losing safety.
 
-_Q: How would you debug a deploy that succeeded technically but caused a regression?_
-A: Roll back first; investigate after. Compare metrics before/after deploy: error rate, latency, business metrics. Check the diff for the deployed version. Look at canary observations if you ran one. Production traffic shadow into the previous version is a strong reproducer. Add a regression test once root-caused.
+_Q: How do you secure a CI/CD pipeline?_
+A: I give each job only the permissions it needs, and I use OIDC instead of long-lived cloud keys. I pin third-party actions to a commit SHA, because tags can be moved. Production deploys need an approved environment and come only from main. I also scan dependencies and images, and keep secrets out of logs.
 
-_Q: When would you use feature flags vs branching strategies?_
-A: Feature flags for runtime toggle and gradual rollout. Branching for parallel work that doesn't overlap. Long-lived feature branches are an anti-pattern — they merge late, surface conflicts, and miss CI on main. Trunk-based development with feature flags is the modern norm at scale.
+_Q: A release passed all checks but users report errors. What do you do?_
+A: I roll back first, or turn off the feature flag, and investigate afterwards. Then I compare metrics before and after the release and look at the diff and the logs. Once I find the cause, I add a test that would have caught it. I also ask why the canary or our checks missed it, and improve them.
+
+_Q: What are feature flags good for, and what is their cost?_
+A: They let us deploy code without releasing it, roll features out to a small share of users, and switch them off in seconds. They also allow A/B tests. The cost is more code paths to test and old flags that pile up. So each flag has an owner and an end date, and we remove it once the rollout is done.
+
+## Words to know
+
+| Term                    | Meaning                                                          |
+| ----------------------- | ---------------------------------------------------------------- |
+| Pipeline                | The automated steps from a code change to a release.             |
+| Artifact                | The built output, like an image, that gets deployed.             |
+| Rolling update          | Replacing instances a few at a time.                             |
+| Blue-green              | Two full environments; traffic switches from one to the other.   |
+| Canary                  | Releasing to a small share of users first.                       |
+| Blast radius            | How many users a failure can affect.                             |
+| Rollback                | Going back to the previous version.                              |
+| Expand and contract     | Changing a schema in safe steps that work with old and new code. |
+| Feature flag            | A runtime switch that turns a feature on or off.                 |
+| Kill switch             | A flag used to turn a broken feature off quickly.                |
+| GitOps                  | Deploying by changing files in Git, which a tool then applies.   |
+| OIDC                    | A way for CI to get short-lived cloud credentials for each run.  |
+| Trunk-based development | Small, short-lived branches merged to main often.                |
+| Flaky test              | A test that sometimes passes and sometimes fails with no change. |
