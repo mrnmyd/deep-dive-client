@@ -9,4 +9,6 @@ export const ROUTES = {
   PROBLEMS: '/problems',
   PROGRESS: '/progress',
   SETTINGS: '/settings',
+  QUIZ: '/quiz/:topicId',
+  REVIEW: '/review',
 }

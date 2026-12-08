@@ -17,6 +17,9 @@ const ProblemsPage = lazy(() =>
 const ProgressPage = lazy(() =>
   import('@/features/deepdive/pages/ProgressPage').then((mod) => ({ default: mod.ProgressPage }))
 )
+const QuizPage = lazy(() =>
+  import('@/features/deepdive/pages/QuizPage').then((mod) => ({ default: mod.QuizPage }))
+)
 const SettingsPage = lazy(() =>
   import('@/features/deepdive/pages/SettingsPage').then((mod) => ({ default: mod.SettingsPage }))
 )
@@ -60,6 +63,14 @@ const router = createBrowserRouter([
             element: (
               <Suspense fallback={fallback('Progress')}>
                 <ProgressPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: ROUTES.QUIZ,
+            element: (
+              <Suspense fallback={fallback('Quiz')}>
+                <QuizPage />
               </Suspense>
             ),
           },

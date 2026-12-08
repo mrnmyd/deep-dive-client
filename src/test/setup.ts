@@ -7,3 +7,6 @@ process.env.TZ = 'America/New_York'
 
 // Vitest globals are off, so Testing Library can't register this itself.
 afterEach(() => cleanup())
+
+// jsdom doesn't implement scrolling; pages call it after a quiz is submitted.
+window.scrollTo = (() => {}) as typeof window.scrollTo

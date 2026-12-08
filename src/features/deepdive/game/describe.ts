@@ -1,0 +1,105 @@
+import { format } from 'date-fns'
+import { dayToDate, daysBetween } from '@/features/deepdive/game/day'
+import type {
+  Catalog,
+  GameDay,
+  GameEffect,
+  QuestSlot,
+  RankId,
+} from '@/features/deepdive/game/types'
+
+/** Words for game values and effects, shared by the results, Today and Profile screens. */
+
+export const RANK_LABELS: Record<RankId, string> = {
+  intern: 'Intern',
+  junior: 'Junior',
+  mid: 'Mid-level',
+  senior: 'Senior',
+  staff: 'Staff',
+  principal: 'Principal',
+}
+
+const QUEST_LABELS: Record<QuestSlot, string> = {
+  review: 'Review quest',
+  learn: 'Learn quest',
+  stretch: 'Stretch quest',
+}
+
+/** "today", "tomorrow", "in 3 days (Fri 11 Dec)", or "3 days ago (…)" for a game day. */
+export const dueText = (day: GameDay, today: GameDay): string => {
+  const gap = daysBetween(today, day)
+  const date = format(dayToDate(day), 'EEE d MMM')
+  if (gap === 0) return 'today'
+  if (gap === 1) return 'tomorrow'
+  if (gap === -1) return 'yesterday'
+  return gap > 0 ? `in ${gap} days (${date})` : `${-gap} days ago (${date})`
+}
+
+export type OutcomeLine = { tone: 'celebrate' | 'good' | 'info' | 'warn'; text: string }
+
+/** One line per effect worth telling the learner about, in a stable order. */
+export function describeEffects(
+  effects: GameEffect[],
+  { today, catalog }: { today: GameDay; catalog: Catalog }
+): OutcomeLine[] {
+  const title = (topicId: string) => catalog.topics[topicId]?.title ?? topicId
+  const lines: OutcomeLine[] = []
+  effects.forEach((effect) => {
+    switch (effect.type) {
+      case 'topic-cleared':
+        lines.push({ tone: 'celebrate', text: `${title(effect.topicId)} is cleared.` })
+        break
+      case 'topic-mastered':
+        lines.push({ tone: 'celebrate', text: `${title(effect.topicId)} is mastered.` })
+        break
+      case 'stage-changed': {
+        const when = `Next review ${dueText(effect.dueDay, today)}.`
+        if (effect.from === 0) {
+          lines.push({ tone: 'info', text: `Stage 1. ${when}` })
+        } else if (effect.to > effect.from) {
+          lines.push({ tone: 'good', text: `Stage ${effect.from} → ${effect.to}. ${when}` })
+        } else {
+          lines.push({ tone: 'warn', text: `Stage ${effect.from} → ${effect.to}. ${when}` })
+        }
+        break
+      }
+      case 'xp':
+        lines.push({ tone: 'good', text: `+${effect.amount} XP · ${effect.label}` })
+        break
+      case 'level-up':
+        lines.push({ tone: 'celebrate', text: `Level ${effect.level}!` })
+        break
+      case 'rank-changed':
+        lines.push({
+          tone: 'celebrate',
+          text: `Rank: ${RANK_LABELS[effect.from]} → ${RANK_LABELS[effect.to]}.`,
+        })
+        break
+      case 'rank-at-risk':
+        lines.push({
+          tone: 'warn',
+          text: `Your ${RANK_LABELS[effect.rank]} rank is at risk. Clear a due review to keep it.`,
+        })
+        break
+      case 'quest-completed':
+        lines.push({ tone: 'good', text: `${QUEST_LABELS[effect.slot]} done.` })
+        break
+      case 'all-quests-completed':
+        lines.push({ tone: 'celebrate', text: "All of today's quests are done." })
+        break
+      case 'streak-milestone':
+        lines.push({ tone: 'celebrate', text: `${effect.days}-day streak!` })
+        break
+      case 'freeze-used':
+        lines.push({ tone: 'info', text: `A streak freeze covered ${dueText(effect.day, today)}.` })
+        break
+      case 'streak-reset':
+        lines.push({ tone: 'info', text: 'A new streak starts today.' })
+        break
+      case 'quiz-scored':
+        // Shown as the score itself, not as a line.
+        break
+    }
+  })
+  return lines
+}

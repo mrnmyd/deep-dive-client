@@ -118,7 +118,7 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 - [ ] **3.3** `store/game.store.ts` (Zustand + persist to `pt_game`).
 - [ ] **3.4** `game/migrate.ts` (v2 → v3 per Game_Design §12), the `2 → 3` import step, `pt_game` in backups, import replaces instead of merging; tests with a v2 fixture.
 - [ ] **3.5** `quiz/load.ts`, `select.ts`, `score.ts` with tests.
-- [ ] **3.6** Quiz page: one question per screen, all six types, `sessionStorage` recovery, results with explanations, section links and flags; clear-retry cooldown.
+- [x] **3.6** Quiz page: one question per screen, all six types, `sessionStorage` recovery, results with explanations, section links and flags; clear-retry cooldown.
 - [ ] **3.7** Review session page.
 - [ ] **3.8** Reader: replace "Mark done" with **Take the clear quiz / Practice**; state and stage in the header; state, due and rusty icons in the syllabus tree; `q` shortcut; route move to `/read`.
 
