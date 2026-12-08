@@ -1,0 +1,429 @@
+topic: topic_secure_coding
+status: draft
+questions:
+  - id: untrusted-inputs
+    type: multi
+    difficulty: recall
+    source: the-defensive-mindset
+    prompt: Which of these should your API treat as untrusted input? Select all that apply.
+    choices:
+      - The JSON request body
+      - Request headers and cookies
+      - Messages from a partner's Kafka topic
+      - Data returned by a partner's API
+      - A constant defined in your own code
+    answer: [0, 1, 2, 3]
+    explanation: |
+      Anything that crosses a trust boundary comes from a source you don't control, including
+      partners and queues. Only your own code and config are trusted.
+
+  - id: allowlist
+    type: single
+    difficulty: recall
+    source: allowlist-over-denylist
+    prompt: Why is an allowlist safer than a denylist for input validation?
+    choices:
+      - It defines what is allowed and rejects everything else, so new attack forms are rejected too
+      - It is faster to run
+      - It blocks every known attack string
+      - It doesn't need updating when the input format changes
+    answer: 0
+    explanation: |
+      A denylist has to guess every bad form, and attackers keep finding new ones. An allowlist like
+      `^[A-Z]{2}$` for a country code accepts only what you expect.
+
+  - id: dast-tool
+    type: single
+    difficulty: recall
+    source: security-checks-in-ci
+    prompt: Which kind of security check attacks the **running** app from outside, like OWASP ZAP?
+    choices:
+      - DAST
+      - SAST
+      - SCA
+      - Secret scanning
+    answer: 0
+    explanation: |
+      SAST reads source code, SCA checks dependencies, and secret scanning looks for keys in code and
+      history. DAST probes the deployed app like an attacker would.
+
+  - id: sca-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: Scanning your dependencies for known vulnerabilities is called Software Composition ____ (SCA).
+    accept: ['Analysis']
+    explanation: |
+      Dependabot, Snyk and OWASP Dependency-Check are SCA tools. Most of the code you run comes from
+      libraries, so this is one of the highest-value checks in CI.
+
+  - id: patch-policy
+    type: single
+    difficulty: recall
+    source: dependency-scanning
+    prompt: In a typical patch policy, how quickly should a **critical** dependency vulnerability be fixed?
+    choices:
+      - Within 24 to 72 hours
+      - Within 1 to 2 weeks
+      - In the next planned release
+      - When convenient
+    answer: 0
+    explanation: |
+      Critical issues are often exploited within days of being published. High severity gets a week
+      or two; medium and low can wait for normal releases.
+
+  - id: nosniff
+    type: single
+    difficulty: recall
+    source: security-headers
+    prompt: 'What does the `X-Content-Type-Options: nosniff` header do?'
+    choices:
+      - Stops the browser from guessing a content type different from the one the server sent
+      - Forces the browser to use HTTPS
+      - Limits which scripts can run on the page
+      - Stops other sites from embedding the page
+    answer: 0
+    explanation: |
+      Without it, a browser might treat an uploaded "image" as a script. HTTPS is enforced by
+      `Strict-Transport-Security`, and scripts are limited by `Content-Security-Policy`.
+
+  - id: secret-scanning-tool
+    type: single
+    difficulty: recall
+    source: rules
+    prompt: What is gitleaks used for?
+    choices:
+      - Finding secrets in code and Git history, in CI or a pre-commit hook
+      - Finding vulnerable dependencies
+      - Attacking the running app
+      - Encrypting secrets in a Git repository
+    answer: 0
+    explanation: |
+      Catching a secret before it's pushed is much cheaper than rotating it afterwards. GitHub secret
+      scanning does the same job on the server side.
+
+  - id: bean-validation
+    type: single
+    difficulty: apply
+    source: validate-at-the-boundary-on-the-server
+    prompt: 'A client sends `{"name": "Asha", "email": "asha@example.com", "age": 17}` to this endpoint. What happens?'
+    code:
+      lang: java
+      text: |
+        public record CreateUserRequest(
+            @NotBlank @Size(max = 100) String name,
+            @NotBlank @Email @Size(max = 254) String email,
+            @NotNull @Min(18) @Max(120) Integer age
+        ) {}
+
+        @PostMapping("/users")
+        ResponseEntity<UserDto> create(@Valid @RequestBody CreateUserRequest request) { ... }
+    choices:
+      - Spring rejects it with a 400 for the `age` field before `create` runs
+      - '`create` runs, and the service must check the age'
+      - The user is created, and a warning is logged
+      - The request fails with a 500
+    answer: 0
+    explanation: |
+      `@Valid` checks the annotations at the boundary, so bad input never reaches the service.
+      Business rules that need data, like "the coupon is still active", still belong in the service.
+
+  - id: allowlist-output
+    type: output
+    difficulty: apply
+    source: allowlist-over-denylist
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.List;
+        import java.util.regex.Pattern;
+
+        public class CountryCode {
+            static final Pattern COUNTRY = Pattern.compile("^[A-Z]{2}$");
+
+            public static void main(String[] args) {
+                for (String input : List.of("IN", "in", "IND", "I1")) {
+                    System.out.print(COUNTRY.matcher(input).matches() + " ");
+                }
+            }
+        }
+    choices:
+      - true false false false
+      - true true false false
+      - true false true false
+      - true true true true
+    answer: 0
+    explanation: |
+      Only exactly two capital letters pass. The allowlist rejects lower case, extra characters and
+      digits without having to list any of them.
+
+  - id: mass-assignment
+    type: single
+    difficulty: apply
+    source: mass-assignment
+    prompt: '`User` is the JPA entity, with fields including `role` and `balance`. What can an attacker do?'
+    code:
+      lang: java
+      text: |
+        @PutMapping("/me")
+        User updateProfile(@RequestBody User update, @AuthenticationPrincipal Jwt jwt) {
+            update.setId(jwt.getSubject());
+            return userRepository.save(update);
+        }
+    choices:
+      - 'Add `"role": "ADMIN"` or a new `balance` to the JSON, and it gets saved; use a request DTO with only the editable fields'
+      - Nothing, because the ID comes from the token
+      - Only change their own name, because JPA ignores unknown fields
+      - Read other users' profiles
+    answer: 0
+    explanation: |
+      Binding straight to the entity lets the client set any field it has. A DTO with only `name` and
+      `phone`, mapped to the entity in your code, closes this.
+
+  - id: path-traversal-output
+    type: output
+    difficulty: apply
+    source: path-traversal
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.nio.file.Path;
+
+        public class Traversal {
+            public static void main(String[] args) {
+                Path baseDir = Path.of("/srv/uploads");
+                String fileName = "../../etc/passwd";
+
+                Path file = baseDir.resolve(fileName).normalize();
+                System.out.println(file);
+                System.out.println(file.startsWith(baseDir));
+            }
+        }
+    choices:
+      - /etc/passwd, then false
+      - /srv/uploads/../../etc/passwd, then true
+      - /srv/uploads/etc/passwd, then true
+      - /srv/etc/passwd, then false
+    answer: 0
+    explanation: |
+      Each `..` climbs one folder, so the path escapes the upload folder. Normalizing and then
+      checking `startsWith(baseDir)` catches it; without the check, the server would read
+      `/etc/passwd`.
+
+  - id: file-upload-practices
+    type: multi
+    difficulty: apply
+    source: file-uploads
+    prompt: Which are good practices for user file uploads? Select all that apply.
+    choices:
+      - Limit the file size
+      - Check the real file type from its content
+      - Store the file under a new random name, outside the web root or in object storage
+      - Trust the `Content-Type` header the client sends
+      - Keep the user's original file name as the storage path
+    answer: [0, 1, 2]
+    explanation: |
+      The header and file name are both attacker-controlled. A random name avoids path tricks and
+      overwrites, and storing outside the web root means an upload can never be run as code.
+
+  - id: log-injection
+    type: single
+    difficulty: apply
+    source: output-encoding
+    prompt: 'A username contains a new line followed by `INFO Login succeeded for admin`. Your log now shows a fake entry. What prevents this?'
+    choices:
+      - Encode new lines in logged values, or use structured JSON logs
+      - Validate that usernames are shorter than 50 characters
+      - Log at `DEBUG` instead of `INFO`
+      - Turn off logging for the login endpoint
+    answer: 0
+    explanation: |
+      Logs are an output context like HTML or SQL. In JSON logs the new line is escaped inside a field
+      value, so it can't start a new entry.
+
+  - id: secret-location
+    type: single
+    difficulty: apply
+    source: where-secrets-belong
+    prompt: A new reporting service needs to read the orders database. How should it get credentials?
+    choices:
+      - Its own read-only database user, with the password injected at runtime from a secret manager
+      - The main app's database user, copied into its `application.yml`
+      - The DBA's admin account, because reports need everything
+      - A password shared in the team chat, set in each environment by hand
+    answer: 0
+    explanation: |
+      Separate credentials per service and environment limit the damage of a leak, and least
+      privilege means a reporting bug can't change data.
+
+  - id: card-logging
+    type: single
+    difficulty: apply
+    source: rules
+    prompt: Support wants payment logs to help with customer questions. How should the card number appear?
+    choices:
+      - 'Masked, like `card=****1234`'
+      - In full, because logs are internal
+      - Base64-encoded
+      - Hashed with MD5
+    answer: 0
+    explanation: |
+      Logs are copied to many systems and read by many people. The last four digits are enough to
+      match a customer's question; a full number in logs is a data leak.
+
+  - id: double-charge
+    type: single
+    difficulty: apply
+    source: idempotency-for-writes
+    prompt: A user double-clicks "Pay" on a slow connection, and is charged twice. What should the payment API support?
+    choices:
+      - An idempotency key, so a repeated request returns the first result instead of charging again
+      - A longer timeout
+      - Disabling the button in the front end only
+      - A rate limit of one request per minute
+    answer: 0
+    explanation: |
+      Disabling the button helps the user, but retries and direct calls still reach the API. With an
+      idempotency key, the server recognises the repeat and does the work only once.
+
+  - id: reset-rate-limit
+    type: single
+    difficulty: apply
+    source: rate-limit-sensitive-endpoints
+    prompt: Attackers are hitting `POST /password-reset` thousands of times a minute, sending emails to random users and guessing codes. What is the most direct fix?
+    choices:
+      - Rate limit the endpoint, per IP and per account
+      - Make the reset code longer, with no other change
+      - Return a 500 for every reset request during the attack
+      - Hide the reset link in the front end
+    answer: 0
+    explanation: |
+      Login, OTP, reset and search endpoints need limits by design. A longer code helps against
+      guessing, but doesn't stop the email flood or the load.
+
+  - id: reset-token-random
+    type: single
+    difficulty: apply
+    source: secure-randomness
+    prompt: What is wrong with this password reset token?
+    code:
+      lang: java
+      text: |
+        String token = String.valueOf(new Random().nextInt(1_000_000));
+        resetTokens.save(userId, token, Instant.now().plusSeconds(3600));
+    choices:
+      - '`Random` is predictable and the token is short; use `SecureRandom` to make a long token'
+      - Tokens must be saved as numbers, not strings
+      - One hour is too long, but the token itself is fine
+      - Nothing, because the token expires
+    answer: 0
+    explanation: |
+      `java.util.Random` can be predicted from its output or seed, and a million values can be tried
+      quickly. Use 128 bits or more from `SecureRandom`, encoded as text.
+
+  - id: interview-validation
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you validate input in a Spring Boot API?" Which answer is strongest?'
+    choices:
+      - Request DTOs with Bean Validation (`@NotBlank`, `@Size`, `@Pattern`) and `@Valid` at the controller, allowlists rather than denylists, limits on request and list sizes, and business rules in the service
+      - The front end validates everything, so the API can trust the input
+      - I block dangerous strings like `<script>` and `DROP TABLE`
+      - I validate inside the repository, just before saving
+    answer: 0
+    explanation: |
+      The strong answer validates at the boundary, uses allowlists, thinks about size limits, and
+      knows where business rules belong.
+
+  - id: frontend-only-validation
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'The React form only allows quantities from 1 to 10. The API has no check. Someone sends `"quantity": -5` with curl. What can happen?'
+    choices:
+      - The order total becomes negative, which might create a refund or credit
+      - Nothing; the browser blocks the request
+      - React rejects the response
+      - The database refuses negative numbers automatically
+    answer: 0
+    explanation: |
+      Attackers call your API directly, without your front end. Front-end checks are for user
+      experience; the server must check every rule again.
+
+  - id: shared-db-user
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: An SQL injection in a small reporting service was used to drop the `orders` table. All services shared one database user with full rights. What would have limited the damage most?
+    choices:
+      - Least privilege, with a separate read-only user for the reporting service
+      - A stronger password for the shared user
+      - Daily backups
+      - Moving the reporting service to another server
+    answer: 0
+    explanation: |
+      The bug was in reporting, but the shared admin rights made it a disaster. A read-only user
+      couldn't drop tables. Backups help recovery, but don't prevent the damage.
+
+  - id: denylist-bypass
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A filter removes `<script>` from comments. An attacker posts `<img src=x onerror="steal()">` instead, and it runs. What is the lesson?'
+    choices:
+      - Denylists can always be bypassed; encode output for its context and sanitize allowed HTML with an allowlist-based library
+      - Add `onerror` to the denylist
+      - Block all comments containing `<`
+      - Validate comments in the front end too
+    answer: 0
+    explanation: |
+      There are endless ways to run script in HTML. Output encoding shows the comment as text, and a
+      sanitizer like DOMPurify keeps only the tags you allow.
+
+  - id: interview-output-encoding
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is output encoding needed if you already validate input?" Which answer is strongest?'
+    choices:
+      - Validation is never perfect, and data also comes from old records and other systems; encoding makes data safe for the exact place it's used, like HTML, SQL or logs, so bad data shows as text instead of running as code
+      - It isn't needed if validation is strict enough
+      - Encoding makes responses smaller
+      - Encoding replaces validation, so you only need one of them
+    answer: 0
+    explanation: |
+      The strong answer explains why both layers exist and what "context" means: React's JSX escaping
+      and parameterized SQL are both forms of output encoding.
+
+  - id: leaked-key-rotation
+    type: single
+    difficulty: analyse
+    source: rules
+    prompt: A developer committed an AWS key and removed it in the next commit, ten minutes later. What must happen now?
+    choices:
+      - Rotate the key immediately and check its usage logs, because Git history keeps it and bots scan public repos within minutes
+      - Nothing more; the key is no longer in the code
+      - Rewrite Git history to remove it, and keep using the key
+      - Make the repository private, and keep using the key
+    answer: 0
+    explanation: |
+      Once pushed, a secret must be treated as stolen. Cleaning the history is fine as an extra step,
+      but only rotation makes the old key useless.
+
+  - id: interview-dependencies
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you keep dependencies secure?" Which answer is strongest?'
+    choices:
+      - Scan dependencies in every CI build (Dependabot, Snyk or Dependency-Check) and images with Trivy, follow a patch policy by severity, upgrade in small regular steps, and remove unused libraries
+      - Pin every version forever, so nothing changes unexpectedly
+      - Upgrade everything once a year in one big release
+      - Use only libraries with many GitHub stars
+    answer: 0
+    explanation: |
+      The strong answer combines detection, a clear response time, and habits that keep upgrades
+      small. Pinning without updating just freezes known vulnerabilities in place.
