@@ -1,226 +1,277 @@
 # Networking: DNS, load balancers, round robin, consistent hashing, Nginx
 
-System design questions test whether you can decompose a product, reason about traffic, and pick infrastructure for the requirement rather than the buzzword. The components below are the vocabulary; the walk-throughs (module 4.4) put them together.
+## In one line
+
+Networking in system design is the path a request takes from the user to your server. It covers DNS, CDNs, load balancers, reverse proxies and the protocols between them.
+
+## Why interviewers ask this
+
+- Every system design answer starts with "the request reaches our service". You must explain how, and what can fail on the way.
+- Consistent hashing and load balancing come up in almost every design round.
+- Interviewers want to see that you pick a component for a reason, not because it is popular.
 
 ## How a request reaches your server
 
 ```mermaid
 flowchart LR
   User["User browser"] --> DNS["DNS resolver"]
-  DNS --> ALB["Edge / ALB"]
-  ALB --> CDN["CDN cache"]
-  CDN --> LB["L7 load balancer"]
-  LB --> APP["App server"]
-  APP --> DB[(Database)]
-  APP --> Cache[(Redis)]
+  DNS --> CDN["CDN edge"]
+  CDN --> LB["Load balancer"]
+  LB --> App["App servers"]
+  App --> Cache[("Redis")]
+  App --> DB[("Database")]
 ```
 
-Every box can be a topic on its own. The senior skill is knowing what each one buys you and what it costs.
+1. The browser asks **DNS** for the IP address of `api.example.com`.
+2. The request goes to the nearest **CDN** edge. The CDN answers from its cache if it can.
+3. Other requests go to the **load balancer**. It picks a healthy app server.
+4. The app server reads from the cache or the database and sends the response back.
 
-## DNS — name to IP
+Each box adds some latency and can fail. A good design knows what each box gives you and what it costs.
 
-DNS maps `api.example.com` to one or more IP addresses. Records propagate through caches at the OS, ISP, and recursive resolver levels.
+## DNS
 
-| Record | Purpose                                    |
-| ------ | ------------------------------------------ |
-| A      | IPv4 address                               |
-| AAAA   | IPv6 address                               |
-| CNAME  | Alias to another name                      |
-| MX     | Mail server                                |
-| TXT    | Free-form (SPF, DKIM, domain verification) |
-| SRV    | Service location (port + host)             |
+**DNS (Domain Name System)** turns a name like `api.example.com` into an IP address. Answers are cached by the browser, the OS and the resolver.
 
-**TTL** controls how long resolvers cache. Low TTL means quick failover but more lookups; high TTL means efficient but slow to fail over.
+| Record | What it stores                                     |
+| ------ | -------------------------------------------------- |
+| A      | An IPv4 address                                    |
+| AAAA   | An IPv6 address                                    |
+| CNAME  | Another name (an alias)                            |
+| MX     | The mail server for the domain                     |
+| TXT    | Free text, for example SPF or domain checks        |
+| SRV    | The host and port of a service                     |
+| NS     | The name servers that are responsible for the zone |
 
-**Critical insight**: DNS changes are **not instant**. Old IPs may be cached for hours regardless of your TTL — some resolvers ignore short TTLs. **Never plan failover via DNS surgery during an outage**. Use:
+### TTL
 
-- **Anycast IPs** with health checks (one IP, many edges; routing picks the healthiest).
-- **Multi-A records** with the load balancer doing health-based filtering.
-- **GSLB** (global server load balancing) — DNS plus health checks plus geo-routing.
+- **TTL (time to live)** says how long a resolver may cache an answer.
+- A low TTL lets you move traffic quickly, but it causes more DNS lookups.
+- A high TTL means fewer lookups, but changes take longer to reach users.
+
+### Why DNS is a bad failover tool
+
+DNS changes are not instant. Some resolvers and clients keep old answers longer than the TTL. So do not plan to fix an outage by changing DNS records.
+
+Better options:
+
+- **Anycast:** many edge locations share one IP address. Internet routing sends each user to the nearest healthy one.
+- **Health-checked load balancers:** the load balancer stops sending traffic to a failed server in seconds.
+- **GSLB (global server load balancing):** DNS answers that use health checks and the user's location. It still depends on TTLs, so keep them short.
 
 ## Load balancers
 
-A load balancer distributes incoming traffic across multiple servers.
+A **load balancer** spreads incoming requests across many servers. It also runs **health checks** and stops sending traffic to servers that fail them.
 
 ```mermaid
 flowchart LR
-  Req["Requests"] --> LB[Load balancer]
-  LB --> S1[Server 1]
-  LB --> S2[Server 2]
-  LB --> S3[Server 3]
+  Req["Requests"] --> LB["Load balancer"]
+  LB --> S1["Server 1"]
+  LB --> S2["Server 2"]
+  LB --> S3["Server 3"]
   HC["Health checks"] -.-> S1
   HC -.-> S2
   HC -.-> S3
 ```
 
-### Layer 4 vs Layer 7
+### Layer 4 and Layer 7
 
-| Concern            | L4 (TCP/UDP)                        | L7 (HTTP, gRPC)                      |
-| ------------------ | ----------------------------------- | ------------------------------------ |
-| Sees               | TCP connection, source/dest IP+port | HTTP method, host, path, headers     |
-| Can route by URL?  | No                                  | Yes                                  |
-| Can terminate TLS? | No (or pass-through)                | Yes                                  |
-| Can do retries?    | No                                  | Yes (idempotent only)                |
-| Overhead           | Lower                               | Higher (parses HTTP)                 |
-| Typical use        | Generic TCP traffic                 | Web apps, APIs, microservice routing |
+| Question         | Layer 4 (TCP/UDP)           | Layer 7 (HTTP, gRPC)                 |
+| ---------------- | --------------------------- | ------------------------------------ |
+| What it sees     | IP addresses and ports      | Method, host, path, headers          |
+| Route by URL?    | No                          | Yes                                  |
+| End TLS?         | Usually no (passes it on)   | Yes                                  |
+| Retry a request? | No                          | Yes, for safe (idempotent) requests  |
+| Overhead         | Low                         | Higher, because it reads HTTP        |
+| Typical use      | Databases, brokers, raw TCP | Web apps, APIs, microservice routing |
 
-### Distribution strategies
+### How it picks a server
 
-| Strategy             | Behaviour                                | When to use                                  |
-| -------------------- | ---------------------------------------- | -------------------------------------------- |
-| Round robin          | Even rotation                            | Stateless, equal-capacity backends           |
-| Least connections    | Pick the least busy                      | Long-lived connections, varying request cost |
-| Weighted             | Capacity-aware (e.g. 2:1 large vs small) | Mixed instance types                         |
-| Hash on key          | Same key → same backend                  | Sticky sessions, cache locality, sharding    |
-| Power of two choices | Pick the better of two random backends   | Best-of-both balance + scalability           |
+| Strategy             | How it works                              | Good fit for                              |
+| -------------------- | ----------------------------------------- | ----------------------------------------- |
+| Round robin          | Each server in turn                       | Stateless servers of the same size        |
+| Least connections    | The server with the fewest open requests  | Long requests, or requests of mixed cost  |
+| Weighted             | Bigger servers get a bigger share         | Servers of different sizes                |
+| Hash on a key        | The same key always goes to one server    | Sticky sessions, local caches, shards     |
+| Power of two choices | Pick two at random, use the less busy one | Large fleets, with almost no coordination |
 
-## Consistent hashing — the canonical "why" question
+### The load balancer must not fail alone
 
-The naive "hash mod N" approach (assign key to `hash(key) % N` servers) breaks badly when N changes. Add one server to a 10-server fleet and ~90% of cache keys move. Cache miss storm, latency spike, possible cascade.
+A single load balancer is a **single point of failure**. Run at least two, or use a managed cloud load balancer that is already redundant.
 
-**Consistent hashing** lays nodes and keys on a **ring** of hash positions. Each node owns the arc of keys from itself counter-clockwise to the previous node. Adding or removing a node moves only the keys in the affected arc — roughly `1/N` of total keys.
+## Consistent hashing
+
+### The problem with hash mod N
+
+- A simple way to pick a cache server is `hash(key) % N`, where N is the number of servers.
+- When N changes, almost every key maps to a different server.
+- Going from 10 to 11 servers moves about 90% of keys. The cache becomes almost empty, and the database gets a sudden spike of load.
+
+### How the ring works
+
+- Put servers and keys on the same **hash ring**, a circle of hash values.
+- Each key belongs to the first server you meet when you move clockwise from the key.
+- When you add or remove a server, only the keys next to it move. That is about `1/N` of the keys.
 
 ```mermaid
 flowchart LR
-  subgraph "Hash ring"
-    A((A: pos 0x10))
-    B((B: pos 0x40))
-    C((C: pos 0x90))
-    D((D: pos 0xC0))
-    E((E: pos 0xF0))
-  end
-  K1["key1 hash 0x35"] -.-> B
-  K2["key2 hash 0x80"] -.-> C
-  K3["key3 hash 0xA0"] -.-> D
+  K1["key1 (hash 0x35)"] -.-> B["Server B (0x40)"]
+  K2["key2 (hash 0x80)"] -.-> C["Server C (0x90)"]
+  K3["key3 (hash 0xA0)"] -.-> D["Server D (0xC0)"]
 ```
 
-If C disappears, only keys in arc `(B, C]` move — to D. Other keys are untouched.
+If server C is removed, only the keys between B and C move. They go to D, and every other key stays where it is.
+
+### Virtual nodes
+
+- With few servers, random ring positions give very uneven shares.
+- So each real server gets many positions on the ring, called **virtual nodes**.
+- This spreads the keys evenly. It also lets a bigger server take more virtual nodes.
 
 ```java
-class ConsistentHashRing<T> {
-    private final NavigableMap<Long, T> ring = new TreeMap<>();
+// A consistent hash ring with virtual nodes
+class HashRing<T> {
+    private final NavigableMap<Integer, T> ring = new TreeMap<>();
     private final int virtualNodes;
 
-    public ConsistentHashRing(int virtualNodes) { this.virtualNodes = virtualNodes; }
+    HashRing(int virtualNodes) { this.virtualNodes = virtualNodes; }
 
-    public void addNode(T node) {
-        for (int i = 0; i < virtualNodes; i++) {
-            long hash = hash(node.toString() + "#" + i);
-            ring.put(hash, node);
-        }
+    void add(T node) {
+        for (int i = 0; i < virtualNodes; i++) ring.put(hash(node + "#" + i), node);
     }
 
-    public T getNode(String key) {
+    T nodeFor(String key) {
         if (ring.isEmpty()) return null;
-        long hash = hash(key);
-        Map.Entry<Long, T> entry = ring.ceilingEntry(hash);
+        var entry = ring.ceilingEntry(hash(key));   // first node clockwise
         return entry != null ? entry.getValue() : ring.firstEntry().getValue();
     }
+
+    private int hash(String s) { return Hashing.murmur3_32_fixed().hashUnencodedChars(s).asInt(); }
 }
 ```
 
-**Virtual nodes**: each physical node maps to many ring positions. Smooths the load distribution — without virtual nodes, a 5-server fleet gets very uneven shares because random ring positions are uneven.
+`Hashing` is from Guava. Use a hash that spreads values well, like MurmurHash. Do not use `String.hashCode()`, because its values are not spread evenly.
 
-Used in: Memcached / Cassandra / DynamoDB partitioning, Akamai, distributed caches.
+Consistent hashing is used by Cassandra, DynamoDB, Memcached clients and many CDNs.
 
-## CDN — caching at the edge
+## CDN
 
-A Content Delivery Network caches static assets at hundreds of edge locations near users. The first hit fetches from origin; subsequent hits within TTL serve from edge.
+A **CDN (Content Delivery Network)** keeps copies of content in many edge locations close to users. The first request goes to your server, called the **origin**. Later requests are served from the edge until the copy expires.
 
-| Concern              | CDN value                          |
-| -------------------- | ---------------------------------- |
-| Static asset latency | Sub-50ms anywhere                  |
-| Bandwidth cost       | Origin sees a fraction of traffic  |
-| Origin protection    | DDoS absorbed at edge              |
-| TLS termination      | At the edge, lower latency         |
-| Cache invalidation   | Hard — TTL-based or explicit purge |
+| Benefit          | Why it helps                                         |
+| ---------------- | ---------------------------------------------------- |
+| Lower latency    | The edge is close to the user                        |
+| Less origin load | Most requests never reach your servers               |
+| DDoS protection  | The edge absorbs large attacks                       |
+| TLS at the edge  | The TLS handshake is short, because the edge is near |
 
-Cache headers control behavior:
+The hard part is **invalidation**: removing an old copy when the content changes. You either wait for the TTL, or you send a purge request.
 
-- `Cache-Control: public, max-age=31536000, immutable` — for hashed asset filenames.
-- `Cache-Control: private, no-store` — for personalized content.
-- `s-maxage` — overrides max-age at shared caches (CDNs) only.
-- `Vary: Accept-Encoding` — tells the cache which request headers create distinct cached versions.
+### Cache headers
 
-## Reverse proxy — Nginx, HAProxy, Envoy
+- `Cache-Control: public, max-age=31536000, immutable` is for files with a hash in the name, like `app.3f9a.js`.
+- `Cache-Control: private, no-store` is for personal data. Shared caches must not keep it.
+- `s-maxage` sets the TTL for shared caches like CDNs only.
+- `Vary: Accept-Encoding` tells the cache to keep a separate copy for each encoding.
 
-A reverse proxy sits in front of your servers, accepting client connections and forwarding to backends. Adds capabilities the app should not implement:
+## Reverse proxy
 
-- TLS termination
-- Compression
-- Rate limiting
-- Request/response header rewriting
-- Static file serving
-- Layer 7 routing
-- Connection pooling to backends
-- Caching
+A **reverse proxy** sits in front of your servers. It accepts the client connection and forwards the request. Nginx, HAProxy and Envoy are common examples.
+
+It does work that your app should not do:
+
+- End TLS and compress responses.
+- Limit request rates.
+- Route by path or header.
+- Serve static files and cache responses.
+- Keep a pool of connections to the backends.
 
 ```nginx
+# Nginx: weighted backends, one backup, and static files
 upstream api {
     server backend-1.internal:8080 weight=2;
     server backend-2.internal:8080;
     server backend-3.internal:8080 backup;
 }
-
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;
     server_name api.example.com;
-
     location / {
         proxy_pass http://api;
-        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_read_timeout 30s;
     }
-
-    location /static/ {
-        root /var/www;
-        expires 1y;
-    }
+    location /static/ { root /var/www; expires 1y; }
 }
 ```
 
-**Envoy** is the modern equivalent — sidecar proxy that powers service meshes (Istio, Linkerd).
+Since Nginx 1.25.1, you turn on HTTP/2 with `http2 on;`. The old `listen 443 ssl http2` form is deprecated.
 
-## TCP, HTTP, and HTTP/2/3
+**Envoy** is the proxy inside most service meshes, like Istio. It runs next to each service as a **sidecar**.
 
-The web rides on TCP. Connection setup costs a round trip. TLS adds another. **Latency, not bandwidth, is the bottleneck** for most modern apps.
+## TCP and HTTP versions
 
-| Protocol | Key feature                                                                 |
-| -------- | --------------------------------------------------------------------------- |
-| HTTP/1.1 | Single request per connection at a time, keep-alive                         |
-| HTTP/2   | Multiplexing many requests over one TCP connection                          |
-| HTTP/3   | Built on QUIC over UDP — survives network changes, no head-of-line blocking |
+A new TCP connection costs one round trip, and TLS 1.3 adds one more. For most apps, **latency** limits speed more than bandwidth does. So reusing connections matters.
 
-**Head-of-line blocking** in HTTP/1.1 means one slow response blocks all subsequent ones on the same connection. HTTP/2 fixes this for the application layer; HTTP/3 fixes it at the transport layer too.
+| Version  | Main idea                                                        |
+| -------- | ---------------------------------------------------------------- |
+| HTTP/1.1 | One request at a time per connection. Keep-alive reuses it.      |
+| HTTP/2   | Many requests at the same time over one TCP connection           |
+| HTTP/3   | Runs on QUIC over UDP. A lost packet blocks only its own stream. |
 
-## Common pitfalls
+- **Head-of-line blocking** means one slow or lost item blocks everything behind it.
+- HTTP/2 fixes this for HTTP requests. But one lost TCP packet still blocks all streams on the connection.
+- HTTP/3 fixes it at the transport level too. QUIC also keeps a connection alive when a phone moves from Wi-Fi to mobile data.
+- HTTP/2 server push was removed from Chrome in 2022. Do not plan a design around it.
 
-- **Failover via DNS during an outage**. Caches are unreliable. Use anycast or LB-level health checks.
-- **Sticky sessions everywhere**. Couples user to backend; one backend goes down, those users break. Prefer stateless with shared session storage.
-- **Hash mod N for cache keys**. Adding a node invalidates almost everything. Use consistent hashing.
-- **TLS termination only at the edge with mTLS missing inside**. Inter-service traffic in clear text on a "trusted" network. Defense in depth — terminate at edge, re-encrypt to backend or use a service mesh.
-- **Single point of failure in the load balancer**. The LB itself needs redundancy — anycast IPs, multiple LB instances, health checks.
-- **Nginx as a "do everything" component**. Fine for some traffic, but specialised tools (Envoy for mesh, Cloudflare for CDN/WAF) do specific jobs better.
+## Common mistakes
 
-## Interview answers
+- **Fixing an outage by changing DNS.** Old answers stay cached. Use anycast or health-checked load balancers.
+- **Sticky sessions everywhere.** If one server dies, its users lose their sessions. Keep servers stateless and store sessions in a shared store like Redis.
+- **Using hash mod N for cache servers.** Adding one node moves almost every key. Use consistent hashing.
+- **Plain HTTP inside the network.** "Internal" traffic can still be read. Re-encrypt after the edge, or use mTLS in a service mesh.
+- **One load balancer.** It becomes the single point of failure.
+
+## How to answer in the interview
 
 _Q: How does a load balancer choose where to send a request?_
-A: It picks an algorithm — round robin, least connections, weighted, consistent hash. Layer 4 chooses based on TCP info; Layer 7 can choose based on the URL or headers. Backend health checks remove unhealthy servers from rotation.
+A: It uses a strategy like round robin, least connections, weighted or hash on a key. A Layer 4 balancer decides from IP addresses and ports. A Layer 7 balancer can also use the URL path or headers. In all cases, health checks remove failed servers from the list.
 
-_Q: Why is consistent hashing better than `hash mod N` for distributed caches?_
-A: With `hash mod N`, changing N invalidates almost every key — they all map to a different server. With consistent hashing, only ~`1/N` of keys move when a node is added or removed. Cache miss storms drop dramatically. Virtual nodes additionally smooth uneven load.
+_Q: Why is consistent hashing better than `hash mod N` for a distributed cache?_
+A: With `hash mod N`, adding or removing a server moves almost every key. The cache becomes empty and the database gets a spike of load. With consistent hashing, only about `1/N` of the keys move. Virtual nodes spread the keys evenly, so no server gets too large a share.
 
-_Q: When would you choose Layer 4 over Layer 7 load balancing?_
-A: For non-HTTP TCP traffic (databases, message brokers, raw TCP services). Layer 4 has lower overhead and is protocol-agnostic, but cannot route by URL or terminate TLS. For HTTP, Layer 7 is almost always the right choice.
+_Q: When would you choose a Layer 4 load balancer over Layer 7?_
+A: I use Layer 4 for traffic that is not HTTP, like database or message broker connections. It has lower overhead and does not need to understand the protocol. The trade-off is that it cannot route by URL or retry a request. For HTTP APIs, I almost always choose Layer 7.
 
-_Q: How does TLS termination at the edge work?_
-A: The edge load balancer holds the certificate and decrypts incoming HTTPS. To the backend it forwards either plain HTTP (inside a trusted network) or new HTTPS (re-encrypted). This centralises certificate management and offloads CPU work from app servers.
+_Q: Why should you not use DNS for failover during an outage?_
+A: DNS answers are cached in many places, and some caches ignore short TTLs. So users can keep going to the failed IP for a long time. I prefer anycast, where routing moves users in seconds. Inside one region, a load balancer with health checks does the same job.
 
-_Q: What happens if the only DNS resolver path goes down?_
-A: Users cannot resolve your domain. Mitigations: use multiple DNS providers (AWS Route 53 + Cloudflare or similar), enable DNSSEC, lower TTL only for parts that actually need it (do not lower TTL globally — every lookup costs), and design the app to retry on resolution failures.
+_Q: What does a CDN give you, and what is the hard part?_
+A: A CDN serves content from edge locations near the user. This cuts latency and takes most of the load off the origin servers. It also absorbs large DDoS attacks. The hard part is invalidation, so I use file names with a content hash and long TTLs for static files.
 
-_Q: How does anycast IP failover differ from DNS failover?_
-A: Anycast assigns the same IP to multiple edge locations. BGP routing sends each user to the nearest healthy one. When an edge goes down, the routing protocol re-converges in seconds. DNS failover requires resolvers to expire cached entries, which can take hours. Anycast is the standard for global services.
+_Q: What is the difference between HTTP/2 and HTTP/3?_
+A: Both send many requests at the same time over one connection. HTTP/2 runs on TCP, so one lost packet blocks every stream on that connection. HTTP/3 runs on QUIC over UDP, so a lost packet only blocks its own stream. QUIC also survives a network change, which helps mobile users a lot.
 
-_Q: Why use HTTP/2 over HTTP/1.1?_
-A: Multiplexing — many parallel requests on one connection without head-of-line blocking. Header compression (HPACK) reduces overhead on small requests. Server push (rarely used). HTTP/2 needs TLS in practice. For mobile or poor networks, HTTP/3 (QUIC) is even better — survives network changes without reconnecting.
+_Q: Where would you end TLS in your design?_
+A: I end TLS at the edge, on the CDN or the load balancer. This keeps certificates in one place and removes that CPU work from the app servers. But I do not send plain HTTP inside the network. I re-encrypt to the backend, or use mTLS through a service mesh.
+
+## Words to know
+
+| Term                    | Meaning                                                              |
+| ----------------------- | -------------------------------------------------------------------- |
+| DNS                     | The system that turns a domain name into an IP address.              |
+| TTL                     | How long a cached answer stays valid.                                |
+| Anycast                 | Many locations share one IP; routing sends users to the nearest one. |
+| Load balancer           | Spreads requests across servers and skips unhealthy ones.            |
+| Health check            | A regular request that tests if a server is working.                 |
+| Layer 4 / Layer 7       | Balancing by IP and port, or by HTTP details like path and headers.  |
+| Consistent hashing      | A hash ring where adding a server moves only a small share of keys.  |
+| Virtual node            | One of many ring positions for the same real server.                 |
+| CDN                     | A network of edge servers that cache content near users.             |
+| Origin                  | Your own server, where the CDN gets content from.                    |
+| Reverse proxy           | A server in front of your servers that forwards requests to them.    |
+| Head-of-line blocking   | One slow or lost item blocks everything behind it.                   |
+| Single point of failure | One part whose failure stops the whole system.                       |
+| Latency                 | How long one request takes.                                          |
+| Overhead                | The extra cost (CPU, memory, time) that something adds.              |

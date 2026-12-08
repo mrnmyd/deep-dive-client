@@ -1,194 +1,242 @@
 # Caching: Redis data types, invalidation strategies, LRU/LFU
 
-Caches trade **freshness for speed**. Done right, they shave latency by orders of magnitude and protect databases from load spikes. Done wrong, they serve stale data, mask bugs, or collapse under load when keys expire all at once.
+## In one line
 
-## Where caches sit in a system
+A cache keeps a copy of data in a faster place, so you do not load it from the slow source every time. The trade-off is that the copy can be old (**stale**).
+
+## Why interviewers ask this
+
+- Almost every system design uses a cache. The interviewer wants to know which kind, where, and how you keep it correct.
+- Caches cause real outages: stale data, empty caches after a deploy, and a database that falls over when many keys expire.
+- Redis is in most backend stacks, so they expect you to know its data types.
+
+## Where caches sit
 
 ```mermaid
 flowchart LR
-  Browser["Browser"] --> CDN["CDN cache"]
-  CDN --> LB["Load balancer"]
-  LB --> App["App server"]
-  App --> Local["In-process cache (Caffeine)"]
-  App --> Distrib["Distributed cache (Redis)"]
-  Distrib --> DB[(Database)]
-  Local -. fall back .-> Distrib
-  Distrib -. fall back .-> DB
+  Browser["Browser cache"] --> CDN["CDN"]
+  CDN --> App["App server"]
+  App --> Local["Local cache (Caffeine)"]
+  Local -. miss .-> Redis["Shared cache (Redis)"]
+  Redis -. miss .-> DB[("Database")]
 ```
 
-| Layer                                | Latency  | Scope               | Best for                                |
-| ------------------------------------ | -------- | ------------------- | --------------------------------------- |
-| Browser                              | 0ms      | One user            | Fully personalised content              |
-| CDN                                  | <50ms    | All users by region | Static assets, public API responses     |
-| In-process (Caffeine, in-memory map) | µs       | One JVM             | Hot read-mostly data, micro-batch       |
-| Distributed (Redis, Memcached)       | <1ms     | All app servers     | Shared session, query results, counters |
-| Database                             | ms-100ms | Source of truth     | Authoritative reads                     |
+| Layer                     | Typical latency | Shared by             | Good for                           |
+| ------------------------- | --------------- | --------------------- | ---------------------------------- |
+| Browser                   | 0 ms            | One user              | Static files, that user's own data |
+| CDN                       | Under 50 ms     | All users in a region | Static files, public API responses |
+| Local (in the app)        | Microseconds    | One app instance      | Small, very hot, mostly-read data  |
+| Shared (Redis, Memcached) | Under 1 ms      | All app instances     | Sessions, query results, counters  |
+| Database                  | 1–100 ms        | Everyone              | The **source of truth**            |
 
-The right answer is often **multiple layers** — local cache for the hot 10%, Redis for the warm 80%, DB for the cold 10%.
+Large systems often use two levels. A small local cache holds the hottest keys, and Redis holds the rest.
 
-## Redis — the universal data structure server
+## Redis
 
-Redis is single-threaded with sub-millisecond responses. Each command is atomic. Persistence is optional (RDB snapshots, AOF append-only file). Used as cache, message queue, leaderboard store, distributed lock, session store.
+**Redis** is an in-memory data store. One main thread runs all commands, so each command is **atomic**: no other command runs in the middle of it. Most commands finish in well under 1 ms.
 
-| Type        | Operations                   | Use                                   |
-| ----------- | ---------------------------- | ------------------------------------- |
-| String      | GET, SET, INCR, EXPIRE       | Counters, simple values, JSON blobs   |
-| Hash        | HGET, HSET, HMGET            | Object-like fields                    |
-| List        | LPUSH, RPOP, LRANGE, BLPOP   | Queues, recent activity feeds         |
-| Set         | SADD, SISMEMBER, SDIFF       | Tags, dedup, membership               |
-| Sorted set  | ZADD, ZRANGEBYSCORE, ZRANGE  | Leaderboards, time-ordered events     |
-| Stream      | XADD, XREAD, consumer groups | Event log, pub/sub with replay        |
-| Pub/Sub     | PUBLISH, SUBSCRIBE           | Fanout notifications, no replay       |
-| HyperLogLog | PFADD, PFCOUNT               | Approximate cardinality (~0.8% err)   |
-| Bitfield    | BITSET, BITCOUNT             | Per-user bitmaps (active days, flags) |
-| Geo         | GEOADD, GEOSEARCH            | Location queries                      |
+- Redis can save data to disk with snapshots (**RDB**) or a log of writes (**AOF**). But it is a cache first, not a main database.
+- **Valkey** is an open-source fork of Redis from 2024, run by the Linux Foundation. Most cloud providers offer it, and it uses the same commands.
+
+### Data types
+
+| Type        | Main commands                  | Typical use                           |
+| ----------- | ------------------------------ | ------------------------------------- |
+| String      | `GET`, `SET`, `INCR`, `EXPIRE` | Cached values, counters, JSON         |
+| Hash        | `HGET`, `HSET`, `HGETALL`      | An object with fields, like a user    |
+| List        | `LPUSH`, `RPOP`, `LRANGE`      | Simple queues, recent activity        |
+| Set         | `SADD`, `SISMEMBER`, `SINTER`  | Tags, unique visitors, membership     |
+| Sorted set  | `ZADD`, `ZRANGE`, `ZINCRBY`    | Leaderboards, items ordered by time   |
+| Stream      | `XADD`, `XREADGROUP`, `XACK`   | Event log with consumer groups        |
+| Pub/Sub     | `PUBLISH`, `SUBSCRIBE`         | Live messages. No history, no replay. |
+| HyperLogLog | `PFADD`, `PFCOUNT`             | Count unique items, about 0.8% error  |
+| Bitmap      | `SETBIT`, `BITCOUNT`           | One bit per user, like "active today" |
+| Geo         | `GEOADD`, `GEOSEARCH`          | Find places near a point              |
 
 ```redis
-# Cache pattern: read-aside with TTL
-GET user:42                        # try cache
-SET user:42 "{json}" EX 300        # populate with 5min TTL on miss
-INCR page:home:views               # atomic counter
-
-# Distributed lock (with caveats — see Redlock)
-SET lock:order-123 "owner-xyz" NX EX 10
-
-# Leaderboard
-ZADD leaderboard 100 "alice"
+# Common Redis commands for caching, counters and leaderboards
+GET user:42
+SET user:42 "{json}" EX 300            # cache for 5 minutes
+INCR page:home:views                   # atomic counter
+SET lock:order-123 "owner-xyz" NX EX 10  # simple lock: only if not set
 ZADD leaderboard 250 "bob"
-ZRANGE leaderboard 0 9 WITHSCORES REV   # top 10
+ZRANGE leaderboard 0 9 REV WITHSCORES  # top 10
 ```
 
-## Caching strategies
+### Redis Cluster
 
-```mermaid
-flowchart LR
-  subgraph "Cache-aside (read-through)"
-    A1["App"] -- "1. read" --> A2["Cache"]
-    A2 -- "miss" --> A3["DB"]
-    A3 -- "data" --> A1
-    A1 -- "2. populate" --> A2
-  end
-  subgraph "Write-through"
-    B1["App"] -- "1. write" --> B2["Cache"]
-    B2 -- "2. write" --> B3["DB"]
-  end
-  subgraph "Write-back"
-    C1["App"] -- "1. write" --> C2["Cache"]
-    C2 -. "async" .-> C3["DB"]
-  end
-```
+- Redis Cluster splits keys across many nodes. There are 16,384 **hash slots**, and each node owns some of them.
+- A command with many keys works only if all keys are in the same slot.
+- A **hash tag** forces keys into one slot: `{user:42}:cart` and `{user:42}:orders` hash only the part in braces.
 
-| Strategy      | Write path                            | Read path                              | Risk                             |
-| ------------- | ------------------------------------- | -------------------------------------- | -------------------------------- |
-| Cache-aside   | App writes DB, then invalidates cache | Read cache; on miss load DB + populate | Race between invalidate and load |
-| Write-through | App writes cache + DB synchronously   | Read cache                             | Slower writes                    |
-| Write-around  | App writes DB only                    | Read cache; on miss load + populate    | Stale until first read           |
-| Write-back    | App writes cache; persist later       | Read cache                             | Data loss on crash               |
-| Refresh-ahead | Refresh popular keys before TTL       | Read cache                             | Wasted refreshes                 |
+## Caching patterns
 
-**Cache-aside is the default**. Most issues come from incorrect invalidation, not the strategy itself.
+### Cache-aside
 
-## The two hard problems: invalidation and stampedes
+The **app** talks to both the cache and the database. This is the most common pattern.
 
-> "There are only two hard things in computer science: cache invalidation and naming things." — Phil Karlton
+1. Read from the cache.
+2. On a miss, read from the database.
+3. Put the value in the cache with a TTL, then return it.
+4. On a write, update the database, then **delete** the cache key.
 
-### Invalidation patterns
+### Read-through
 
-- **TTL-only**: data is stale up to `TTL` seconds. Simplest. Works when stale is acceptable.
-- **Explicit invalidation on write**: app deletes the key when DB changes. Race risk: read between delete and DB commit can repopulate stale value.
-- **Versioned keys**: cache by `user:42:v17`. On write, increment version. Old keys age out via TTL.
-- **Pub/sub broadcast**: writer publishes "user:42 changed"; subscribers invalidate their local caches.
+The **cache library** loads the value on a miss, not your code. You give it a loader function once. Caffeine's `LoadingCache` works this way.
 
-### Cache stampede (thundering herd)
+The difference is who loads the data:
 
-When a hot key expires, every concurrent request misses and hits the DB at once. The DB collapses; the cache stays empty; everything breaks.
-
-```mermaid
-flowchart LR
-  T0["TTL expires at t=0"] --> R1["1000 reqs miss simultaneously"]
-  R1 --> DB["DB hit by 1000 queries"]
-  DB --> Slow["DB slows or fails"]
-  Slow --> Cascade["Cache miss continues, total collapse"]
-```
-
-**Mitigations**:
-
-1. **Request coalescing / single-flight** — first request loads, others wait for the same promise.
+- In cache-aside, your code checks the cache and calls the database itself.
+- In read-through, your code only calls the cache. The cache calls the loader.
 
 ```java
-// Caffeine and Guava give this for free
-LoadingCache<String, User> cache = Caffeine.newBuilder()
+// Read-through: Caffeine calls the loader on a miss, once per key
+LoadingCache<Long, User> users = Caffeine.newBuilder()
+    .maximumSize(10_000)
     .expireAfterWrite(Duration.ofMinutes(5))
-    .build(key -> loadUserFromDb(key));    // multiple concurrent gets share one load
+    .build(id -> userRepository.findById(id).orElse(null));
+
+User user = users.get(42L);   // many threads asking for 42 share one load
 ```
 
-2. **Probabilistic early refresh (XFetch)** — refresh keys early with probability that grows as TTL approaches zero.
+### Write patterns
 
-3. **Stale-while-revalidate** — serve stale value while one worker refreshes in background.
+```mermaid
+flowchart LR
+  subgraph WT["Write-through"]
+    A1["App"] --> A2["Cache"] --> A3[("DB")]
+  end
+  subgraph WB["Write-back"]
+    B1["App"] --> B2["Cache"] -.->|later| B3[("DB")]
+  end
+```
 
-4. **TTL jitter** — randomize TTLs (e.g. `300 + random(0, 60)` seconds) so keys do not all expire together.
+| Pattern       | How a write works                           | Risk                                                |
+| ------------- | ------------------------------------------- | --------------------------------------------------- |
+| Cache-aside   | Write the DB, then delete the cache key     | A short window where a reader can put old data back |
+| Write-through | Write the cache and the DB together         | Slower writes                                       |
+| Write-around  | Write only the DB. The cache fills on read. | The first read after a write is a miss              |
+| Write-back    | Write the cache. Save to the DB later.      | Data loss if the cache crashes                      |
+| Refresh-ahead | Reload popular keys before they expire      | Wasted work on keys nobody reads                    |
 
-5. **Negative caching** — cache "not found" results with short TTL to absorb miss storms on missing data.
+Most problems come from wrong invalidation, not from the pattern itself.
 
-## Eviction policies
+## Invalidation
 
-When cache memory is full, what gets evicted?
+Invalidation means removing or updating the cached copy when the real data changes.
 
-| Policy    | Behaviour                                    | Best for                        |
-| --------- | -------------------------------------------- | ------------------------------- |
-| LRU       | Drop least recently used                     | General hot-set tracking        |
-| LFU       | Drop least frequently used                   | Stable access patterns          |
-| TTL-based | Drop expired keys; combine with LRU/LFU      | Time-bounded data               |
-| Random    | Drop random key                              | Cheap, surprisingly competitive |
-| W-TinyLFU | LFU with admission filter (Caffeine default) | Best hit rate in practice       |
+- **TTL only:** data can be stale for up to the TTL. This is the simplest option. Use it when a little staleness is fine.
+- **Delete on write:** the app deletes the key after it updates the database. Delete, do not update, so two writers cannot leave the wrong value.
+- **Versioned keys:** store `user:42:v17`. A write increases the version, and old keys expire through their TTL.
+- **Broadcast:** the writer publishes "user 42 changed". Each app instance then clears its local cache.
+- **Change data capture (CDC):** a tool like Debezium reads the database log and deletes the keys. This catches every write, even ones from other services.
 
-Redis exposes `maxmemory-policy`: `allkeys-lru`, `volatile-lru`, `allkeys-lfu`, `noeviction`, etc. **Default is `noeviction`** — Redis returns errors instead of evicting. Almost always wrong; set it explicitly.
+### The cache-aside race
 
-## Hot key problem
+1. Reader A misses the cache and reads the old value from the database.
+2. Writer B updates the database and deletes the key.
+3. Reader A now puts the **old** value into the cache.
 
-A single very popular key (celebrity user, viral product) saturates one Redis shard. Mitigations:
+A short TTL limits how long this lasts. Some teams also delete the key a second time, a few hundred milliseconds after the write.
 
-- **Local in-process cache** in front of Redis for the hot key.
-- **Replica reads** — read from any replica (eventual consistency).
-- **Key fanout** — store the same value at `key:1`, `key:2`, ..., `key:N` and pick randomly. Increases write cost.
-- **Different cache for hot keys** (in-memory L1, even on each app server).
+## Cache stampede
 
-## Distributed locks — Redlock and its caveats
+A **cache stampede** (also called thundering herd) happens when a hot key expires. Many requests miss at the same moment, and all of them hit the database.
 
-Redis is often used for distributed locks: `SET lock:x "owner" NX EX 10`. The Redlock algorithm extends this across multiple Redis instances for higher safety.
+```mermaid
+flowchart LR
+  E["Hot key expires"] --> M["1,000 requests miss"]
+  M --> D["1,000 DB queries"]
+  D --> S["DB slows down"]
+  S --> L["Cache stays empty longer"]
+```
 
-**Important caveat**: Martin Kleppmann's analysis showed Redlock is not safe under clock drift, GC pauses, or network partitions. For correctness-critical locks (financial state, leadership election), use **Zookeeper** or **etcd**, both of which use consensus (Zab/Raft) and provide stronger guarantees. Redis locks are fine for performance optimization where occasional double-execution is acceptable.
+How to prevent it:
 
-## Common pitfalls
+1. **Single-flight:** only one request loads the key. The others wait for its result. Caffeine's `LoadingCache` does this for you.
+2. **TTL jitter:** add a random part to each TTL, like `300 + random(0, 60)` seconds. Then keys do not all expire together.
+3. **Early refresh:** reload a hot key a little before it expires.
+4. **Stale-while-revalidate:** serve the old value while one worker loads the new one.
+5. **Negative caching:** cache "not found" for a short time. This stops repeated misses for keys that do not exist.
 
-- **Caching mutable data without invalidation**. Stale forever.
-- **TTLs too short** — cache barely helps.
-- **TTLs too long** — staleness becomes a customer-visible bug.
-- **No `maxmemory-policy`**. Redis defaults to `noeviction`; full memory means write errors.
-- **Caching the unauthenticated query response** for an authenticated request. Privacy bug.
-- **Using Redis for write-heavy workloads** without thinking about replica sync. Single-master limits write throughput.
-- **Caching results of expensive computations without bounding cardinality**. The cache balloons. Limit keyspace.
-- **Treating Redis as a database**. It is not durable by default. AOF + replication helps but does not match a real DB.
+## Eviction
 
-## Interview answers
+**Eviction** means removing keys when the cache is full.
 
-_Q: Walk me through how cache-aside handles a read._
-A: App asks the cache. Cache hit → return. Cache miss → app reads from DB, writes back to cache (with TTL), returns. Subsequent reads within TTL hit the cache.
+| Policy    | What it removes                           | Good fit for                 |
+| --------- | ----------------------------------------- | ---------------------------- |
+| LRU       | The key that was used least recently      | Most workloads               |
+| LFU       | The key that is used least often          | Stable popular items         |
+| TTL       | Keys that are past their expiry time      | Time-limited data            |
+| Random    | Any key                                   | Cheap, and often good enough |
+| W-TinyLFU | LFU with a filter for new keys (Caffeine) | Best hit rate in most tests  |
 
-_Q: How would you mitigate cache stampede?_
-A: Stack defences. Single-flight at the app layer (Caffeine, Guava). TTL jitter to spread expirations. Probabilistic early refresh for hot keys. Stale-while-revalidate to serve stale values during refresh. Negative caching for misses to absorb storm on missing data.
+- Redis uses `maxmemory` and `maxmemory-policy`, for example `allkeys-lru` or `allkeys-lfu`.
+- On self-managed Redis, the default policy is `noeviction`. When memory is full, writes fail with an error. For a cache, set a real policy.
+- Redis LRU and LFU are approximate. Redis checks a small sample of keys and removes the best one from the sample.
 
-_Q: When does write-through beat cache-aside?_
-A: When you cannot tolerate the brief stale window of cache-aside (between DB commit and cache invalidation), or when you write rarely and read constantly. Write-through doubles the write latency but guarantees the cache is always at least as fresh as the DB.
+## Hot keys
 
-_Q: How does Redis handle eviction?_
-A: When memory hits `maxmemory`, Redis evicts according to `maxmemory-policy`. Default is `noeviction` (return errors). Common production: `allkeys-lru` or `allkeys-lfu`. Eviction is approximate — Redis samples a few keys and evicts the worst, not a true LRU walk.
+A **hot key** is one key that gets a huge share of the traffic, like a celebrity profile. It overloads the one Redis node that owns it.
 
-_Q: How do you handle a "hot key" overwhelming one shard?_
-A: Local in-process cache (Caffeine) on each app server in front of Redis. Replica reads if eventual consistency is acceptable. Key fanout — write to N replicas, read from random one. Or restructure: split the value into per-region keys if the hot key is global.
+- Put a small local cache in front of Redis for that key.
+- Read from replicas, if slightly old data is fine.
+- Copy the value to `key:1` … `key:N` and read a random copy. The trade-off is N writes on each change.
 
-_Q: When would you use a sorted set vs a list in Redis?_
-A: List is FIFO/LIFO with `O(1)` push/pop. Sorted set is ordered by a numeric score with `O(log n)` insert/range. Use sorted set for leaderboards, time-ordered events with arbitrary insertion, or "top N" queries. Use list for simple queues and recent-activity feeds where insertion order is fine.
+## Distributed locks
 
-_Q: How does Redis Cluster differ from a single Redis?_
-A: Cluster shards keys across many Redis instances using hash slots (16384 slots, distributed across nodes). Each key hashes to a slot, the slot lives on one node. Multi-key operations work only on keys in the same slot (use hash tags to force colocation). Replication and failover are per-shard.
+- `SET lock:x owner NX EX 10` gives a simple lock that expires after 10 seconds.
+- **Redlock** runs this on several Redis nodes. But clock jumps and long GC pauses can break it.
+- If a lock protects money or correctness, use a **fencing token**: a number that grows with each lock. The database rejects writes with an old token.
+- For strong locks, use a consensus system like etcd or ZooKeeper. Redis locks are fine when running a job twice is only wasted work.
+
+## Common mistakes
+
+- **Caching data with no invalidation plan.** Users see old data until someone restarts the cache.
+- **No eviction policy.** Redis fills up and starts rejecting writes.
+- **The same TTL for every key.** Keys loaded together expire together and cause a stampede.
+- **Mixing up personal and public data.** Caching one user's response under a shared key leaks data to other users.
+- **Treating Redis as the database.** It can lose recent writes on a crash. Keep the source of truth in a real database.
+- **No limit on the number of keys.** A cache keyed by free user input grows without limit.
+
+## How to answer in the interview
+
+_Q: What is the difference between cache-aside and read-through?_
+A: In both, a miss loads the value from the database and stores it in the cache. In cache-aside, my code does this: it checks the cache, calls the database, and fills the cache. In read-through, my code only calls the cache, and the cache calls a loader function. Caffeine's `LoadingCache` is read-through, and it also makes sure only one thread loads each key.
+
+_Q: How would you stop a cache stampede?_
+A: I use a few defences together. Single-flight makes sure only one request loads a key while the others wait. TTL jitter stops many keys from expiring at the same second. For very hot keys, I refresh them early or serve the stale value while one worker reloads it.
+
+_Q: On a write, why delete the cache key instead of updating it?_
+A: If two writers update the cache, they can finish in the wrong order and leave the old value. Deleting is safe, because the next read loads the current value from the database. There is still a small race with a slow reader, so I keep a TTL as a safety net. For important data, I use change data capture to delete keys from the database log.
+
+_Q: When would you use write-through or write-back?_
+A: I use write-through when reads must see fresh data right after a write. The trade-off is slower writes, because each write goes to two places. Write-back is faster, because the database is updated later. But data can be lost if the cache crashes, so I only use it for things like counters.
+
+_Q: How does Redis decide what to evict?_
+A: When memory reaches `maxmemory`, Redis uses `maxmemory-policy`. On self-managed Redis the default is `noeviction`, so writes fail when memory is full. For a cache I set `allkeys-lru` or `allkeys-lfu`. Redis eviction is approximate, because it samples a few keys instead of tracking all of them.
+
+_Q: One Redis key gets most of the traffic. What do you do?_
+A: First I confirm it with Redis's hot key tools or the client metrics. Then I add a small local cache on each app server, with a short TTL, in front of that key. If that is not enough, I read from replicas or copy the value to several keys. Copies make writes more expensive, so I only use them for keys that rarely change.
+
+_Q: Is a Redis lock safe for a payment?_
+A: Not on its own. A GC pause or a clock jump can let two workers believe they both hold the lock. For a payment, I make the operation idempotent and use a fencing token or a database constraint. A Redis lock is fine to avoid duplicate work, but correctness must not depend on it.
+
+## Words to know
+
+| Term             | Meaning                                                              |
+| ---------------- | -------------------------------------------------------------------- |
+| Cache hit / miss | The value was / was not in the cache.                                |
+| Stale data       | A cached copy that is older than the real data.                      |
+| Source of truth  | The one place that holds the correct data, usually the database.     |
+| TTL              | How long a key stays before it expires.                              |
+| Cache-aside      | The app reads the DB on a miss and fills the cache itself.           |
+| Read-through     | The cache calls a loader on a miss; the app only talks to the cache. |
+| Invalidation     | Removing a cached copy when the real data changes.                   |
+| Eviction         | Removing keys because the cache is full.                             |
+| Cache stampede   | Many requests miss at once and overload the database.                |
+| Single-flight    | Only one request loads a key; others wait for its result.            |
+| Hot key          | One key that gets a very large share of the traffic.                 |
+| Fencing token    | A growing number that lets storage reject a writer with an old lock. |
+| Atomic           | Runs fully, with nothing else in the middle.                         |
+| Hash slot        | One of 16,384 buckets that Redis Cluster uses to place keys.         |

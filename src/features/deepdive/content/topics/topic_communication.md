@@ -1,264 +1,258 @@
 # Communication: REST vs GraphQL, gRPC, WebSockets, message queues
 
-The protocols you choose for service-to-service and client-server communication shape your system's latency, observability, and team boundaries. Senior interviews probe whether you can pick the right tool for the access pattern.
+## In one line
 
-## The decision space
+This topic is about how clients and services talk to each other. You choose between REST, GraphQL, gRPC, WebSockets, SSE and message queues, based on who calls whom and how fast the answer must come.
+
+## Why interviewers ask this
+
+- Every design has arrows between boxes. The interviewer wants to know what each arrow is, and why.
+- Choosing sync calls everywhere leads to slow chains and failures that spread. Seniors know when to use a queue.
+- They check that you know the costs, not just the features: caching, debugging, connection state and retries.
+
+## Choosing a style
 
 ```mermaid
 flowchart TD
-  Q["What kind of communication?"] --> Q1{"Same network, internal?"}
-  Q1 -- "yes" --> Q2{"Need streaming?"}
-  Q2 -- "yes" --> GR["gRPC + streaming"]
-  Q2 -- "no" --> GR2["gRPC or REST"]
-  Q1 -- "no, browser → API" --> Q3{"Public or internal API?"}
-  Q3 -- "public CRUD" --> REST["REST + JSON"]
-  Q3 -- "many shapes, one client" --> GQL["GraphQL"]
-  Q3 -- "live updates" --> WS["WebSockets / SSE"]
-  Q1 -- "async / decoupled" --> MQ["Message queue / event bus"]
+  Start{"Who is talking?"} -->|browser or mobile app| Q1{"Needs live updates?"}
+  Q1 -->|no| Q2{"Many screens need different data shapes?"}
+  Q2 -->|no| REST["REST + JSON"]
+  Q2 -->|yes| GQL["GraphQL"]
+  Q1 -->|server to client only| SSE["SSE"]
+  Q1 -->|both directions| WS["WebSockets"]
+  Start -->|service to service| Q3{"Caller needs the answer now?"}
+  Q3 -->|yes| GRPC["gRPC or REST"]
+  Q3 -->|no| MQ["Message queue"]
 ```
 
-| Pattern          | Best for                                               |
-| ---------------- | ------------------------------------------------------ |
-| REST             | Public APIs, CRUD, cacheable resources                 |
-| GraphQL          | Multiple clients with different needs, single endpoint |
-| gRPC             | Internal service-to-service, low latency, streaming    |
-| WebSockets / SSE | Real-time push from server to client                   |
-| Message queue    | Async processing, decoupled producers and consumers    |
+| Style         | Best for                                            |
+| ------------- | --------------------------------------------------- |
+| REST          | Public APIs, CRUD, responses you want to cache      |
+| GraphQL       | Many clients that need different shapes of the data |
+| gRPC          | Internal service calls, low latency, streaming      |
+| SSE           | Server pushes updates to the browser                |
+| WebSockets    | Both sides send messages at any time, like chat     |
+| Message queue | Work that can happen later, decoupled services      |
+
+## Sync and async
+
+- **Synchronous (sync):** the caller sends a request and waits for the answer. REST, GraphQL and gRPC are sync.
+- **Asynchronous (async):** the caller sends a message and moves on. A queue delivers it later.
+
+Sync is simple, but the caller depends on the other service being up and fast. If service A calls B, and B calls C, the slowest one sets the latency for all. Async removes this link, but the result is not ready right away.
+
+A good rule for design rounds: use sync when the user waits for the answer. Use async for side effects, like emails, search indexing and analytics.
 
 ## REST
 
-REST is resource-oriented HTTP. Each resource has a URL; HTTP verbs (`GET`, `POST`, `PUT`, `DELETE`, `PATCH`) describe the action. Status codes communicate the outcome.
+**REST** uses HTTP as it was designed. Each **resource** has a URL. The HTTP method says what to do, and the status code says what happened.
 
+```text
+GET    /users/42          -> 200 and the user
+POST   /users             -> 201 and Location: /users/43
+PATCH  /users/42          -> 200 and the updated user
+DELETE /users/42          -> 204
+GET    /users/42/orders   -> 200 and a list of orders
 ```
-GET    /users/42           → 200 + user JSON
-POST   /users              → 201 Location: /users/43
-PUT    /users/42           → 204
-DELETE /users/42           → 204
-GET    /users/42/orders    → 200 + array of orders
-```
 
-| Strength                          | Weakness                                  |
-| --------------------------------- | ----------------------------------------- |
-| Caches with HTTP semantics        | Over- or under-fetching for complex pages |
-| Browser tools (curl, fetch)       | Many endpoints for many use cases         |
-| Universal tooling, easy debugging | Versioning ergonomics                     |
-| Stateless, scales horizontally    | No streaming                              |
+| Strength                                  | Weakness                                     |
+| ----------------------------------------- | -------------------------------------------- |
+| HTTP caching works (CDN, browser)         | One screen may need many calls               |
+| Easy to debug with curl and browser tools | Responses may hold more data than needed     |
+| Every language and tool supports it       | Changing the response shape needs versioning |
 
-**Status code conventions** matter for observability:
-
-- `2xx` — success.
-- `3xx` — redirect.
-- `4xx` — client error (do not retry).
-- `5xx` — server error (retry with backoff).
-- `429` — rate limited.
+The REST API design topic covers URLs, status codes, paging and versioning in detail.
 
 ## GraphQL
 
-GraphQL exposes one endpoint (`/graphql`). The client sends a **query** describing exactly the fields it wants; the server returns matching JSON.
+**GraphQL** has one endpoint, usually `/graphql`. The client sends a **query** that lists exactly the fields it needs. The server returns JSON in the same shape.
 
 ```graphql
+# One request returns the user and their last 5 orders
 query {
   user(id: 42) {
     name
-    email
     recentOrders(limit: 5) {
       id
       total
-      items {
-        name
-        price
-      }
     }
   }
 }
 ```
 
-```mermaid
-flowchart LR
-  C["Client"] -- "single query" --> S["GraphQL server"]
-  S --> R1["UserResolver"]
-  S --> R2["OrderResolver"]
-  R1 --> DB[(Users DB)]
-  R2 --> DB2[(Orders DB)]
-  DB --> S
-  DB2 --> S
-  S -- "exact JSON shape" --> C
-```
+The server has a **resolver** for each field. A resolver is a function that loads that field's data.
 
-| Strength                            | Weakness                               |
-| ----------------------------------- | -------------------------------------- |
-| Eliminates over- and under-fetching | No HTTP caching by default             |
-| Single endpoint                     | Auth must be per-field, not per-route  |
-| Strong schema and tooling           | Query cost can be unbounded (DoS risk) |
-| Aggregates across services          | N+1 traps without DataLoader           |
+| Strength                                | Weakness                                     |
+| --------------------------------------- | -------------------------------------------- |
+| No extra or missing fields              | Normal HTTP caching does not work (all POST) |
+| One request can replace many REST calls | One deep query can be very expensive         |
+| A typed schema, with good tools         | Access checks are needed on each field       |
 
-**Risks**:
+### Risks to plan for
 
-- **Cost analysis** must reject expensive queries. Limit query depth, count, or compute cost.
-- **N+1**: a query with 100 users each fetching their orders becomes 1+100 DB queries unless you use **DataLoader** (Facebook's batching library).
-- **Caching**: HTTP caches do not work; use Apollo Client cache, Relay store, or persisted-query mapping for CDN cacheability.
+- **N+1 queries:** 100 users, each loading orders, become 1 + 100 database queries. **DataLoader** collects the 100 calls into one batch query.
+- **Expensive queries:** limit the query depth and give each field a cost. Reject queries above a cost limit.
+- **Caching:** use **persisted queries**. The client sends a known query id with GET, so a CDN can cache it.
 
-GraphQL works best when one team owns both client and server iterating together. For public APIs with thousands of consumers, REST is usually clearer.
+GraphQL works best when one team owns both the app and the API. For a public API with many unknown users, REST is usually easier.
 
 ## gRPC
 
-gRPC is Google's RPC framework. Strongly typed contracts (Protocol Buffers), HTTP/2 transport, code generation in many languages.
+**gRPC** is an RPC framework. You define services and messages in **Protocol Buffers** (protobuf), and the tool generates client and server code. It runs on HTTP/2.
 
 ```protobuf
+// A unary call and a server-streaming call
 syntax = "proto3";
 
 service UserService {
   rpc GetUser (GetUserRequest) returns (User);
-  rpc StreamUpdates (UserId) returns (stream UserUpdate);
-  rpc UploadEvents (stream Event) returns (UploadResult);
-  rpc Chat (stream ChatMessage) returns (stream ChatMessage);
+  rpc WatchUser (GetUserRequest) returns (stream UserEvent);
 }
 
+message GetUserRequest { string id = 1; }
 message User {
   string id = 1;
   string name = 2;
-  int32 age = 3;
 }
 ```
 
-| Strength                               | Weakness                                 |
-| -------------------------------------- | ---------------------------------------- |
-| Compact binary on the wire             | Browsers cannot speak it directly        |
-| Strict types, code-gen                 | Harder to debug (binary)                 |
-| Streaming (server, client, bidi)       | Tooling outside Go/Java/Python is weaker |
-| Multiplexed over one HTTP/2 connection | Schema evolution requires care           |
+Why it is fast:
 
-**Streaming variants**:
+- Protobuf is a compact binary format. It is smaller than JSON and faster to parse.
+- HTTP/2 sends many calls over one connection, so there is no new connection per call.
+- The generated code is typed, so many mistakes show up at compile time.
 
-- **Unary**: one request, one response.
-- **Server streaming**: one request, server sends a stream of responses.
-- **Client streaming**: client sends a stream, server returns one response.
-- **Bidirectional**: full duplex stream of messages.
+Four call types:
 
-For internal service-to-service in big systems, gRPC is the standard. For browser clients, use **gRPC-Web** with an Envoy proxy that translates gRPC ↔ gRPC-Web.
+- **Unary:** one request, one response.
+- **Server streaming:** one request, many responses.
+- **Client streaming:** many requests, one response.
+- **Bidirectional streaming:** both sides send messages freely.
 
-## WebSockets and Server-Sent Events (SSE)
+### Trade-offs
 
-For server-to-client real-time push (chat presence, live dashboards, collaborative cursors):
+- Browsers cannot call gRPC directly. You need **gRPC-Web** or Connect, through a proxy like Envoy.
+- Binary messages are harder to read when you debug.
+- Field numbers are the contract. Never reuse or change a field number. Add new fields with new numbers.
 
-| Feature         | WebSockets      | SSE                     |
-| --------------- | --------------- | ----------------------- |
-| Direction       | Bidirectional   | Server → client only    |
-| Protocol        | Custom over TCP | HTTP, text/event-stream |
-| Auto-reconnect  | Manual          | Built-in                |
-| Browser support | Universal       | All except old IE       |
-| Message types   | Text and binary | Text only               |
-| Behind proxies  | May need config | Works as plain HTTP     |
-| Complexity      | Higher          | Lower                   |
+## SSE and WebSockets
 
-**SSE is underused** — for one-way server push, it is simpler than WebSockets and proxy-friendly.
+### SSE
+
+**SSE (Server-Sent Events)** is a normal HTTP response that never ends. The server keeps writing events to it.
+
+- It only goes from server to client.
+- The browser's `EventSource` reconnects by itself and can resume from the last event id.
+- It works through most proxies, because it is plain HTTP.
+- Good for notifications, live scores, progress bars and streamed AI answers.
 
 ```mermaid
 sequenceDiagram
-    participant Client
-    participant Server
-    Client->>Server: GET /events (Accept: text/event-stream)
-    Server-->>Client: HTTP 200 (open stream)
-    loop Until disconnect
-        Server-->>Client: data: {"type":"new_message", ...}
-    end
+  participant B as Browser
+  participant S as Server
+  B->>S: GET /events (Accept text/event-stream)
+  S-->>B: 200, stream stays open
+  S-->>B: event: order-shipped
+  S-->>B: event: new-message
 ```
 
-WebSockets are operationally heavier — connection state lives somewhere, you need sticky session routing or a coordination layer (Redis pub/sub, Kafka), and reconnection logic on the client.
+### WebSockets
 
-## Message queues — async decoupling
+A **WebSocket** starts as HTTP and then upgrades to a two-way connection. Both sides can send text or binary messages at any time.
 
-Queues let producers and consumers run at different speeds and survive each other's outages.
+| Point     | SSE                  | WebSockets                  |
+| --------- | -------------------- | --------------------------- |
+| Direction | Server to client     | Both ways                   |
+| Data      | Text                 | Text and binary             |
+| Reconnect | Built in             | You write it                |
+| Proxies   | Works as plain HTTP  | May need extra setup        |
+| Good for  | Feeds, notifications | Chat, games, shared editing |
+
+### The cost of open connections
+
+- Each user holds a connection open on one server. So that server must know how to reach the user.
+- To send a message to a user on another server, servers share events through Redis pub/sub or Kafka.
+- On a deploy, every connection on that server drops. Clients must reconnect with a random delay, so they do not all return at once.
+
+## Message queues
+
+A **message queue** sits between a **producer** (the sender) and a **consumer** (the receiver). The producer does not wait. The consumer works at its own speed, and messages wait in the queue if it is slow or down.
 
 ```mermaid
 flowchart LR
-  P1["Producer 1"] --> Q[Message Queue / Topic]
-  P2["Producer 2"] --> Q
-  Q --> C1["Consumer 1"]
-  Q --> C2["Consumer 2"]
-  Q --> C3["Consumer 3"]
+  P["Order service"] --> Q["Queue or topic"]
+  Q --> C1["Email service"]
+  Q --> C2["Search indexer"]
+  Q --> C3["Analytics"]
 ```
 
-| Broker            | Strengths                                                 | Weaknesses                              |
-| ----------------- | --------------------------------------------------------- | --------------------------------------- |
-| **Kafka**         | Durable log, replay, high throughput, ordered partitions  | Heavy ops, no per-message ack           |
-| **RabbitMQ**      | Routing patterns, per-message ack, easy fanout            | Throughput ceiling, less durable replay |
-| **SQS** (AWS)     | Managed, simple, cheap                                    | No ordering except FIFO queues          |
-| **Pub/Sub** (GCP) | Managed, global, push delivery                            | Eventual delivery, ordering needs keys  |
-| **NATS**          | Very fast, cloud-native, lightweight                      | Less durable than Kafka                 |
-| **Redis Streams** | If Redis is already in stack, decent for simple pipelines | Not as battle-tested as Kafka           |
+| Broker        | Strength                                    | Weakness                             |
+| ------------- | ------------------------------------------- | ------------------------------------ |
+| Kafka         | Very high throughput, keeps history, replay | More to run and learn                |
+| RabbitMQ      | Flexible routing, ack per message           | Lower throughput than Kafka          |
+| SQS / Pub/Sub | Fully managed, simple                       | Tied to one cloud                    |
+| NATS          | Very fast and light                         | Needs JetStream for durable messages |
+| Redis Streams | Easy if you already run Redis               | Limited by memory                    |
 
-### Kafka — distributed commit log
+The Kafka and messaging topic covers partitions, consumer groups and delivery guarantees in detail.
 
-Kafka stores messages in **topics**, each split into **partitions** (the unit of parallelism). Each partition is an append-only log; consumers track their position with an **offset**.
+### Delivery guarantees
 
-- Order is guaranteed within a partition, not across partitions.
-- Multiple consumer groups read independently — same data, different positions.
-- Messages persist for hours, days, or forever — replay is a first-class feature.
-- Producers pick partitions via key hashing or round robin.
+| Guarantee     | Meaning                         | Note                                     |
+| ------------- | ------------------------------- | ---------------------------------------- |
+| At-most-once  | Delivered 0 or 1 times          | Messages can be lost                     |
+| At-least-once | Delivered 1 or more times       | The usual default; expect duplicates     |
+| Exactly-once  | The effect happens exactly once | In practice: at-least-once + idempotency |
 
-Best for: event sourcing, change-data-capture, analytics pipelines, "many consumers replay history."
+So every consumer must be **idempotent**: handling the same message twice gives the same result as handling it once.
 
-### RabbitMQ — flexible routing
+## Common mistakes
 
-Producers send to **exchanges**; exchanges route to **queues** based on bindings (direct, topic, fanout). Consumers pop from queues with per-message ack — if the consumer crashes, the message is redelivered.
+- **WebSockets when SSE is enough.** If only the server sends updates, SSE is simpler to run.
+- **GraphQL with no query limits.** One deep query can overload the database.
+- **Long chains of sync calls.** One slow service makes every caller slow. Move side effects to a queue.
+- **No timeouts on calls.** A call with no timeout can hold a thread forever. Set one on every outgoing call.
+- **Consumers that are not idempotent.** A retry sends two emails or charges twice.
+- **Changing protobuf field numbers.** Old clients then read the wrong field.
 
-Best for: classic work queues, task pipelines, fanout where each consumer needs every message, low to mid throughput with rich routing.
+## How to answer in the interview
 
-### When to pick which
+_Q: When would you choose GraphQL over REST?_
+A: I choose GraphQL when several clients, like web and mobile, need different shapes of the same data. One query can replace many REST calls, and the client gets only the fields it needs. The cost is more work on the server: DataLoader for N+1, query cost limits and per-field access checks. For a public API with unknown users, I stay with REST.
 
-```mermaid
-flowchart TD
-  Start{"Need messaging"} --> Q1{"Replay history?"}
-  Q1 -- "yes, many consumers" --> Kafka
-  Q1 -- "no, just consume once" --> Q2{"Complex routing rules?"}
-  Q2 -- "yes" --> Rabbit["RabbitMQ"]
-  Q2 -- "no, simple queue" --> Q3{"Run brokers ourselves?"}
-  Q3 -- "no" --> SQS["SQS / Pub/Sub"]
-  Q3 -- "yes, low ops" --> Rabbit
-```
+_Q: Why is gRPC a good fit for service-to-service calls?_
+A: Protobuf is a small binary format, so messages are smaller and faster to parse than JSON. HTTP/2 sends many calls over one connection, so there is no connection cost per call. The generated client is typed, which catches contract mistakes early. The trade-off is that browsers need a proxy, and binary traffic is harder to debug.
 
-## Delivery semantics — the hardest part of distributed messaging
+_Q: When would you use SSE instead of WebSockets?_
+A: I use SSE when only the server sends updates, like notifications or a live order status. It is plain HTTP, so proxies and load balancers handle it well. The browser also reconnects by itself and resumes from the last event id. I use WebSockets only when the client also sends many messages, like in a chat or a game.
 
-| Guarantee     | Meaning                           | Cost                                               |
-| ------------- | --------------------------------- | -------------------------------------------------- |
-| At-most-once  | Message delivered 0 or 1 times    | Simplest; data loss possible                       |
-| At-least-once | Message delivered 1 or more times | Default for most queues; need idempotent consumers |
-| Exactly-once  | Message delivered exactly 1 time  | Hardest; usually means at-least-once + idempotency |
+_Q: When should a call be sync, and when async?_
+A: If the user is waiting for the answer, the call is sync, for example checking stock before checkout. Side effects that can happen a bit later are async, like the confirmation email and the search index update. This keeps the user's request fast and short. It also means one slow downstream service does not break checkout.
 
-**Exactly-once is impossible** in the strictest sense across distributed systems. What people mean is "at-least-once with effective idempotency" — the consumer dedupes via a message id, so retries do not double-process.
+_Q: How do you make a queue consumer idempotent?_
+A: Each message carries a unique id from the producer. Before the consumer acts, it checks if it has already handled that id. I usually store handled ids in a table with a unique constraint, in the same transaction as the business change. If the insert fails because the id exists, the consumer skips the message.
 
-**Always design consumers to be idempotent.** Network retries happen.
+_Q: What does exactly-once delivery really mean?_
+A: The network can always lose an acknowledgement, so a message can always arrive twice. So "exactly-once" in practice means at-least-once delivery plus an idempotent consumer. Kafka has exactly-once inside Kafka, using transactions. But as soon as the consumer calls an outside system, like a payment API, you need idempotency again.
 
-## Common pitfalls
+_Q: How do you scale WebSockets to millions of users?_
+A: Each server holds many connections, and the load balancer spreads new connections across servers. A shared store, like Redis, records which server holds each user. To send a message, a server publishes it, and the server that holds the user delivers it. On deploys, clients reconnect with a random delay, so the servers are not flooded at once.
 
-- **Putting REST behind WebSockets just because real-time is cool**. WebSockets cost connection state and complexity. SSE or polling may be enough.
-- **GraphQL without query cost limits**. One bad query can take down the server.
-- **N+1 queries in GraphQL resolvers**. Use DataLoader.
-- **Synchronous service-to-service for everything**. Tight coupling, cascading failures. Use queues for non-critical flows.
-- **No retry policy or no circuit breaker**. One slow downstream cascades into upstream failure.
-- **Idempotency keys missing on retries**. Two retries → two charges, two emails.
-- **Ordering assumptions in Kafka across partitions**. Order holds only within a partition. Pick the partition key carefully.
+## Words to know
 
-## Interview answers
-
-_Q: When would you pick GraphQL over REST?_
-A: When multiple clients (web, mobile, partner) need different shapes of the same data and you want to iterate without versioning many endpoints. When a single screen aggregates from many sources and over-fetching matters. The cost: per-field auth, query cost analysis, no HTTP cache, more complex tooling.
-
-_Q: Why is gRPC fast?_
-A: Binary Protocol Buffers are smaller than JSON and parse without text scanning. HTTP/2 multiplexes many streams over one TCP connection — no per-call connection overhead. Code-gen produces optimized stubs. For internal service-to-service traffic, gRPC is typically 5-10x lower latency than REST + JSON.
-
-_Q: When would you reach for Kafka over RabbitMQ?_
-A: When you need durable replay (analytics, debugging, late-arriving consumers), high throughput per partition (~100K msg/s), or many independent consumer groups reading the same stream. RabbitMQ wins when routing flexibility matters more than throughput or replay.
-
-_Q: What is the difference between at-least-once and exactly-once delivery?_
-A: At-least-once means a message may be delivered multiple times during retries. Exactly-once requires idempotency at the consumer level — the same message processed twice produces the same end state. True exactly-once delivery does not exist in fully distributed systems; "Kafka exactly-once" works inside Kafka but breaks once side effects leave it.
-
-_Q: When does WebSocket beat HTTP polling?_
-A: When updates are frequent (multiple per second per user) and pushes outweigh requests. Polling at 1Hz × millions of users wastes massive bandwidth. WebSocket holds one connection per user with negligible overhead. The trade-off: connection state, sticky routing, complex reconnect logic.
-
-_Q: How would you make a message queue consumer idempotent?_
-A: Include a message id (provided by producer or computed from content). On consume, check if we have processed this id before — typically a Redis SET with TTL or a database table with unique constraint. If yes, drop. If no, process and record. Race conditions: do the dedupe check and the "record id" in the same atomic op (transaction or `SETNX`).
-
-_Q: What is the trade-off of using SSE over WebSockets?_
-A: SSE is one-way (server → client), text-only, and runs over plain HTTP — no proxy issues, automatic reconnect, simpler. WebSockets are bidirectional, support binary, but require connection management and more careful proxy/load-balancer setup. For server-push-only workloads (live notifications, dashboards), SSE is often the simpler win.
+| Term                 | Meaning                                                         |
+| -------------------- | --------------------------------------------------------------- |
+| Synchronous (sync)   | The caller waits for the answer.                                |
+| Asynchronous (async) | The caller sends a message and does not wait.                   |
+| Resource             | A thing in a REST API, with its own URL.                        |
+| Resolver             | A GraphQL function that loads the data for one field.           |
+| N+1 queries          | One query for a list, then one more query for each item.        |
+| DataLoader           | A tool that batches many small loads into one query.            |
+| Protocol Buffers     | A typed, compact binary format used by gRPC.                    |
+| SSE                  | Server-Sent Events: a long HTTP response that streams events.   |
+| WebSocket            | A two-way connection that stays open.                           |
+| Producer / consumer  | The service that sends / receives messages.                     |
+| Idempotent           | Doing it twice gives the same result as doing it once.          |
+| Decoupled            | Services that do not need each other to be up at the same time. |
+| Latency              | How long one request takes.                                     |
+| Throughput           | How many requests or messages are handled per second.           |
