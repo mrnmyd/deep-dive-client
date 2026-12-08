@@ -21,17 +21,19 @@ Phases 0 and 1 can run in parallel. Phase 5 (writing the remaining banks) runs a
 
 Fix what the December 2026 review found, so the game isn't built on wrong numbers.
 
-- [ ] **0.1 Game day.** Add `game/day.ts` (04:00 local boundary). Replace `todayKey()` in `utils/storage.ts` and the `toISOString().slice(0, 10)` calls in `utils/progress.ts`. Streak maths uses calendar days, not 24-hour steps.
-- [ ] **0.2 Honest timer.** Idle auto-pause stops the clock at the _last activity_, not when idleness is detected. Store `lastActivityAt` in the session (throttled). On load, or when the tab becomes visible again, a running session whose last activity is older than the idle limit is paused at that last activity. Sleep and closed tabs no longer count.
-- [ ] **0.3 Backup change check.** Hash only stored data (exclude `exportedAt` and `pt_backup_config`), so unchanged data isn't re-written every interval.
-- [ ] **0.4 Daily-log writes.** `useDailyLog` mutators build on the latest stored value (functional updates), so "mark done" no longer loses `topicsStudied`.
-- [ ] **0.5 Storage events.** `useLocalStorage` ignores `deepdive-storage` events for other keys.
-- [ ] **0.6 Lazy topic pages.** Switch `utils/study-content.ts` to lazy loading; the reader shows a short loading state. Main bundle drops by ~870 KB.
-- [ ] **0.7 Vitest.** Add Vitest + jsdom; first tests cover 0.1–0.4.
-- [ ] **0.8 Repo hygiene.** Add `.env` to `.gitignore` and untrack it (keep `.env.example`). Add `lint-staged`, `zod` and `yaml` as direct dependencies. Rewrite the root `README.md` for DeepDive (the template README moves out or is deleted, along with `README.ABOUT.md` and `README.SPRING-BOOT-EXCEPTION-HANDLER.md` if not needed).
-- [ ] **0.9 (Optional) Remove template leftovers** not used by any route: auth feature, admin/public layouts, form and table demos, unused stores and route constants.
+- [x] **0.1 Game day.** Add `game/day.ts` (04:00 local boundary). Replace `todayKey()` in `utils/storage.ts` and the `toISOString().slice(0, 10)` calls in `utils/progress.ts`. Streak maths uses calendar days, not 24-hour steps. _Done: also the charts and the dashboard date; tests pin America/New_York for DST._
+- [x] **0.2 Honest timer.** Idle auto-pause stops the clock at the _last activity_, not when idleness is detected. Store `lastActivityAt` in the session (throttled). On load, or when the tab becomes visible again, a running session whose last activity is older than the idle limit is paused at that last activity. Sleep and closed tabs no longer count. _Done: `SessionIdleWatch` in the root layout, so it works on every page. Sessions saved before this change aren't settled on load._
+- [x] **0.3 Backup change check.** Hash only stored data (exclude `exportedAt` and `pt_backup_config`), so unchanged data isn't re-written every interval. _Done: the running session is also left out, since it now writes every 15 s._
+- [x] **0.4 Daily-log writes.** `useDailyLog` mutators build on the latest stored value (functional updates), so "mark done" no longer loses `topicsStudied`. _Done: pure changes in `utils/daily-log.ts`._
+- [x] **0.5 Storage events.** `useLocalStorage` ignores `deepdive-storage` events for other keys. _Done: also skips its own echo, and no longer re-subscribes every render._
+- [x] **0.6 Lazy topic pages.** Switch `utils/study-content.ts` to lazy loading; the reader shows a short loading state. Main bundle drops by ~870 KB. _Done: main chunk 2,006 kB to 983 kB; the next topic is fetched in the background._
+- [x] **0.7 Vitest.** Add Vitest + jsdom; first tests cover 0.1–0.4. _Done: 56 tests, including the session timer, storage hook and backup fingerprint._
+- [x] **0.8 Repo hygiene.** Add `.env` to `.gitignore` and untrack it (keep `.env.example`). Add `lint-staged`, `zod` and `yaml` as direct dependencies. Rewrite the root `README.md` for DeepDive (the template README moves out or is deleted, along with `README.ABOUT.md` and `README.SPRING-BOOT-EXCEPTION-HANDLER.md` if not needed). _Done: `.env.example` is kept but nothing reads it since 0.9._
+- [x] **0.9 (Optional) Remove template leftovers** not used by any route: auth feature, admin/public layouts, form and table demos, unused stores and route constants. _Done: also axios and React Query; shadcn/ui primitives kept for the quiz UI._
 
 **Done when:** lint, typecheck, test and build pass; a manual check at 01:00 local logs minutes to the right day; a session left running over a closed lid logs only real minutes.
+
+_Status: lint, typecheck, test and build pass, and tests cover both manual checks. The two manual checks in the browser are still to do._
 
 ---
 
