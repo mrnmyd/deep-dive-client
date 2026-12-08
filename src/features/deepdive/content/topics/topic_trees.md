@@ -1,8 +1,16 @@
 # Trees: BFS/DFS, LCA, diameter, BST validation, AVL rotations, Trie
 
-A tree is a connected graph with no cycles. Pick any node as the **root** and the rest hang below it. Every node except the root has exactly one parent. Trees model hierarchy: file systems, DOM, organisation charts, expression trees, decision paths.
+## In one line
 
-The two non-negotiable skills for tree problems: pick the right **traversal order**, and keep just enough **state** to avoid repeating work.
+A tree is a set of nodes connected without cycles, with one **root** at the top. Most tree problems are solved by choosing the right traversal and deciding what each recursive call returns.
+
+## Why interviewers ask this
+
+- Trees are the most common topic in coding rounds after arrays and strings.
+- They test recursion: what to return, what to pass down, and what to keep in a variable outside the call.
+- Real systems use trees all the time: the DOM, file systems, database indexes (B-trees) and Java's `TreeMap`.
+
+## Basic terms
 
 ```mermaid
 flowchart TD
@@ -13,7 +21,13 @@ flowchart TD
   C --> F((6))
 ```
 
+- **Root:** the top node (1). **Leaf:** a node with no children (4, 5, 6).
+- **Height:** the number of edges on the longest path from a node down to a leaf. Some problems count nodes instead, so check.
+- **Binary tree:** each node has at most two children, `left` and `right`.
+- A **balanced** tree has height O(log n). A very unbalanced tree can have height O(n), like a linked list.
+
 ```java
+// The node class used in this page
 class TreeNode {
     int val;
     TreeNode left, right;
@@ -23,47 +37,40 @@ class TreeNode {
 
 ## Traversals
 
-| Order             | Visit pattern     | Useful for                                |
-| ----------------- | ----------------- | ----------------------------------------- |
-| Preorder          | node, left, right | Serialization, copying                    |
-| Inorder           | left, node, right | BST sorted output                         |
-| Postorder         | left, right, node | Height, diameter, deletion, bottom-up DP  |
-| Level-order (BFS) | layer by layer    | Shortest unweighted distance, layer count |
+| Order             | Visit order         | Good for                                         |
+| ----------------- | ------------------- | ------------------------------------------------ |
+| Pre-order         | node, left, right   | Copying or serialising a tree                    |
+| In-order          | left, node, right   | Sorted output from a BST                         |
+| Post-order        | left, right, node   | Heights, diameters, deleting; anything bottom-up |
+| Level order (BFS) | one level at a time | Shortest depth, views of a tree, per-level work  |
+
+**DFS** (depth-first search) means pre-, in- or post-order. It goes deep before it goes wide, and recursion is the natural way to write it.
 
 ```java
-// Recursive — natural and short
-void inorder(TreeNode node, List<Integer> out) {
-    if (node == null) return;
-    inorder(node.left, out);
-    out.add(node.val);
-    inorder(node.right, out);
-}
-
-// Iterative — manual stack, avoids recursion depth limits
-void inorderIter(TreeNode root, List<Integer> out) {
+// In-order without recursion: go left as far as possible, then visit
+List<Integer> inorder(TreeNode root) {
+    List<Integer> out = new ArrayList<>();
     Deque<TreeNode> stack = new ArrayDeque<>();
     TreeNode curr = root;
     while (curr != null || !stack.isEmpty()) {
-        while (curr != null) {
-            stack.push(curr);
-            curr = curr.left;
-        }
+        while (curr != null) { stack.push(curr); curr = curr.left; }
         curr = stack.pop();
         out.add(curr.val);
         curr = curr.right;
     }
+    return out;
 }
+```
 
-// Level-order BFS
+```java
+// Level order: read the queue size to process one level per round
 List<List<Integer>> levelOrder(TreeNode root) {
     List<List<Integer>> result = new ArrayList<>();
-    if (root == null) return result;
     Deque<TreeNode> queue = new ArrayDeque<>();
-    queue.offer(root);
+    if (root != null) queue.offer(root);
     while (!queue.isEmpty()) {
-        int size = queue.size();
         List<Integer> level = new ArrayList<>();
-        for (int i = 0; i < size; i++) {
+        for (int i = queue.size(); i > 0; i--) {
             TreeNode node = queue.poll();
             level.add(node.val);
             if (node.left != null) queue.offer(node.left);
@@ -75,52 +82,65 @@ List<List<Integer>> levelOrder(TreeNode root) {
 }
 ```
 
-The **`size = queue.size()` snapshot** is the trick that lets you process one layer at a time.
+## How to think about recursion on trees
 
-## Lowest Common Ancestor (LCA)
+Ask three questions before you write code:
 
-The LCA of two nodes is the deepest node that has both as descendants. The recursive solution is elegant:
+1. **What does the call return for a node?** For example, the height of that subtree.
+2. **What is the base case?** Usually `node == null`.
+3. **How do I combine the left and right answers?** For example, `1 + max(left, right)`.
+
+Some problems need a second value that is not the return value, like the best path seen anywhere. Keep that in a field or a one-element array, and update it on the way up.
+
+## Lowest common ancestor (LCA)
+
+The **LCA** of nodes `p` and `q` is the deepest node that has both of them below it. A node counts as below itself.
 
 ```java
+// LCA in a binary tree: O(n)
 TreeNode lca(TreeNode root, TreeNode p, TreeNode q) {
     if (root == null || root == p || root == q) return root;
     TreeNode left = lca(root.left, p, q);
     TreeNode right = lca(root.right, p, q);
-    if (left != null && right != null) return root;  // p and q on different sides
-    return left != null ? left : right;              // both on one side
+    if (left != null && right != null) return root;   // p and q are on both sides
+    return (left != null) ? left : right;             // both are on one side
 }
 ```
 
-The intuition: every recursive call asks "did you find p or q below here?" If both subtrees say yes, this node is the meeting point. If only one does, bubble its answer upward.
+Each call reports if it found `p` or `q` below it. The first node where both sides found one is the LCA.
 
-## Tree diameter
+In a **BST**, the LCA is simpler to find:
 
-The diameter is the longest path between any two nodes (counted in edges).
+- If both values are smaller than the node, go left.
+- If both are bigger, go right.
+- Otherwise, the current node is the LCA.
 
-The trick: at every node, compute its left and right subtree heights. The longest path **through** that node is `leftHeight + rightHeight`. Track the global maximum while returning height upward.
+## Diameter
+
+The **diameter** is the longest path between any two nodes, counted in edges. The path does not have to pass through the root.
 
 ```java
-private int diameter = 0;
+// Diameter: return height, and update the best path on the side
+private int best = 0;
 
 int diameterOfBinaryTree(TreeNode root) {
     height(root);
-    return diameter;
+    return best;
 }
 
-private int height(TreeNode node) {
+private int height(TreeNode node) {   // height in nodes; 0 for null
     if (node == null) return 0;
-    int left = height(node.left);
-    int right = height(node.right);
-    diameter = Math.max(diameter, left + right);
+    int left = height(node.left), right = height(node.right);
+    best = Math.max(best, left + right);   // longest path through this node
     return 1 + Math.max(left, right);
 }
 ```
 
-This pattern — return one thing, update a global on the side — generalises to "longest path with property X", "max sum path", "univalue subtree count", and many others.
+The same shape solves "maximum path sum" and "longest path with the same value". Only the combine step changes.
 
-## Binary Search Tree (BST)
+## Binary search trees (BST)
 
-A BST is a tree where every node's value is greater than all values in its left subtree and less than all values in its right subtree. **Inorder traversal of a BST returns sorted values.**
+In a **binary search tree**, every value in a node's left subtree is smaller than the node. Every value in its right subtree is bigger. An in-order traversal of a BST gives sorted values.
 
 ```mermaid
 flowchart TD
@@ -133,114 +153,154 @@ flowchart TD
   RR --> RRR((14))
 ```
 
-**Validation** — common bug is to compare each node only with its parent. That misses cases like `7` being a right descendant of `3` but accidentally sitting in `8`'s left subtree. Fix: pass `(min, max)` bounds inherited from ancestors.
+### Validating a BST
+
+Checking each node only against its parent is a common bug. For example, a `9` as the right child of `6` passes that check. But it sits in 8's left subtree, so the tree is invalid.
 
 ```java
-boolean isValidBST(TreeNode node, Long min, Long max) {
+// Validate a BST by passing down the allowed range
+boolean isValidBST(TreeNode root) {
+    return valid(root, Long.MIN_VALUE, Long.MAX_VALUE);
+}
+
+private boolean valid(TreeNode node, long low, long high) {
     if (node == null) return true;
-    if ((min != null && node.val <= min) || (max != null && node.val >= max)) return false;
-    return isValidBST(node.left, min, (long) node.val)
-        && isValidBST(node.right, (long) node.val, max);
+    if (node.val <= low || node.val >= high) return false;
+    return valid(node.left, low, node.val) && valid(node.right, node.val, high);
 }
 ```
 
-**Search and insert** are `O(log n)` on a balanced tree, `O(n)` on a worst-case skewed one.
+Using `long` bounds handles nodes with the value `Integer.MIN_VALUE` or `Integer.MAX_VALUE`.
 
-## AVL trees — self-balancing BST
+### Cost of BST operations
 
-A plain BST can degenerate into a linked list if you insert sorted data: `1, 2, 3, 4, 5` builds a right-only chain. AVL trees fix this by tracking each node's **balance factor** (`leftHeight - rightHeight`). If it ever exceeds `±1`, the tree rotates locally to restore balance.
+| Tree shape              | Search, insert, delete |
+| ----------------------- | ---------------------- |
+| Balanced                | O(log n)               |
+| Unbalanced (worst case) | O(n)                   |
 
-The four rotation cases:
+Inserting sorted data `1, 2, 3, 4, 5` into a plain BST builds a chain that is really a linked list. Self-balancing trees prevent this.
+
+## Self-balancing trees: AVL and red-black
+
+An **AVL tree** stores a **balance factor** for each node: left height minus right height. If it becomes 2 or -2 after an insert or delete, the tree fixes it with **rotations**.
 
 ```mermaid
 flowchart LR
-  subgraph "Left rotation (right-heavy)"
-    L1[A] --> L2[B]
-    L2 --> L3[C]
+  subgraph Before["Right-heavy chain"]
+    A1((1)) --> B1((2)) --> C1((3))
   end
-  subgraph "After rotation"
-    R1[B] --> R2[A]
-    R1 --> R3[C]
+  subgraph After["After a left rotation at 1"]
+    B2((2)) --> A2((1))
+    B2 --> C2((3))
   end
+  Before --> After
 ```
 
-You almost never code AVL rotations live in interviews. Know that:
+- There are four cases: left-left, right-right, left-right and right-left. The last two need two rotations.
+- A rotation keeps the in-order (sorted) order. It only changes which node is the parent.
+- You rarely code rotations in an interview. You should explain why they keep height at O(log n).
 
-- Insert and delete are `O(log n)` because height stays in `O(log n)`.
-- Rotations preserve **inorder order** while changing structure.
-- Real-world equivalents: red-black trees (Java's `TreeMap`, C++'s `std::map`, Linux's CFS scheduler), B-trees in databases, splay trees.
+A **red-black tree** allows a bit more imbalance, so inserts and deletes need fewer rotations. Java's `TreeMap` and `TreeSet` use red-black trees. Java's `HashMap` also turns a long bucket into a red-black tree.
 
-## Trie — prefix tree
+Databases use **B-trees** instead, which have many children per node to reduce disk reads.
 
-A trie stores strings by their characters. Each node has children indexed by character and a flag `isWord`. Insert and lookup are `O(L)` where `L` is the string length, independent of the dictionary size.
+## Trie (prefix tree)
+
+A **trie** stores strings one character per level. Words that share a prefix share the same path.
+
+```mermaid
+flowchart TD
+  Root(("root")) --> A["a"] --> P1["p"] --> P2["p (word: app)"]
+  P2 --> L["l"] --> E["e (word: apple)"]
+  L --> Y["y (word: apply)"]
+```
 
 ```java
+// Trie: insert and lookup are O(L), where L is the word length
 class Trie {
-    static class Node { Map<Character, Node> kids = new HashMap<>(); boolean isWord; }
+    private static final class Node {
+        Node[] next = new Node[26];   // lowercase a-z only
+        boolean isWord;
+    }
     private final Node root = new Node();
 
-    public void insert(String word) {
-        Node curr = root;
+    void insert(String word) {
+        Node n = root;
         for (char c : word.toCharArray()) {
-            curr = curr.kids.computeIfAbsent(c, k -> new Node());
+            if (n.next[c - 'a'] == null) n.next[c - 'a'] = new Node();
+            n = n.next[c - 'a'];
         }
-        curr.isWord = true;
+        n.isWord = true;
     }
+```
 
-    public boolean search(String word) {
-        Node curr = find(word);
-        return curr != null && curr.isWord;
-    }
+```java
+    // Trie, part 2: search and prefix check share one walk
+    boolean search(String word) { Node n = walk(word); return n != null && n.isWord; }
+    boolean startsWith(String prefix) { return walk(prefix) != null; }
 
-    public boolean startsWith(String prefix) {
-        return find(prefix) != null;
-    }
-
-    private Node find(String s) {
-        Node curr = root;
+    private Node walk(String s) {
+        Node n = root;
         for (char c : s.toCharArray()) {
-            curr = curr.kids.get(c);
-            if (curr == null) return null;
+            n = n.next[c - 'a'];
+            if (n == null) return null;
         }
-        return curr;
+        return n;
     }
 }
 ```
 
-```mermaid
-flowchart TD
-  Root --> A
-  A --> P1[p]
-  P1 --> P2[p]
-  P2 --> L[l]
-  L --> E[e]
-  E -.->|isWord| End1((apple))
-  P2 --> Y[y]
-  Y -.->|isWord| End2((apply))
-```
+An array of 26 children is fast, but uses more memory. Use a `HashMap<Character, Node>` when the alphabet is large, like Unicode.
 
-Tries power autocomplete, prefix search, IP routing tables (compressed tries called Patricia tries), and dictionary problems like "word break" or "longest common prefix."
+Tries power autocomplete, spell checkers, "word search II" and longest-prefix matching in IP routing.
 
 ## Common mistakes
 
-- **Using `node.val` comparisons in BST validation instead of bounds**. Misses descendants that violate the BST property indirectly.
-- **Recursive DFS on deep trees**. Java's default stack overflows around 10 K frames. For balanced trees this is fine; for linked-list-shaped inputs use iterative traversal.
-- **Diameter counted as nodes vs edges**. Most problems define it as edges. Read the problem.
-- **BFS without `size` snapshot**. If you need per-level work, capture `queue.size()` once at the start of each iteration.
+- **Validating a BST against the parent only.** Pass down the allowed range from all ancestors.
+- **Deep recursion on unbalanced trees.** A chain of 100,000 nodes can cause `StackOverflowError`. Use an iterative version when the input can be that deep.
+- **Counting height or diameter in nodes when the problem wants edges.** Read the definition, and test with a single node.
+- **Forgetting the `queue.size()` snapshot in level order.** Levels then mix together.
+- **Assuming a BST is balanced.** Search is O(h), and h can be n.
+- **Rebuilding a tree from in-order only.** Different trees can share an in-order sequence. You need pre-order or post-order as well.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: When does a BST inorder traversal not give sorted output?_
-A: When the tree is not actually a valid BST — that is the whole point of validation. A buggy insert routine, a tree built from arbitrary data, or duplicate-handling that diverges from the BST contract can break inorder order.
+_Q: How do you find the lowest common ancestor in a binary tree?_
+A: I recurse into both children. If the current node is null, `p` or `q`, I return it. If both children return a node, then `p` and `q` are on different sides, so the current node is the LCA. Otherwise I pass up the non-null result, which gives O(n) time.
 
-_Q: How does Lowest Common Ancestor work in a BST?_
-A: Walk down from the root. If both `p` and `q` are smaller, go left. If both are larger, go right. The first node where they split (or where one equals the current node) is the LCA. `O(h)` time, no recursion needed.
+_Q: How do you validate a binary search tree?_
+A: I pass down a lower and an upper bound. The root can be any value, a left child must be below its parent, and a right child must be above it. Every node must fit the range set by all its ancestors, not only its parent. I use `long` bounds so that extreme `int` values work.
 
-_Q: Why are red-black trees preferred over AVL trees in standard libraries?_
-A: AVL is more strictly balanced (heights within `±1`), so lookups are slightly faster. Red-black tolerates slightly more imbalance (up to 2x), which means fewer rotations on insert and delete. For workloads with many writes — like `TreeMap` — red-black wins on average.
+_Q: How do you compute the diameter of a binary tree?_
+A: I use a helper that returns the height of each subtree. At each node, the longest path through it is the left height plus the right height. I keep the best value in a field and return the height to the parent. Every node is visited once, so it is O(n).
 
-_Q: When would you use a trie over a hash set?_
-A: When you need prefix queries: "all words starting with 'pre'", autocomplete, or longest-prefix-match (used in IP routing). A hash set gives `O(1)` exact lookup but no prefix support. Tries also share structure between similar strings, saving memory on large dictionaries.
+_Q: Why does Java's `TreeMap` use a red-black tree instead of an AVL tree?_
+A: Both keep the height at O(log n). AVL trees are more strictly balanced, so lookups can be a little faster. Red-black trees need fewer rotations on insert and delete, so they are better for general use with many writes. That is why most standard libraries choose red-black trees.
 
-_Q: How do you serialize and deserialize a binary tree?_
-A: Preorder traversal with explicit nulls. Output `"1,2,#,#,3,#,#"`. To deserialize, read tokens one at a time and recursively rebuild — `#` becomes a null leaf, anything else becomes a node whose children are the next two recursive calls. Inorder alone does not work because two different trees can have the same inorder.
+_Q: When would you use a trie instead of a hash set?_
+A: I use a trie when I need prefix queries, like autocomplete. A hash set only answers exact lookups, so it cannot list all words with a prefix. A trie also finds the longest matching prefix, which IP routing needs. Its cost is more memory per character.
+
+_Q: How do you serialise and rebuild a binary tree?_
+A: I write a pre-order traversal with a marker, like `#`, for every null child. To rebuild, I read the tokens in the same order with a recursive function. A `#` returns null, and any other token makes a node whose left and right come from the next calls. The null markers make the shape unique.
+
+_Q: When would you use BFS instead of DFS on a tree?_
+A: I use BFS when the answer depends on levels, like the minimum depth or the right-side view. BFS can stop at the first leaf it finds for minimum depth. I use DFS for most other problems, because recursion is short and needs only O(h) memory. BFS can need O(width) memory, which is about n/2 at the last level of a full tree.
+
+## Words to know
+
+| Term           | Meaning                                                         |
+| -------------- | --------------------------------------------------------------- |
+| Root           | The top node of a tree.                                         |
+| Leaf           | A node with no children.                                        |
+| Height         | Edges on the longest path from a node down to a leaf.           |
+| DFS            | Depth-first search: go deep before going wide.                  |
+| BFS            | Breadth-first search: visit one level at a time.                |
+| BST            | Binary search tree: left values smaller, right values bigger.   |
+| LCA            | Lowest common ancestor: the deepest node above two given nodes. |
+| Diameter       | The longest path between any two nodes.                         |
+| Balance factor | Left height minus right height of a node.                       |
+| Rotation       | A local change that rebalances a tree and keeps sorted order.   |
+| Red-black tree | A self-balancing BST used by `TreeMap`.                         |
+| B-tree         | A wide, balanced tree used for database indexes.                |
+| Trie           | A prefix tree that stores strings by character.                 |
