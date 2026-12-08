@@ -104,7 +104,7 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 
 - [x] **2.1** Zod schema in `quiz/schema.ts` matching Quiz_Authoring §3–4.
 - [x] **2.2** `content.test.ts`: schema, file/topic match, ids, answer ranges, `source` slugs against real headings, composition warnings, mermaid parse check, coverage report.
-- [ ] **2.3** Pilot banks (draft → check code → validate → review): `topic_collections` (Java with code), `topic_react_hooks` (frontend, after 1B), `topic_caching` (system design), `topic_star_method` (behavioural).
+- [ ] **2.3** Pilot banks (draft → check code → validate → review): `topic_collections` (Java with code), `topic_react_hooks` (frontend, after 1B), `topic_caching` (system design), `topic_star_method` (behavioural). _Drafted (95 questions, all validated, output answers run); waiting for review._
 - [ ] **2.4** Review the pilots together and adjust Quiz_Authoring.md (question types, mix, size) before writing more.
 
 **Done when:** four reviewed banks pass validation and the authoring guide reflects what was learned.
