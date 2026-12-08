@@ -18,7 +18,7 @@ v3 is built on the existing app, not rewritten.
 | Dashboard, Progress pages                                                     | Built                                                                                                                                        | Replaced by **Today** and **Profile**                                                                            |
 | Tests                                                                         | None                                                                                                                                         | Vitest for game logic, migration and content (§9)                                                                |
 
-The ForgeStack template leftovers (auth, admin layout, form and table demos under `src/features/auth`, `form-demo`, `data-table-demo`, `src/components/layouts`) aren't used by any route. Removing them is optional cleanup in Roadmap phase 0.
+The ForgeStack template leftovers (auth, admin and public layouts, form and table demos, axios and React Query) were removed in Roadmap phase 0. The unused shadcn/ui primitives in `src/components/ui` stay for the quiz UI.
 
 ---
 
@@ -215,7 +215,7 @@ const banks = import.meta.glob<string>('../content/quizzes/*.yaml', {
 | `/problems`, `/settings`              | Existing           |                                                                                    |
 | `/dashboard`                          | —                  | Redirects to `/`                                                                   |
 
-`src/constants/routes.constant.ts` is trimmed to DeepDive routes. Template routes (auth, demos) are removed with the template code if that cleanup is done.
+`src/constants/routes.constant.ts` holds DeepDive routes only; the template routes (auth, demos) were removed in phase 0.
 
 Keyboard: existing shortcuts stay; add `q` (take quiz for the open topic), `g t` (Today), `g r` (start reviews), and `1`–`5` to pick answers in a quiz.
 
