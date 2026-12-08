@@ -1,0 +1,474 @@
+topic: topic_jvm
+status: draft
+questions:
+  - id: jvm-pipeline-order
+    type: order
+    difficulty: recall
+    source: how-the-jvm-runs-your-code
+    prompt: Put the steps from source file to fast machine code in order.
+    choices:
+      - '`javac` compiles the `.java` file to bytecode'
+      - A class loader loads the `.class` file
+      - The verifier checks the bytecode
+      - The interpreter runs it while the JVM counts hot methods
+      - The JIT compiles hot methods to machine code
+    explanation: |
+      Bytecode comes first, then loading and verifying, then the interpreter. The JIT only steps in
+      once the interpreter has shown which methods are hot, which is why a fresh service is slow
+      for its first minutes.
+
+  - id: parent-delegation-first-step
+    type: single
+    difficulty: recall
+    source: parent-delegation
+    prompt: The application class loader is asked to load a class. What does it do **first**?
+    choices:
+      - Asks its parent class loader to find the class
+      - Searches the classpath for the `.class` file
+      - Checks whether the bytecode passes the verifier
+      - Looks for the class in Metaspace and loads it from there
+    answer: 0
+    explanation: |
+      Parent delegation: a loader asks its parent first and loads the class itself only if the
+      parent can't find it. That is why `java.lang.String` always comes from the Bootstrap loader
+      and your code can't replace it by accident. Searching the classpath happens only after the
+      parents say no.
+
+  - id: default-gc
+    type: fill
+    difficulty: recall
+    source: garbage-collectors
+    prompt: On a normal server (more than one CPU and about 2 GB of memory), the default garbage collector is ____.
+    accept: ['G1', 'G1GC', 'G1 GC', 'Garbage First', 'Garbage-First']
+    explanation: |
+      G1 is the default because it balances throughput and pause time. Only on very small machines
+      does the JVM pick Serial instead.
+
+  - id: metaspace-stores
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What does Metaspace hold?
+    choices:
+      - Class information (the loaded classes' structure)
+      - Objects that survived several young collections
+      - Machine code produced by the JIT
+      - NIO buffers outside the heap
+    answer: 0
+    explanation: |
+      Metaspace is memory for class information. Long-lived objects live in the old generation of
+      the heap, JIT output in the code cache, and NIO buffers in direct memory. Each area has its own
+      out-of-memory error, which is why knowing them tells you where to look.
+
+  - id: g1-pause-goal-flag
+    type: fill
+    difficulty: recall
+    source: how-g1-works
+    prompt: Which JVM option sets G1's pause-time goal (default 200 ms)?
+    accept: ['-XX:MaxGCPauseMillis', 'MaxGCPauseMillis', '-XX:MaxGCPauseMillis=200']
+    explanation: |
+      `-XX:MaxGCPauseMillis` is a goal, not a guarantee: G1 picks how many regions to clean per
+      pause so it can stay under it.
+
+  - id: c1-vs-c2
+    type: single
+    difficulty: recall
+    source: tiered-compilation
+    prompt: How do the C1 and C2 JIT compilers differ?
+    choices:
+      - C1 compiles quickly with basic optimisations; C2 compiles slowly but makes the fastest code for the hottest methods
+      - C1 compiles the whole app before it starts; C2 compiles methods while it runs
+      - C1 handles the young generation and C2 the old generation
+      - C1 is used on client machines and C2 on servers, never both in one JVM
+    answer: 0
+    explanation: |
+      With tiered compilation both run in the same JVM: C1 first, for a quick speed-up, then C2 for
+      the methods that stay hot. Compiling the whole app ahead of time is what GraalVM Native Image
+      does, not C1.
+
+  - id: humongous-object
+    type: single
+    difficulty: recall
+    source: how-g1-works
+    prompt: In G1, what is a **humongous** object?
+    choices:
+      - An object bigger than half a region
+      - An object that has survived 15 young collections
+      - Any object stored in the old generation
+      - An object bigger than the whole young generation
+    answer: 0
+    explanation: |
+      G1 splits the heap into regions of 1–32 MB. An object larger than half a region needs special
+      handling, and many of them make G1 slower. Surviving many young collections makes an object
+      promoted, not humongous.
+
+  - id: deep-recursion-output
+    type: output
+    difficulty: apply
+    source: stack-overflow
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        public class Deep {
+            static int depth = 0;
+
+            static void down() {
+                depth++;
+                down();
+            }
+
+            public static void main(String[] args) {
+                try {
+                    down();
+                } catch (Throwable t) {
+                    System.out.println(t.getClass().getSimpleName());
+                }
+            }
+        }
+    choices:
+      - StackOverflowError
+      - OutOfMemoryError
+      - 'Nothing: it runs forever'
+      - IllegalStateException
+    answer: 0
+    explanation: |
+      Every call to `down()` adds a frame to this thread's stack and none ever returns, so the stack
+      runs out of space and the JVM throws `StackOverflowError`. It doesn't run forever, and it isn't
+      an `OutOfMemoryError`, because the heap isn't what fills up.
+
+  - id: growing-list-output
+    type: output
+    difficulty: apply
+    source: heap-out-of-memory
+    prompt: Run with `-Xmx64m`. What does it print?
+    code:
+      lang: java
+      text: |
+        import java.util.ArrayList;
+        import java.util.List;
+
+        public class Grow {
+            public static void main(String[] args) {
+                List<byte[]> kept = new ArrayList<>();
+                try {
+                    while (true) {
+                        kept.add(new byte[1_000_000]);
+                    }
+                } catch (OutOfMemoryError e) {
+                    kept = null;
+                    System.out.println(e.getMessage());
+                }
+            }
+        }
+    choices:
+      - Java heap space
+      - Metaspace
+      - Direct buffer memory
+    answer: 0
+    explanation: |
+      Every array is still referenced from `kept`, so the GC can free none of them and the heap
+      fills up: `OutOfMemoryError: Java heap space`. Metaspace holds class information, and direct
+      memory holds NIO buffers; neither grows here. (`kept = null` lets the GC free the arrays so the
+      `println` itself has room to run.)
+
+  - id: metaspace-after-redeploys
+    type: single
+    difficulty: apply
+    source: metaspace-out-of-memory
+    prompt: 'An app server throws `OutOfMemoryError: Metaspace` after the same app has been redeployed about 20 times without a restart. What is the most likely cause?'
+    choices:
+      - 'A class loader leak: something still references the old deployments'' class loaders, so their classes are never unloaded'
+      - The heap is too small for the current load
+      - A recursive method that never stops
+      - Too many objects are being promoted to the old generation
+    answer: 0
+    explanation: |
+      Metaspace holds class information, and classes can only be unloaded with their class loader.
+      If anything still points to an old deployment's loader, every redeploy adds another full set
+      of classes. Heap size and promotion are heap problems with a different error message.
+
+  - id: tomcat-two-versions
+    type: single
+    difficulty: apply
+    source: where-custom-class-loaders-are-used
+    prompt: Two web apps on one Tomcat server need different versions of the same JSON library. What makes this work?
+    choices:
+      - Tomcat gives each web app its own class loader
+      - The JIT compiles each version into a separate code cache
+      - Parent delegation picks the newest version for both apps
+      - The verifier rejects the older version, so each app gets the newer one
+    answer: 0
+    explanation: |
+      Each web app has its own class loader, so each one loads its own copy of the library. If both
+      apps shared one loader, only one version could be loaded.
+
+  - id: choose-zgc
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: A low-latency pricing API on G1 has GC logs showing 150 ms pauses that break its p99 target. CPU has headroom. What is the best next step?
+    choices:
+      - Try ZGC, accepting more CPU use and a little less throughput for pauses under 1 ms
+      - Switch to the Parallel collector for the highest throughput
+      - Raise `-XX:MaxGCPauseMillis` to 500 so G1 stops missing its goal
+      - Call `System.gc()` between requests so GC runs when the API is idle
+    answer: 0
+    explanation: |
+      ZGC does most of its work while the app runs, so pauses stay under 1 ms; the cost is CPU,
+      which this service has to spare. Parallel aims for throughput with long pauses, which is the
+      opposite of what's needed, and raising the pause goal only makes longer pauses acceptable.
+
+  - id: naive-benchmark
+    type: single
+    difficulty: apply
+    source: why-simple-benchmarks-are-wrong
+    prompt: The first timing printed is much slower than the later ones. Why, and what should you do?
+    code:
+      lang: java
+      text: |
+        for (int round = 0; round < 5; round++) {
+            long start = System.nanoTime();
+            long sum = 0;
+            for (int i = 0; i < 10_000_000; i++) sum += i % 7;
+            System.out.println((System.nanoTime() - start) / 1_000_000 + " ms (" + sum + ")");
+        }
+    choices:
+      - The early rounds run in the interpreter and C1 before C2 compiles the loop; warm up first, or use JMH
+      - The first round triggers a full GC; call `System.gc()` before each round
+      - '`System.nanoTime()` is inaccurate the first time it is called; use `System.currentTimeMillis()`'
+      - The CPU cache is cold; run the loop on a smaller range
+    answer: 0
+    explanation: |
+      Code starts in the interpreter, then C1, and only later C2 makes the fastest machine code, so
+      early timings are too slow. JMH, the standard Java benchmark tool, handles warm-up for you.
+      The loop creates almost no garbage, so GC isn't the cause.
+
+  - id: slow-after-deploy
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: Right after each deploy, p99 latency is high for a few minutes and then settles. Which explanation and fix fit best?
+    choices:
+      - JIT warm-up; send warm-up traffic before the instance takes full load, or use an AOT cache on newer Java
+      - A memory leak; raise `-Xmx` so it takes longer to show
+      - The old generation is full; switch to the Serial collector
+      - The class loader is slow; mark more classes as `final`
+    answer: 0
+    explanation: |
+      At startup the code runs in the interpreter. As methods get hot, the JIT compiles them and
+      latency drops. Warming up before full traffic hides this, and Java 24+ can load an AOT cache
+      from a training run. A leak gets worse over time; it doesn't get better after a few minutes.
+
+  - id: heap-leak-causes
+    type: multi
+    difficulty: apply
+    source: heap-out-of-memory
+    prompt: Which of these can cause a heap memory leak? Select all that apply.
+    choices:
+      - A cache with no size limit
+      - Event listeners that are registered but never removed
+      - A `ThreadLocal` that is set in a pooled thread and never cleared
+      - Very deep recursion
+      - Redeploying an app many times on the same server
+    answer: [0, 1, 2]
+    explanation: |
+      A leak means objects stay referenced, so the GC can't free them: an unbounded cache, forgotten
+      listeners and uncleared `ThreadLocal` values all do that. Deep recursion fills the thread's
+      stack (`StackOverflowError`), and repeated redeploys usually leak class loaders, which shows up
+      in Metaspace rather than the heap.
+
+  - id: tune-gc-first-step
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: A teammate wants to fix "slow GC" by trying different `-XX` flags until it feels better. What should come first?
+    choices:
+      - Turn on GC logs (`-Xlog:gc*`) and look at how long and how often the pauses are
+      - Double the heap, since more memory means fewer collections
+      - Switch to ZGC, since it has the shortest pauses
+      - Add `System.gc()` calls so collections happen at predictable times
+    answer: 0
+    explanation: |
+      Without GC logs every change is a guess. With them you can see whether the problem is long
+      pauses, very frequent young collections or something else, then change one setting at a time
+      and measure again.
+
+  - id: heap-oom-investigation
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: 'A service crashes with `OutOfMemoryError: Java heap space` about once a week. What gives you the most useful evidence?'
+    choices:
+      - Run with `-XX:+HeapDumpOnOutOfMemoryError`, then open the dump in a tool like Eclipse MAT to see what holds the most memory
+      - Turn on class loading logs to see which classes are loaded
+      - Restart the service every few days so the heap never fills up
+      - Increase the thread stack size with `-Xss`
+    answer: 0
+    explanation: |
+      A heap dump taken at the moment of the crash shows which objects hold the memory, which is
+      usually a leak such as an unbounded cache. Class loading logs are the tool for Metaspace, and
+      `-Xss` is about stack size. Restarting hides the problem instead of finding its root cause.
+
+  - id: escape-analysis-candidate
+    type: single
+    difficulty: apply
+    source: key-c2-optimisations
+    prompt: In this hot method, which object can escape analysis avoid creating on the heap?
+    code:
+      lang: java
+      text: |
+        record Point(int x, int y) {}
+
+        private final List<Point> history = new ArrayList<>();
+
+        int distance(int x1, int y1, int x2, int y2) {
+            Point a = new Point(x1, y1);
+            Point b = new Point(x2, y2);
+            history.add(b);
+            return Math.abs(a.x() - b.x()) + Math.abs(a.y() - b.y());
+        }
+    choices:
+      - '`a` only'
+      - '`b` only'
+      - Both `a` and `b`
+      - Neither, because records are always created on the heap
+    answer: 0
+    explanation: |
+      `a` never leaves the method, so the JIT may skip creating it on the heap. `b` is added to
+      `history`, a field that outlives the call, so it escapes and must be a real heap object.
+
+  - id: jmm-stop-flag
+    type: single
+    difficulty: apply
+    source: the-java-memory-model
+    prompt: The worker thread may keep running after `stop()` is called. Which change guarantees it sees `running = false`?
+    code:
+      lang: java
+      text: |
+        class Worker implements Runnable {
+            private boolean running = true;
+
+            public void run() {
+                while (running) {
+                    doWork();
+                }
+            }
+
+            public void stop() {
+                running = false;
+            }
+        }
+    choices:
+      - Declare the field `volatile boolean running`
+      - Declare the field `final boolean running`
+      - Call `Thread.yield()` inside the loop
+      - Make `doWork()` faster so the loop checks the flag more often
+    answer: 0
+    explanation: |
+      A write to a `volatile` variable happens-before every later read of it, so the worker is
+      guaranteed to see the change. Without a happens-before rule, caches and reordering can hide
+      the write forever. `Thread.yield()` and checking more often don't create a happens-before
+      relationship, and a `final` field can't be changed at all.
+
+  - id: more-heap-shorter-pauses
+    type: truefalse
+    difficulty: apply
+    source: common-mistakes
+    prompt: When GC is the bottleneck, giving the JVM a bigger heap always makes GC pauses shorter.
+    answer: false
+    explanation: |
+      A bigger heap can make each pause longer, because there is more to clean when a collection
+      does happen. The better first step is to reduce how many objects you create or keep alive,
+      guided by GC logs.
+
+  - id: threadlocal-pool-leak
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: This handler runs on a fixed thread pool in a long-running service. What is the problem?
+    code:
+      lang: java
+      text: |
+        private static final ThreadLocal<UserContext> CONTEXT = new ThreadLocal<>();
+
+        void handle(Request request) {
+            CONTEXT.set(new UserContext(request.user()));
+            process(request);
+        }
+    choices:
+      - Pool threads live for the life of the service, so each one keeps its last `UserContext`; it can leak memory and serve stale data to the next request. Clear it in `finally` with `CONTEXT.remove()`
+      - '`ThreadLocal` values are shared by all threads, so requests overwrite each other''s context'
+      - The `UserContext` is created on the stack, so it is lost as soon as `handle` returns
+      - Nothing; the GC frees the value when `handle` returns
+    answer: 0
+    explanation: |
+      A `ThreadLocal` value lives as long as its thread. Pool threads are reused for the whole life
+      of the service, so the value stays: memory is held, the next request on that thread can see
+      the previous user, and on redeploy the value can even keep an old class loader alive. Each
+      thread has its own value, so they don't overwrite each other.
+
+  - id: young-gc-cost
+    type: single
+    difficulty: analyse
+    source: generations
+    prompt: A change makes each request create ten times more short-lived temporary objects, yet young GC pause times barely change. Why?
+    choices:
+      - A young collection copies only the live objects, so its cost depends on what survives, not on how much garbage there is
+      - Temporary objects are created on the stack, so the GC never sees them
+      - The JIT turns every temporary object into a primitive
+      - Young collections run while the app is running, so they never pause
+    answer: 0
+    explanation: |
+      Most objects die young. A young collection copies the few live objects out and treats the rest
+      of the space as free, so dead objects cost almost nothing. You will see young collections more
+      often, but each one stays short. Escape analysis can remove some allocations, but not all
+      temporary objects, and young collections do pause the app.
+
+  - id: humongous-pauses
+    type: single
+    difficulty: analyse
+    source: how-to-tune-gc
+    prompt: A service on G1 with 4 MB regions builds a fresh 10 MB `byte[]` for every report it exports, and GC logs show long pauses during exports. What is the most likely cause?
+    choices:
+      - Each array is a humongous object (bigger than half a region), and many of them make G1 slower
+      - The arrays escape analysis, so they are created in Metaspace
+      - G1 only uses one region, so large arrays always trigger a full GC
+      - The pause goal is too low; G1 ignores it for byte arrays
+    answer: 0
+    explanation: |
+      Anything over half a region (2 MB here) is humongous and needs special handling. Allocating
+      many of them is a known cause of slow G1 collections. Reusing a buffer or streaming the export
+      instead of building one big array reduces them. Arrays are never placed in Metaspace.
+
+  - id: metaspace-raise-xmx
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'After an `OutOfMemoryError: Metaspace`, a teammate raises `-Xmx` from 2 GB to 4 GB. Why is this unlikely to fix it?'
+    choices:
+      - '`-Xmx` sizes the heap, but Metaspace is a separate area; the usual root cause is a class loader leak, which more heap doesn''t touch'
+      - Metaspace is part of the old generation, so the extra heap goes to the young generation instead
+      - A bigger heap makes GC pauses longer, which causes more Metaspace errors
+      - It will fix it, but it wastes memory
+    answer: 0
+    explanation: |
+      Metaspace holds class information outside the heap, so a bigger heap leaves it unchanged. A
+      Metaspace OOM usually means old class loaders are still referenced, so their classes are never
+      removed. Treating it like a heap OOM fixes the wrong area.
+
+  - id: zgc-cpu-cost
+    type: single
+    difficulty: analyse
+    source: zgc-and-shenandoah
+    prompt: After moving a service from G1 to ZGC, pauses dropped below 1 ms, but CPU use went up and throughput fell slightly. What does this mean?
+    choices:
+      - This is the expected trade-off; ZGC does most of its work while the app runs, which costs CPU
+      - ZGC is misconfigured, since it should improve pauses and throughput together
+      - The heap is now too small; ZGC needs twice the memory of G1 to match its throughput
+      - The JIT has stopped compiling methods, because ZGC replaces C2
+    answer: 0
+    explanation: |
+      Short pauses and highest throughput pull in opposite directions. ZGC keeps pauses tiny by doing
+      its work concurrently with the app, which uses CPU the app would otherwise have. Whether it's
+      worth it depends on whether latency or throughput matters more for that service.
