@@ -168,7 +168,9 @@ Most teams choose the **local fallback**. Each gateway gets a share of the limit
 
 ### Saving Redis calls
 
-At very high traffic, each gateway can take a small batch of tokens from Redis, like 10 at a time. It then uses them locally. This cuts Redis calls by about 10 times. The trade-off is that a client can go slightly over the limit for a moment.
+At very high traffic, each gateway can take a small batch of tokens from Redis, like 10 at a time. It then uses them locally.
+
+This cuts Redis calls by about 10 times. The trade-off is that a client can go slightly over the limit for a moment.
 
 ## Finding the real client IP
 
