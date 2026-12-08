@@ -1,0 +1,402 @@
+topic: topic_browser_internals
+status: draft
+questions:
+  - id: site-isolation
+    type: single
+    difficulty: recall
+    source: how-the-browser-is-built
+    prompt: What does **site isolation** in Chrome do?
+    choices:
+      - Puts different sites in different renderer processes, so one site can't read another site's memory
+      - Blocks all third-party scripts
+      - Runs every tab on its own GPU
+      - Stops cookies from being sent to other sites
+    answer: 0
+    explanation: |
+      Separate processes protect sites from each other, even against CPU attacks like Spectre. A
+      crash in one renderer also leaves other tabs working.
+
+  - id: url-to-pixels
+    type: order
+    difficulty: recall
+    source: from-url-to-pixels
+    prompt: Put the steps from entering a URL to seeing the page in order.
+    choices:
+      - 'DNS: find the IP address'
+      - Open the TCP and TLS connection
+      - Send the HTTP request and get the HTML
+      - Parse the HTML into the DOM and the CSS into the CSSOM
+      - 'Layout: size and position of every box'
+      - 'Paint: record the drawing commands'
+      - 'Composite: the GPU joins the layers into a frame'
+    explanation: |
+      Style calculation sits between the CSSOM and layout. Knowing each step helps you say which one
+      a slow page is stuck on.
+
+  - id: frame-budget
+    type: single
+    difficulty: recall
+    source: the-event-loop-briefly
+    prompt: On a 60 Hz screen, about how much time does the browser have for each frame?
+    choices:
+      - About 16 ms
+      - About 50 ms
+      - About 100 ms
+      - About 1 ms
+    answer: 0
+    explanation: |
+      1000 ms / 60 frames ≈ 16 ms, shared by JavaScript, style, layout and paint. A task over 50 ms
+      is a long task, which means several missed frames.
+
+  - id: v8-tiers
+    type: single
+    difficulty: recall
+    source: v8-the-javascript-engine
+    prompt: In V8, which tier makes the fastest machine code for the hottest functions?
+    choices:
+      - TurboFan
+      - Ignition
+      - Sparkplug
+      - Maglev
+    answer: 0
+    explanation: |
+      Ignition interprets bytecode, Sparkplug is a fast baseline compiler, Maglev is the mid-tier
+      optimiser, and TurboFan is the top tier.
+
+  - id: session-storage
+    type: single
+    difficulty: recall
+    source: storage-in-the-browser
+    prompt: How does `sessionStorage` differ from `localStorage`?
+    choices:
+      - It belongs to one tab and is cleared when the tab closes
+      - It is sent to the server with every request
+      - It is asynchronous and works in workers
+      - It can store much more data
+    answer: 0
+    explanation: |
+      Both are synchronous, string-only and about 5 MB. `localStorage` is kept until removed and is
+      shared by all tabs of the site.
+
+  - id: not-modified
+    type: single
+    difficulty: recall
+    source: browser-caching
+    prompt: A cached file's `max-age` has expired. The browser asks again with its `ETag`, and the file hasn't changed. What does the server send?
+    choices:
+      - '`304 Not Modified`, with no body'
+      - '`200 OK`, with the full file again'
+      - '`204 No Content`'
+      - '`404 Not Found`'
+    answer: 0
+    explanation: |
+      The browser keeps using its copy, and only a small response crosses the network.
+
+  - id: cssom-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: The tree of style rules the browser builds from the CSS is called the ____.
+    accept: ['CSSOM']
+    explanation: |
+      The DOM comes from the HTML and the CSSOM from the CSS. Together they decide each element's
+      final style.
+
+  - id: defer-order
+    type: single
+    difficulty: apply
+    source: what-blocks-the-first-render
+    prompt: Which of these scripts run after the HTML is parsed, in the order they appear?
+    code:
+      lang: html
+      text: |
+        <script src="/a.js"></script>
+        <script src="/b.js" defer></script>
+        <script src="/c.js" async></script>
+        <script src="/d.js" type="module"></script>
+    choices:
+      - '`b.js` and `d.js`'
+      - '`b.js` and `c.js`'
+      - '`a.js` and `b.js`'
+      - All four
+    answer: 0
+    explanation: |
+      `defer` and module scripts download in parallel and run after parsing, in order. `a.js` blocks
+      the parser, and `c.js` runs whenever it arrives.
+
+  - id: async-analytics
+    type: single
+    difficulty: apply
+    source: what-blocks-the-first-render
+    prompt: An analytics script doesn't depend on any other script, and nothing depends on it. Which attribute fits?
+    choices:
+      - '`async`'
+      - No attribute, in the `<head>`
+      - '`defer`, because it must run in order'
+      - '`type="text/plain"`'
+    answer: 0
+    explanation: |
+      `async` downloads without blocking and runs whenever ready. That's fine for independent
+      scripts, and a bad idea for app code that depends on order.
+
+  - id: css-blocking
+    type: single
+    difficulty: apply
+    source: what-blocks-the-first-render
+    prompt: The HTML arrives fast, but the screen stays blank until a large stylesheet finishes downloading. Why?
+    choices:
+      - CSS is render-blocking, so the browser won't paint until it has the styles
+      - The HTML parser can't start before the CSS arrives
+      - Images block the render too
+      - The browser is waiting for all fonts
+    answer: 0
+    explanation: |
+      The browser waits so the page doesn't flash without styles. Keep critical CSS small and load the
+      rest later.
+
+  - id: compositor-only
+    type: multi
+    difficulty: apply
+    source: layout-paint-and-composite-costs
+    prompt: Which property changes usually need only the composite step, not layout or paint? Select all that apply.
+    choices:
+      - '`transform`'
+      - '`opacity`'
+      - '`width`'
+      - '`background-color`'
+      - '`top`'
+    answer: [0, 1]
+    explanation: |
+      `width` and `top` need layout, paint and composite. `background-color` needs paint. Only
+      `transform` and `opacity` can be handled by the GPU alone.
+
+  - id: thrashing-fix
+    type: single
+    difficulty: apply
+    source: layout-thrashing
+    prompt: Why is this loop slow with 500 boxes, and what is the fix?
+    code:
+      lang: javascript
+      text: |
+        for (const box of boxes) {
+          box.style.height = `${box.offsetWidth * 0.5}px`
+        }
+    choices:
+      - Each `offsetWidth` read after a style write forces a fresh layout; read all widths first, then write all heights
+      - Template strings are slow; use string concatenation
+      - '`for...of` is slower than `forEach`'
+      - '`style.height` only works on visible elements'
+    answer: 0
+    explanation: |
+      This is layout thrashing: hundreds of forced layouts in one task. Batching reads and writes
+      needs only one.
+
+  - id: hidden-class
+    type: single
+    difficulty: apply
+    source: v8-the-javascript-engine
+    prompt: Why can this hot code run slower than it should in V8?
+    code:
+      lang: javascript
+      text: |
+        function makePoint(x, y, withLabel) {
+          const p = {}
+          if (withLabel) p.label = 'P'
+          p.x = x
+          p.y = y
+          return p
+        }
+    choices:
+      - Points get properties in different orders, so they have different hidden classes and property access is less optimised
+      - Objects created inside functions are always slow
+      - '`if` statements stop V8 from compiling the function'
+      - V8 can't optimise functions with three parameters
+    answer: 0
+    explanation: |
+      V8 shares a hidden class between objects with the same properties added in the same order.
+      Create every point with the same shape, for example `{ label, x, y }` with `label` set to
+      `null` when unused.
+
+  - id: deoptimise
+    type: single
+    difficulty: apply
+    source: v8-the-javascript-engine
+    prompt: A hot function has always received numbers. Then it is called with strings. What does V8 do?
+    choices:
+      - Deoptimises it, going back to slower code, because an assumption of the optimised code broke
+      - Throws a TypeError
+      - Converts the strings to numbers
+      - Ignores the new type
+    answer: 0
+    explanation: |
+      Optimised code is built on what V8 has seen. Keeping types and shapes stable in hot paths lets
+      it stay fast.
+
+  - id: listener-leak
+    type: single
+    difficulty: apply
+    source: memory-leaks-in-single-page-apps
+    prompt: Memory grows each time a user opens and closes this panel. Why?
+    code:
+      lang: jsx
+      text: |
+        useEffect(() => {
+          const onResize = () => setWidth(window.innerWidth)
+          window.addEventListener('resize', onResize)
+        }, [])
+    choices:
+      - The effect never removes the listener, so every closed panel stays reachable; return a cleanup that calls `removeEventListener`
+      - '`setWidth` creates a new array every time'
+      - '`window.innerWidth` leaks memory'
+      - Effects with an empty array never run
+    answer: 0
+    explanation: |
+      The listener closes over the component's state, so the garbage collector can't free it.
+      Removing it in the cleanup ends the leak.
+
+  - id: detached-nodes
+    type: single
+    difficulty: apply
+    source: memory-leaks-in-single-page-apps
+    prompt: Comparing heap snapshots shows thousands of "Detached" `<li>` elements after scrolling a list several times. What does that mean?
+    choices:
+      - Elements were removed from the page but JavaScript still holds references to them
+      - The list is using too much CSS
+      - The browser is caching the elements on purpose
+      - The snapshots were taken too quickly
+    answer: 0
+    explanation: |
+      Something, like a cache, an array or a listener, keeps the removed nodes reachable. Find the
+      retainer in the snapshot and release the reference.
+
+  - id: token-storage
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: Where should a web app keep its session token?
+    choices:
+      - In an `HttpOnly`, `Secure` cookie that JavaScript can't read
+      - In `localStorage`, so it survives reloads
+      - In `sessionStorage`
+      - In a global JavaScript variable
+    answer: 0
+    explanation: |
+      Any script on the page, including an injected one, can read `localStorage`. An `HttpOnly`
+      cookie is out of reach for JavaScript.
+
+  - id: indexeddb-offline
+    type: single
+    difficulty: apply
+    source: storage-in-the-browser
+    prompt: An app must keep thousands of structured records offline and query them by date, without freezing the page. Which storage fits?
+    choices:
+      - IndexedDB
+      - '`localStorage`'
+      - Cookies
+      - '`sessionStorage`'
+    answer: 0
+    explanation: |
+      IndexedDB is async, holds large structured data with indexes, and works in workers.
+      `localStorage` is small, string-only and blocks the main thread.
+
+  - id: service-worker-offline
+    type: single
+    difficulty: apply
+    source: workers
+    prompt: You want the app shell to load even when the user is offline. Which browser feature handles that?
+    choices:
+      - A service worker that answers requests from the Cache API
+      - A Web Worker
+      - A Shared Worker
+      - '`localStorage`'
+    answer: 0
+    explanation: |
+      A service worker sits between the page and the network, like a proxy you program. Web Workers
+      are for heavy calculation and can't intercept requests.
+
+  - id: interview-memory-leak
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you find a memory leak in a single-page app?" Which answer is strongest?'
+    choices:
+      - Repeat the suspected action several times, compare heap snapshots in the Memory panel, and look for objects that keep growing; typical causes are listeners or timers never removed, detached DOM nodes and unbounded caches, often a missing effect cleanup in React
+      - Reload the page every few minutes
+      - Increase the browser's memory limit
+      - Use `delete` on every object after use
+    answer: 0
+    explanation: |
+      The strong answer gives a repeatable method and the usual suspects.
+
+  - id: head-scripts
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'The page''s `<head>` has five plain `<script src>` tags. The network waterfall shows the HTML parsing stopping several times, and the first render is late. What is the best fix?'
+    choices:
+      - Add `defer` (or use `type="module"`) so the scripts download in parallel and run after parsing
+      - Move the CSS to the bottom of the page
+      - Combine the scripts with `async` so they run in any order
+      - Add more preload hints for the HTML
+    answer: 0
+    explanation: |
+      Each plain script stops the parser until it downloads and runs. `async` would also unblock, but
+      can break scripts that depend on order.
+
+  - id: busy-thread-animation
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A spinner animated with `top` freezes while a heavy calculation runs. The same spinner with `transform` keeps moving. Why?
+    choices:
+      - '`top` needs layout on the busy main thread, while a `transform` animation can run on the compositor thread'
+      - '`transform` animations use less memory'
+      - The heavy calculation pauses only properties named `top`
+      - '`transform` makes the calculation faster'
+    answer: 0
+    explanation: |
+      Compositor animations don't wait for the main thread. The real fix for the calculation is still
+      to split it or move it to a worker.
+
+  - id: bfcache-miss
+    type: single
+    difficulty: analyse
+    source: browser-caching
+    prompt: On most sites the back button shows the previous page instantly, but on yours it reloads. The page has an `unload` handler. What is going on?
+    choices:
+      - The `unload` handler can stop the page from entering the back/forward cache; use `pagehide` or `visibilitychange` instead
+      - The HTTP cache is turned off
+      - The back button always reloads single-page apps
+      - The `ETag` header is missing
+    answer: 0
+    explanation: |
+      The bfcache keeps the whole page in memory. Some handlers and open connections make the browser
+      skip it, and users pay with a full reload.
+
+  - id: interview-url-enter
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What happens between typing a URL and seeing the page?" Which answer is strongest?'
+    choices:
+      - DNS lookup, TCP and TLS connection, HTTP request; the HTML is parsed into the DOM and the CSS into the CSSOM while other resources start downloading; then style, layout, paint, and the GPU composites the layers into a frame
+      - The browser downloads the page and shows it
+      - The server sends an image of the page
+      - JavaScript builds the page from scratch every time
+    answer: 0
+    explanation: |
+      The strong answer covers both the network part and the rendering pipeline, in the right order.
+
+  - id: interview-defer-async
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between `defer` and `async`?" Which answer is strongest?'
+    choices:
+      - Both download without blocking the parser; `defer` runs after parsing and keeps order, `async` runs as soon as it arrives in any order; I use `defer` or modules for app code and `async` only for independent scripts like analytics
+      - '`async` is newer and always better'
+      - '`defer` delays the script by a few seconds'
+      - They are the same in modern browsers
+    answer: 0
+    explanation: |
+      The strong answer compares when each runs, whether order is kept, and when to choose which.
