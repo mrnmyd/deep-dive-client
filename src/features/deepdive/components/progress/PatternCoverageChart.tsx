@@ -30,7 +30,7 @@ export function PatternCoverageChart({ progress }: { progress: ProblemProgressMa
             Solve a problem to populate the patterns chart.
           </p>
         )}
-        <div className="h-72">
+        <div style={{ height: Math.max(288, data.length * 24) }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={data}

@@ -21,7 +21,7 @@ const problem = (
   insight: `${insight} LeetCode #${leetcodeNumber}.`,
 })
 
-export const problems: Problem[] = [
+const problemList: Problem[] = [
   problem(
     'prob_two_sum',
     'Two Sum',
@@ -297,4 +297,504 @@ export const problems: Problem[] = [
     'topic_search_sort',
     'Store timestamps sorted per key and binary search floor.'
   ),
+  problem(
+    'prob_max_subarray',
+    'Maximum Subarray',
+    'Medium',
+    'Kadane',
+    1,
+    53,
+    'maximum-subarray',
+    'topic_arrays_kadane',
+    'Extend the run or restart at the current value.'
+  ),
+  problem(
+    'prob_majority_element',
+    'Majority Element',
+    'Easy',
+    'Boyer-Moore Voting',
+    1,
+    169,
+    'majority-element',
+    'topic_arrays_kadane',
+    'Pairs of different values cancel out; the majority survives.'
+  ),
+  problem(
+    'prob_sort_colors',
+    'Sort Colors',
+    'Medium',
+    'Dutch National Flag',
+    2,
+    75,
+    'sort-colors',
+    'topic_arrays_kadane',
+    'Do not move mid after swapping with high.'
+  ),
+  problem(
+    'prob_first_last_position',
+    'Find First and Last Position of Element in Sorted Array',
+    'Medium',
+    'Lower Bound',
+    4,
+    34,
+    'find-first-and-last-position-of-element-in-sorted-array',
+    'topic_search_sort',
+    'Two lower-bound searches: for target and for target + 1.'
+  ),
+  problem(
+    'prob_split_array_largest_sum',
+    'Split Array Largest Sum',
+    'Hard',
+    'Search on Answer',
+    4,
+    410,
+    'split-array-largest-sum',
+    'topic_search_sort',
+    'Binary search the largest sum; check it greedily.'
+  ),
+  problem(
+    'prob_reverse_linked_list',
+    'Reverse Linked List',
+    'Easy',
+    'In-place Reversal',
+    5,
+    206,
+    'reverse-linked-list',
+    'topic_linked_lists',
+    'Save next before you rewire curr.next.'
+  ),
+  problem(
+    'prob_merge_two_lists',
+    'Merge Two Sorted Lists',
+    'Easy',
+    'Dummy Node',
+    5,
+    21,
+    'merge-two-sorted-lists',
+    'topic_linked_lists',
+    'A dummy head removes the empty-list special case.'
+  ),
+  problem(
+    'prob_linked_list_cycle',
+    'Linked List Cycle',
+    'Easy',
+    'Fast & Slow',
+    5,
+    141,
+    'linked-list-cycle',
+    'topic_linked_lists',
+    'Fast gains one step per turn, so they must meet in a cycle.'
+  ),
+  problem(
+    'prob_remove_nth_from_end',
+    'Remove Nth Node From End of List',
+    'Medium',
+    'Fast & Slow',
+    5,
+    19,
+    'remove-nth-node-from-end-of-list',
+    'topic_linked_lists',
+    'Move one pointer n steps ahead, then move both.'
+  ),
+  problem(
+    'prob_lru_cache',
+    'LRU Cache',
+    'Medium',
+    'HashMap + Linked List',
+    5,
+    146,
+    'lru-cache',
+    'topic_linked_lists',
+    'The map finds the node; the list keeps the order of use.'
+  ),
+  problem(
+    'prob_valid_parentheses',
+    'Valid Parentheses',
+    'Easy',
+    'Stack',
+    5,
+    20,
+    'valid-parentheses',
+    'topic_stacks',
+    'Push the expected closer; match it on the way out.'
+  ),
+  problem(
+    'prob_min_stack',
+    'Min Stack',
+    'Medium',
+    'Min-Stack',
+    5,
+    155,
+    'min-stack',
+    'topic_stacks',
+    'Store the minimum so far with every entry.'
+  ),
+  problem(
+    'prob_daily_temperatures',
+    'Daily Temperatures',
+    'Medium',
+    'Monotonic Stack',
+    5,
+    739,
+    'daily-temperatures',
+    'topic_stacks',
+    'Store indexes; a warmer day resolves everything it pops.'
+  ),
+  problem(
+    'prob_largest_rectangle',
+    'Largest Rectangle in Histogram',
+    'Hard',
+    'Monotonic Stack',
+    5,
+    84,
+    'largest-rectangle-in-histogram',
+    'topic_stacks',
+    'When a bar is popped, its left and right limits are known.'
+  ),
+  problem(
+    'prob_queue_using_stacks',
+    'Implement Queue using Stacks',
+    'Easy',
+    'Two Stacks',
+    6,
+    232,
+    'implement-queue-using-stacks',
+    'topic_queues',
+    'Refill the out stack only when it is empty.'
+  ),
+  problem(
+    'prob_sliding_window_max',
+    'Sliding Window Maximum',
+    'Hard',
+    'Monotonic Deque',
+    6,
+    239,
+    'sliding-window-maximum',
+    'topic_queues',
+    'Keep indexes with decreasing values; the front is the max.'
+  ),
+  problem(
+    'prob_kth_largest',
+    'Kth Largest Element in an Array',
+    'Medium',
+    'Top-K Heap',
+    6,
+    215,
+    'kth-largest-element-in-an-array',
+    'topic_heaps',
+    'A min-heap of size k keeps the k largest.'
+  ),
+  problem(
+    'prob_top_k_frequent',
+    'Top K Frequent Elements',
+    'Medium',
+    'Top-K Heap',
+    6,
+    347,
+    'top-k-frequent-elements',
+    'topic_heaps',
+    'Count first, then keep a size-k heap by count.'
+  ),
+  problem(
+    'prob_merge_k_lists',
+    'Merge k Sorted Lists',
+    'Hard',
+    'K-way Merge',
+    6,
+    23,
+    'merge-k-sorted-lists',
+    'topic_heaps',
+    'A heap holds the current head of each list.'
+  ),
+  problem(
+    'prob_median_stream',
+    'Find Median from Data Stream',
+    'Hard',
+    'Two Heaps',
+    6,
+    295,
+    'find-median-from-data-stream',
+    'topic_heaps',
+    'Max-heap for the low half, min-heap for the high half.'
+  ),
+  problem(
+    'prob_max_depth_tree',
+    'Maximum Depth of Binary Tree',
+    'Easy',
+    'Tree DFS',
+    7,
+    104,
+    'maximum-depth-of-binary-tree',
+    'topic_trees',
+    'Depth is one plus the deeper child.'
+  ),
+  problem(
+    'prob_level_order',
+    'Binary Tree Level Order Traversal',
+    'Medium',
+    'Tree BFS',
+    7,
+    102,
+    'binary-tree-level-order-traversal',
+    'topic_trees',
+    'Read the queue size to process one level at a time.'
+  ),
+  problem(
+    'prob_validate_bst',
+    'Validate Binary Search Tree',
+    'Medium',
+    'BST',
+    7,
+    98,
+    'validate-binary-search-tree',
+    'topic_trees',
+    'Pass down the allowed range, not just the parent value.'
+  ),
+  problem(
+    'prob_lca_binary_tree',
+    'Lowest Common Ancestor of a Binary Tree',
+    'Medium',
+    'Tree DFS',
+    7,
+    236,
+    'lowest-common-ancestor-of-a-binary-tree',
+    'topic_trees',
+    'The first node with a match on both sides is the answer.'
+  ),
+  problem(
+    'prob_diameter_tree',
+    'Diameter of Binary Tree',
+    'Easy',
+    'Tree DFS',
+    7,
+    543,
+    'diameter-of-binary-tree',
+    'topic_trees',
+    'Return height; update the best path on the side.'
+  ),
+  problem(
+    'prob_implement_trie',
+    'Implement Trie (Prefix Tree)',
+    'Medium',
+    'Trie',
+    7,
+    208,
+    'implement-trie-prefix-tree',
+    'topic_trees',
+    'One shared walk serves both search and startsWith.'
+  ),
+  problem(
+    'prob_number_of_islands',
+    'Number of Islands',
+    'Medium',
+    'Grid DFS',
+    8,
+    200,
+    'number-of-islands',
+    'topic_graphs',
+    'Sink each island as you count it.'
+  ),
+  problem(
+    'prob_rotting_oranges',
+    'Rotting Oranges',
+    'Medium',
+    'Multi-source BFS',
+    8,
+    994,
+    'rotting-oranges',
+    'topic_graphs',
+    'Start BFS from every rotten orange at once.'
+  ),
+  problem(
+    'prob_course_schedule',
+    'Course Schedule',
+    'Medium',
+    'Topological Sort',
+    8,
+    207,
+    'course-schedule',
+    'topic_graphs',
+    'If Kahn cannot process every course, there is a cycle.'
+  ),
+  problem(
+    'prob_network_delay',
+    'Network Delay Time',
+    'Medium',
+    'Dijkstra',
+    8,
+    743,
+    'network-delay-time',
+    'topic_graphs',
+    'Skip stale heap entries; the answer is the largest distance.'
+  ),
+  problem(
+    'prob_min_cost_connect_points',
+    'Min Cost to Connect All Points',
+    'Medium',
+    'Minimum Spanning Tree',
+    8,
+    1584,
+    'min-cost-to-connect-all-points',
+    'topic_graphs',
+    'Prim on a dense graph; no need to build every edge.'
+  ),
+  problem(
+    'prob_subsets',
+    'Subsets',
+    'Medium',
+    'Backtracking',
+    9,
+    78,
+    'subsets',
+    'topic_backtracking',
+    'Record the path at every node, not only at leaves.'
+  ),
+  problem(
+    'prob_permutations',
+    'Permutations',
+    'Medium',
+    'Backtracking',
+    9,
+    46,
+    'permutations',
+    'topic_backtracking',
+    'A used array tracks which items are in the path.'
+  ),
+  problem(
+    'prob_combination_sum',
+    'Combination Sum',
+    'Medium',
+    'Backtracking',
+    9,
+    39,
+    'combination-sum',
+    'topic_backtracking',
+    'Recurse with i, not i + 1, to allow reuse.'
+  ),
+  problem(
+    'prob_n_queens',
+    'N-Queens',
+    'Hard',
+    'Backtracking',
+    9,
+    51,
+    'n-queens',
+    'topic_backtracking',
+    'Track columns and both diagonals for O(1) checks.'
+  ),
+  problem(
+    'prob_jump_game_ii',
+    'Jump Game II',
+    'Medium',
+    'Greedy',
+    9,
+    45,
+    'jump-game-ii',
+    'topic_greedy',
+    'Each jump covers a level; count levels like BFS.'
+  ),
+  problem(
+    'prob_merge_intervals',
+    'Merge Intervals',
+    'Medium',
+    'Intervals',
+    9,
+    56,
+    'merge-intervals',
+    'topic_greedy',
+    'Sort by start; extend the current range while they overlap.'
+  ),
+  problem(
+    'prob_non_overlapping_intervals',
+    'Non-overlapping Intervals',
+    'Medium',
+    'Intervals',
+    9,
+    435,
+    'non-overlapping-intervals',
+    'topic_greedy',
+    'Sort by end; keep every interval that fits.'
+  ),
+  problem(
+    'prob_gas_station',
+    'Gas Station',
+    'Medium',
+    'Greedy',
+    9,
+    134,
+    'gas-station',
+    'topic_greedy',
+    'When the tank goes negative, start after that station.'
+  ),
+  problem(
+    'prob_house_robber',
+    'House Robber',
+    'Medium',
+    '1D DP',
+    10,
+    198,
+    'house-robber',
+    'topic_dynamic_programming',
+    'Rob this house plus dp[i-2], or skip it.'
+  ),
+  problem(
+    'prob_coin_change',
+    'Coin Change',
+    'Medium',
+    'Unbounded Knapsack',
+    10,
+    322,
+    'coin-change',
+    'topic_dynamic_programming',
+    'Greedy fails; build fewest coins for every amount.'
+  ),
+  problem(
+    'prob_lis',
+    'Longest Increasing Subsequence',
+    'Medium',
+    'DP + Binary Search',
+    10,
+    300,
+    'longest-increasing-subsequence',
+    'topic_dynamic_programming',
+    'Keep the smallest tail for each length.'
+  ),
+  problem(
+    'prob_lcs',
+    'Longest Common Subsequence',
+    'Medium',
+    '2D DP',
+    10,
+    1143,
+    'longest-common-subsequence',
+    'topic_dynamic_programming',
+    'Match takes the diagonal; else the best of up or left.'
+  ),
+  problem(
+    'prob_edit_distance',
+    'Edit Distance',
+    'Medium',
+    '2D DP',
+    10,
+    72,
+    'edit-distance',
+    'topic_dynamic_programming',
+    'Replace, delete and insert are the three neighbour cells.'
+  ),
+  problem(
+    'prob_partition_equal_subset',
+    'Partition Equal Subset Sum',
+    'Medium',
+    '0/1 Knapsack',
+    10,
+    416,
+    'partition-equal-subset-sum',
+    'topic_dynamic_programming',
+    'Target half the sum; loop capacity downward.'
+  ),
 ]
+
+// Stable sort keeps the listed order within each week.
+export const problems: Problem[] = [...problemList].sort((a, b) => a.week - b.week)
+
+export const problemWeeks: number[] = [...new Set(problems.map((p) => p.week))]

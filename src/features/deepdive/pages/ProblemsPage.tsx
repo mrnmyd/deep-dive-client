@@ -6,6 +6,7 @@ import { useProblemTracker } from '@/features/deepdive/hooks/useDeepDive'
 import type { ProblemStatus } from '@/features/deepdive/types/deepdive.types'
 import { PageHeader, ProgressBar, StatusBadge } from '@/features/deepdive/components/ui-helpers'
 import { problemTone } from '@/features/deepdive/utils/status-styles'
+import { problemWeeks } from '@/features/deepdive/data/problems'
 import { useMemo, useState } from 'react'
 
 const statusOptions: Array<ProblemStatus | 'all'> = [
@@ -102,10 +103,11 @@ export function ProblemsPage() {
               onChange={(event) => setWeek(event.target.value)}
             >
               <option value="all">All weeks</option>
-              <option value="1">Week 1</option>
-              <option value="2">Week 2</option>
-              <option value="3">Week 3</option>
-              <option value="4">Week 4</option>
+              {problemWeeks.map((w) => (
+                <option key={w} value={String(w)}>
+                  Week {w}
+                </option>
+              ))}
             </select>
           </div>
 
