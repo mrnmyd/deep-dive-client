@@ -60,7 +60,7 @@ Questions will be written from these pages, so the pages must be right first (Qu
 ### 1C. Coverage decisions
 
 - [x] Paper 7 (Systems Fundamentals) has one topic. **Decided:** it stays at one topic.
-- [x] The problem bank has 25 problems, all linked to 4 DSA topics. **Decided:** add about 40 problems, for DSA tier 1–2 topics only. Done with the DSA batch in 1D.
+- [x] The problem bank has 25 problems, all linked to 4 DSA topics. **Decided:** add about 40 problems, for DSA tier 1–2 topics only. Done with the DSA batch in 1D: 45 added, 70 in total.
 
 ### 1D. New pages and the Content_Style pass
 
@@ -87,7 +87,7 @@ Batches, in path order:
 | System Design                            | 17 core (3 new)                   | [x]    |
 | Senior Skills                            | 6 (1 new)                         | [x]    |
 | DevOps/Cloud/AI and Systems Fundamentals | 6                                 | [x]    |
-| DSA, tiers 1–2                           | 11, plus about 40 new problems    | [ ]    |
+| DSA, tiers 1–2                           | 11, plus about 40 new problems    | [x]    |
 | Optional topics                          | 8                                 | [ ]    |
 
 After each batch: every diagram parses, code fences balance, every page has the five fixed sections, and lint, typecheck and build pass.
