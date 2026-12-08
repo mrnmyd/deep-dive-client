@@ -1,119 +1,108 @@
 # Graphs: BFS, DFS, cycles, shortest paths, MST, topological sort
 
-A graph is a set of nodes (vertices) connected by edges. Trees are a special case of graphs. Almost any system with relationships — friendships, dependencies, road networks, web pages, package versions — is a graph.
+## In one line
 
-Before solving any graph problem, **clarify the four properties**: directed or undirected? Weighted or unweighted? Cycles allowed? Connected or disconnected?
+A graph is a set of nodes connected by edges. Most graph problems need the right traversal (BFS or DFS). Some also need an extra tool: a priority queue, in-degree counts or union-find.
+
+## Why interviewers ask this
+
+- Many real problems are graphs: service dependencies, build order, maps, social networks and grids.
+- Graph problems test if you can model the problem first: what is a node, what is an edge, and is there a weight?
+- Classic algorithms like Dijkstra and topological sort are common at mid and senior level.
+
+## First, describe the graph
+
+Before you choose an algorithm, answer four questions:
+
+| Question                 | Why it matters                                            |
+| ------------------------ | --------------------------------------------------------- |
+| Directed or undirected?  | Cycle detection and topological sort differ.              |
+| Weighted or unweighted?  | Unweighted: BFS. Weighted: Dijkstra or others.            |
+| Can weights be negative? | Dijkstra fails; use Bellman-Ford.                         |
+| Connected?               | You may need to start a search from every unvisited node. |
 
 ```mermaid
 flowchart LR
-  subgraph "Undirected"
-    A1((1)) --- A2((2))
-    A2 --- A3((3))
-    A1 --- A3
+  subgraph Undirected
+    A1((1)) --- A2((2)) --- A3((3))
   end
-  subgraph "Directed"
-    B1((1)) --> B2((2))
-    B2 --> B3((3))
-    B3 --> B1
+  subgraph Directed
+    B1((1)) --> B2((2)) --> B3((3))
   end
-  subgraph "Weighted"
-    C1((A)) -- "5" --> C2((B))
-    C2 -- "3" --> C3((C))
-    C1 -- "10" --> C3
+  subgraph Weighted
+    C1((A)) -->|5| C2((B)) -->|3| C3((C))
+    C1 -->|10| C3
   end
 ```
 
-## Representations
+## Storing a graph
 
-| Format           | Memory     | Edge lookup | Best for                               |
-| ---------------- | ---------- | ----------- | -------------------------------------- |
-| Adjacency list   | `O(V + E)` | `O(degree)` | Sparse graphs (most real ones)         |
-| Adjacency matrix | `O(V²)`    | `O(1)`      | Dense graphs, frequent edge queries    |
-| Edge list        | `O(E)`     | `O(E)`      | MST algorithms (Kruskal), input format |
+| Format           | Memory   | Check one edge | Good for                                  |
+| ---------------- | -------- | -------------- | ----------------------------------------- |
+| Adjacency list   | O(V + E) | O(degree)      | Most graphs, which are sparse             |
+| Adjacency matrix | O(V²)    | O(1)           | Small, dense graphs                       |
+| Edge list        | O(E)     | O(E)           | Kruskal's algorithm; often the input form |
 
-```java
-Map<Integer, List<int[]>> adj = new HashMap<>();  // node → [(neighbor, weight)]
-```
-
-## BFS — shortest path in unweighted graphs
-
-BFS visits nodes in order of distance from the source. The queue holds the **frontier** — discovered but not yet expanded.
+`V` is the number of nodes (vertices) and `E` is the number of edges.
 
 ```java
-int shortestPath(Map<Integer, List<Integer>> graph, int start, int target) {
-    Set<Integer> visited = new HashSet<>();
-    Deque<int[]> queue = new ArrayDeque<>();  // [node, distance]
-    queue.offer(new int[] { start, 0 });
-    visited.add(start);
-    while (!queue.isEmpty()) {
-        int[] curr = queue.poll();
-        if (curr[0] == target) return curr[1];
-        for (int next : graph.getOrDefault(curr[0], List.of())) {
-            if (visited.add(next)) queue.offer(new int[] { next, curr[1] + 1 });
-        }
+// Build an adjacency list from an undirected edge list
+List<List<Integer>> build(int n, int[][] edges) {
+    List<List<Integer>> adj = new ArrayList<>();
+    for (int i = 0; i < n; i++) adj.add(new ArrayList<>());
+    for (int[] e : edges) {
+        adj.get(e[0]).add(e[1]);
+        adj.get(e[1]).add(e[0]);   // undirected: add both directions
     }
-    return -1;
+    return adj;
 }
 ```
 
-The crucial detail: **mark visited the moment you enqueue**, not when you dequeue. Otherwise the same node enters the queue many times.
+### Grids are graphs
 
-## DFS — exhaustive search
-
-DFS goes deep before going wide. Recursive form is shorter; iterative form avoids stack overflow on huge graphs.
+In a grid problem, each cell is a node. Its neighbours are the cells up, down, left and right. You do not need to build an adjacency list; loop over the four directions instead.
 
 ```java
-void dfs(int node, Map<Integer, List<Integer>> graph, Set<Integer> visited) {
-    if (!visited.add(node)) return;
-    process(node);
-    for (int next : graph.getOrDefault(node, List.of())) {
-        dfs(next, graph, visited);
-    }
+// Count islands: DFS from each unvisited land cell
+int numIslands(char[][] g) {
+    int count = 0;
+    for (int r = 0; r < g.length; r++)
+        for (int c = 0; c < g[0].length; c++)
+            if (g[r][c] == '1') { sink(g, r, c); count++; }
+    return count;
+}
+
+void sink(char[][] g, int r, int c) {
+    if (r < 0 || c < 0 || r >= g.length || c >= g[0].length || g[r][c] != '1') return;
+    g[r][c] = '0';   // mark as visited
+    sink(g, r + 1, c); sink(g, r - 1, c); sink(g, r, c + 1); sink(g, r, c - 1);
 }
 ```
 
-DFS counts connected components, finds bridges/articulation points, builds spanning trees, and powers backtracking searches.
+For very large grids, recursion can overflow the stack. Use BFS with a queue instead.
 
-## Cycle detection
+## BFS and DFS
 
-**Undirected graph**: cycle exists if DFS finds a visited neighbor that is **not the parent** on the current path.
-
-**Directed graph**: track three states — `WHITE` (unseen), `GRAY` (on current DFS path), `BLACK` (fully explored). A back edge to a `GRAY` node is a cycle.
-
-```java
-enum Color { WHITE, GRAY, BLACK }
-
-boolean hasCycle(int node, Map<Integer, List<Integer>> graph, Color[] color) {
-    color[node] = Color.GRAY;
-    for (int next : graph.getOrDefault(node, List.of())) {
-        if (color[next] == Color.GRAY) return true;          // back edge → cycle
-        if (color[next] == Color.WHITE && hasCycle(next, graph, color)) return true;
-    }
-    color[node] = Color.BLACK;
-    return false;
-}
-```
-
-## Dijkstra — shortest path with non-negative weights
-
-Use a min-priority-queue keyed by tentative distance. At each step, extract the closest unvisited node and relax its outgoing edges.
+| Need                                    | Use        |
+| --------------------------------------- | ---------- |
+| Shortest path when every edge costs 1   | BFS        |
+| Visit everything, count components      | BFS or DFS |
+| Detect cycles, topological order by DFS | DFS        |
+| Explore all paths (backtracking)        | DFS        |
 
 ```java
-int[] dijkstra(int n, List<int[]>[] graph, int start) {
-    int[] dist = new int[n];
-    Arrays.fill(dist, Integer.MAX_VALUE);
+// BFS: shortest number of edges from start to every node
+int[] bfs(List<List<Integer>> adj, int start) {
+    int[] dist = new int[adj.size()];
+    Arrays.fill(dist, -1);
     dist[start] = 0;
-    PriorityQueue<int[]> pq = new PriorityQueue<>((a, b) -> a[1] - b[1]);  // [node, dist]
-    pq.offer(new int[] { start, 0 });
-    while (!pq.isEmpty()) {
-        int[] curr = pq.poll();
-        int u = curr[0], d = curr[1];
-        if (d > dist[u]) continue;  // stale entry — already relaxed via shorter path
-        for (int[] edge : graph[u]) {
-            int v = edge[0], w = edge[1];
-            if (dist[u] + w < dist[v]) {
-                dist[v] = dist[u] + w;
-                pq.offer(new int[] { v, dist[v] });
+    Deque<Integer> queue = new ArrayDeque<>(List.of(start));
+    while (!queue.isEmpty()) {
+        int u = queue.poll();
+        for (int v : adj.get(u)) {
+            if (dist[v] == -1) {          // mark when added to the queue
+                dist[v] = dist[u] + 1;
+                queue.offer(v);
             }
         }
     }
@@ -121,95 +110,179 @@ int[] dijkstra(int n, List<int[]>[] graph, int start) {
 }
 ```
 
-Time: `O((V + E) log V)`. Fails on negative edges — the `pq` can give a "wrong winner" if a longer path with negative weights would beat it later.
+Both BFS and DFS run in O(V + E) time.
 
-For **negative edges**, use Bellman-Ford (`O(V * E)`). Bellman-Ford also detects negative cycles: a `V`-th pass that still relaxes some edge means a negative cycle exists.
+## Cycle detection
 
-For **all-pairs shortest paths**, use Floyd-Warshall (`O(V³)`).
+**Undirected graph:** during DFS, a visited neighbour that is not the node you came from means a cycle. Union-find also works: an edge whose two ends are already connected makes a cycle.
 
-## Minimum Spanning Tree (MST)
+**Directed graph:** use three colours.
 
-A spanning tree connects all `V` vertices using `V - 1` edges. The **minimum** spanning tree minimises total edge weight. Two algorithms:
+- **White:** not visited yet.
+- **Grey:** on the current DFS path.
+- **Black:** finished; all its descendants are done.
 
-**Kruskal** — sort edges by weight, take each if it does not form a cycle (use union-find to check).
+An edge to a grey node goes back up the current path, so it closes a cycle.
 
 ```java
-int kruskal(int n, int[][] edges) {  // edges = [u, v, weight]
-    Arrays.sort(edges, (a, b) -> a[2] - b[2]);
-    int[] parent = new int[n];
-    for (int i = 0; i < n; i++) parent[i] = i;
-    int total = 0, count = 0;
-    for (int[] e : edges) {
-        int ru = find(parent, e[0]), rv = find(parent, e[1]);
-        if (ru != rv) {
-            parent[ru] = rv;
-            total += e[2];
-            if (++count == n - 1) break;
-        }
+// Directed cycle check: 0 = white, 1 = grey, 2 = black
+boolean hasCycle(int u, List<List<Integer>> adj, int[] color) {
+    color[u] = 1;
+    for (int v : adj.get(u)) {
+        if (color[v] == 1) return true;                        // back edge
+        if (color[v] == 0 && hasCycle(v, adj, color)) return true;
     }
-    return total;
+    color[u] = 2;
+    return false;
 }
 ```
 
-**Prim** — grow from one vertex, always adding the cheapest edge that reaches a new vertex (priority queue).
+Call it from every white node, because the graph may not be connected.
 
-| Choose  | When                                  |
-| ------- | ------------------------------------- |
-| Kruskal | Edge list given, sparse graph         |
-| Prim    | Adjacency representation, dense graph |
+## Topological sort
 
-## Topological sort — order a DAG
+A **topological order** lists the nodes so that every edge goes from an earlier node to a later one. It exists only for a **DAG** (directed acyclic graph). Uses include build order, course prerequisites and task scheduling.
 
-A topological sort orders nodes so every edge points from earlier to later. Only works on **directed acyclic graphs** (DAGs). Used for build dependencies, course prerequisites, package install order.
-
-**Kahn's algorithm** (BFS-based, easy to explain):
+**Kahn's algorithm** repeatedly takes nodes that have no remaining incoming edges.
 
 ```java
-int[] topoSort(int n, List<List<Integer>> graph) {
-    int[] indegree = new int[n];
-    for (List<Integer> row : graph) for (int v : row) indegree[v]++;
+// Kahn's algorithm: returns an order, or an empty list if there is a cycle
+List<Integer> topoSort(int n, List<List<Integer>> adj) {
+    int[] inDegree = new int[n];
+    for (List<Integer> out : adj) for (int v : out) inDegree[v]++;
     Deque<Integer> queue = new ArrayDeque<>();
-    for (int i = 0; i < n; i++) if (indegree[i] == 0) queue.offer(i);
-    int[] order = new int[n];
-    int idx = 0;
+    for (int i = 0; i < n; i++) if (inDegree[i] == 0) queue.offer(i);
+    List<Integer> order = new ArrayList<>();
     while (!queue.isEmpty()) {
         int u = queue.poll();
-        order[idx++] = u;
-        for (int v : graph.get(u)) {
-            if (--indegree[v] == 0) queue.offer(v);
+        order.add(u);
+        for (int v : adj.get(u)) {
+            if (--inDegree[v] == 0) queue.offer(v);   // all its inputs are done
         }
     }
-    if (idx != n) throw new IllegalStateException("Graph has a cycle");
-    return order;
+    return order.size() == n ? order : List.of();      // leftovers mean a cycle
 }
 ```
 
-DFS-based variant: postorder traversal, then reverse the result.
+A DFS version also works: add each node to a list when it turns black, then reverse the list.
+
+## Shortest paths
+
+| Situation                | Algorithm       | Time             |
+| ------------------------ | --------------- | ---------------- |
+| Every edge costs 1       | BFS             | O(V + E)         |
+| Edges cost 0 or 1        | 0-1 BFS (deque) | O(V + E)         |
+| Non-negative weights     | Dijkstra        | O((V + E) log V) |
+| Negative weights allowed | Bellman-Ford    | O(V × E)         |
+| All pairs, small graph   | Floyd-Warshall  | O(V³)            |
+
+### Dijkstra
+
+Dijkstra always expands the unvisited node with the smallest known distance. A min-heap gives that node quickly.
+
+```java
+// Dijkstra with a min-heap and lazy deletion; adj holds [to, weight]
+long[] dijkstra(List<List<int[]>> adj, int src) {
+    long[] dist = new long[adj.size()];
+    Arrays.fill(dist, Long.MAX_VALUE);
+    dist[src] = 0;
+    PriorityQueue<long[]> pq = new PriorityQueue<>(Comparator.comparingLong(a -> a[1]));
+    pq.offer(new long[] {src, 0});
+    while (!pq.isEmpty()) {
+        long[] top = pq.poll();
+        int u = (int) top[0];
+        if (top[1] > dist[u]) continue;   // old entry; a shorter path was found
+        for (int[] e : adj.get(u)) {
+            if (dist[u] + e[1] < dist[e[0]]) {
+                dist[e[0]] = dist[u] + e[1];
+                pq.offer(new long[] {e[0], dist[e[0]]});
+            }
+        }
+    }
+    return dist;
+}
+```
+
+**Why negative weights break it:** Dijkstra treats a node's distance as final when it leaves the heap. A negative edge found later could make that distance shorter.
+
+Bellman-Ford relaxes every edge V − 1 times instead. If a further pass still improves a distance, there is a **negative cycle**.
+
+## Minimum spanning tree (MST)
+
+A **spanning tree** connects all V nodes with V − 1 edges and no cycles. The **minimum** spanning tree has the smallest total weight. Uses include laying cable or connecting cities at the lowest cost.
+
+- **Kruskal:** sort edges by weight. Add each edge unless it would make a cycle. Union-find checks this quickly. O(E log E).
+- **Prim:** start from one node, and keep adding the cheapest edge that reaches a new node. Use a min-heap. O(E log V).
+
+```java
+// Kruskal: sort edges, join components with union-find
+long kruskal(int n, int[][] edges) {   // edge = [u, v, weight]
+    Arrays.sort(edges, Comparator.comparingInt(e -> e[2]));
+    UnionFind uf = new UnionFind(n);
+    long total = 0;
+    int used = 0;
+    for (int[] e : edges) {
+        if (uf.union(e[0], e[1])) {   // false if already connected
+            total += e[2];
+            if (++used == n - 1) break;
+        }
+    }
+    return used == n - 1 ? total : -1;   // -1: the graph is not connected
+}
+```
+
+An MST does not give shortest paths. It minimises the total cost of connecting everything, not the cost of one route.
+
+## Other patterns worth knowing
+
+- **Bipartite check:** colour nodes with two colours using BFS. If an edge joins two nodes of the same colour, the graph is not bipartite.
+- **Multi-source BFS:** start BFS from many nodes at once, like "rotting oranges" or "distance to the nearest exit".
+- **Clone a graph:** DFS or BFS with a map from each old node to its copy.
+- **Strongly connected components:** groups of nodes in a directed graph where each can reach the others. Kosaraju's and Tarjan's algorithms find them in O(V + E).
 
 ## Common mistakes
 
-- **Marking visited too late**. Marking on dequeue (instead of enqueue) duplicates queue entries and breaks BFS distance correctness.
-- **Forgetting that Dijkstra fails on negative edges**. The first time a node is extracted, you assume its distance is final. With negative edges, a later path could beat it.
-- **Treating undirected edges as one entry**. An undirected edge `(u, v)` must appear in both `adj[u]` and `adj[v]`. Forgetting this misses traversal paths.
-- **Not checking for stale entries in Dijkstra's PQ**. A node may be enqueued multiple times with different distances. Skip processing when the popped distance is greater than the recorded best.
-- **Running topological sort on a graph with cycles**. Kahn's gives a partial result (indegree never hits zero). Always check the final count equals `n`.
+- **Marking BFS nodes when you poll them.** Nodes get added many times. Mark them when you add them.
+- **Adding an undirected edge only once.** Add it to both nodes' lists.
+- **Using Dijkstra with negative weights.** It can return wrong answers. Use Bellman-Ford.
+- **Skipping the stale-entry check in Dijkstra.** It still works, but it does much more work than needed.
+- **Starting the search from only one node.** In a disconnected graph, loop over all nodes and start from each unvisited one.
+- **Comparators that subtract, like `a[1] - b[1]`.** Large distances overflow. Use `Comparator.comparingLong` or `Integer.compare`.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: BFS or DFS for finding shortest unweighted path?_
-A: BFS. It explores in order of distance, so the first time you reach the target is along a shortest path. DFS could find a longer path first.
+_Q: When do you use BFS and when DFS?_
+A: I use BFS for the shortest path when every edge has the same cost, because it visits nodes in order of distance. I use DFS for cycle detection, topological sort with finish order, and exploring all paths. For simply visiting everything, either works in O(V + E). On very deep graphs I avoid recursive DFS to prevent a stack overflow.
 
-_Q: How does Dijkstra differ from BFS?_
-A: BFS treats all edges as weight 1 and uses a FIFO queue. Dijkstra weights edges and uses a min-priority-queue ordered by tentative distance. BFS is `O(V + E)`; Dijkstra is `O((V + E) log V)`.
+_Q: How does Dijkstra's algorithm work, and what are its limits?_
+A: It keeps the best known distance to each node and a min-heap of candidates. It always expands the closest unvisited node, then tries to improve its neighbours' distances through it. This is correct only with non-negative weights, because a node's distance is treated as final when it leaves the heap. The time is O((V + E) log V) with a binary heap.
 
-_Q: How would you detect whether a graph is bipartite?_
-A: Two-color BFS or DFS. Color a node, then color its neighbors the opposite color. If a neighbor is already colored the same as the current node, the graph is not bipartite. `O(V + E)`.
+_Q: How do you find a valid build order for modules with dependencies?_
+A: I model each module as a node, with an edge from a dependency to the module that needs it. Then I run Kahn's algorithm: start with modules that have no dependencies, and when a module is done, decrease the in-degree of the modules that need it. If some modules are never processed, there is a cycle. I report those modules as the problem.
 
-_Q: Walk me through topological sort on a build graph where A depends on B and C, and B depends on C._
-A: Edges B→A, C→A, C→B. Indegrees: A=2, B=1, C=0. Queue starts with C. Process C: A→1, B→0, queue=[B]. Process B: A→0, queue=[A]. Process A: queue empty. Order: C, B, A.
+_Q: How do you detect a cycle in a directed graph?_
+A: I use DFS with three states: not visited, on the current path, and finished. If I reach a node that is on the current path, I have found a back edge, which means a cycle. Kahn's algorithm also detects it, because nodes in a cycle never reach in-degree zero. Both take O(V + E).
 
-_Q: When would you pick MST over shortest paths?_
-A: MST minimises total connectivity cost — wiring a network, building a road system. Shortest paths give the cheapest route between two specific nodes. MST contains the shortest path between two nodes only by accident; do not confuse them.
+_Q: What is the difference between a minimum spanning tree and a shortest path tree?_
+A: A minimum spanning tree connects all nodes with the lowest total edge weight. A shortest path tree gives the cheapest route from one source to each node. They can be different trees for the same graph. I use an MST for network design and shortest paths for routing.
 
-_Q: How do you find strongly connected components in a directed graph?_
-A: Two passes. First DFS records postorder finish times. Second DFS on the **reverse graph** in decreasing-finish-time order; each tree of the second DFS is one SCC. This is Kosaraju's algorithm. Tarjan's algorithm achieves the same in one pass with a stack and lowlink values.
+_Q: How do you check if a graph is bipartite?_
+A: I colour the start node, then BFS and give each neighbour the opposite colour. If I find an edge whose two ends have the same colour, the graph is not bipartite. I repeat from every uncoloured node, in case the graph is not connected. This takes O(V + E).
+
+## Words to know
+
+| Term              | Meaning                                                                   |
+| ----------------- | ------------------------------------------------------------------------- |
+| Vertex (node)     | A point in a graph.                                                       |
+| Edge              | A connection between two nodes; it can have a direction and a weight.     |
+| Adjacency list    | For each node, a list of its neighbours.                                  |
+| Sparse graph      | A graph with far fewer edges than V².                                     |
+| DAG               | A directed graph with no cycles.                                          |
+| In-degree         | The number of edges coming into a node.                                   |
+| Topological order | An order of nodes where every edge points forward.                        |
+| Relaxation        | Improving a node's best distance through a neighbour.                     |
+| Dijkstra          | Shortest paths with non-negative weights, using a min-heap.               |
+| Bellman-Ford      | Shortest paths that allow negative weights.                               |
+| Spanning tree     | A tree that connects every node of a graph.                               |
+| MST               | The spanning tree with the lowest total weight.                           |
+| Bipartite         | A graph whose nodes split into two groups with edges only between groups. |
