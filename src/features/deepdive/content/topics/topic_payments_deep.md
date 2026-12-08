@@ -1,383 +1,319 @@
 # Walkthrough: payments system (idempotency, double-charge, saga, refund, reconciliation)
 
-A payments system is the canonical "correctness over latency" design problem. **Money cannot duplicate or vanish.** Every senior engineer working in fintech, e-commerce, or SaaS will be asked to design something like this — payment authorization, subscription billing, marketplace payouts, refunds, dispute handling.
+## In one line
 
-The hard parts are **idempotency, double-charge prevention, distributed transactions, refunds, and reconciliation with external systems**. Latency targets are loose (a few seconds is fine); correctness targets are absolute.
+A payments system takes money from a customer through a payment provider, records it correctly, and handles refunds and disputes. Correctness matters more than speed: money must never be charged twice or lost.
 
-## Step 1 — Clarify requirements
+## Why interviewers ask this
 
-**Functional**:
+- Almost every product takes payments. Fintech, e-commerce and SaaS teams ask this design often.
+- It tests what happens when the network fails in the middle of a call. Idempotency and unknown states are the heart of it.
+- Seniors are expected to know the full life of a payment: retries, webhooks, refunds, reconciliation and audit.
 
-- Customer initiates payment for an order.
-- App charges via a payment processor (Stripe, Adyen, Braintree, Razorpay).
-- Handle success, failure, retries.
-- Refunds (full and partial).
-- Webhooks from processor (async events: settled, disputed, refunded).
-- Reconciliation: app's view = processor's view.
+## Requirements
 
-**Non-functional**:
+**Functional:**
 
-- **No double-charges, ever.**
-- **No silent payment loss** — if the user's card was charged, the app must know.
-- Latency: a few seconds at checkout is fine.
-- Throughput: depends on business; design for 100-1000 TPS for a typical SaaS.
-- Auditability: every state change logged; immutable audit trail.
+- Charge a customer for an order through a provider like Stripe or Adyen.
+- Full and partial refunds.
+- Receive provider events (webhooks): succeeded, refunded, disputed.
+- Reconcile our records with the provider's records every day.
 
-## Step 2 — The fundamental problem: networks lose messages
+**Non-functional:**
 
-A naive payment flow:
+- **Never charge twice** for the same order.
+- **Never lose a charge**: if the card was charged, our system must know.
+- Checkout can take a few seconds. Correctness comes before latency.
+- Every change is recorded in an audit trail.
 
-```mermaid
-sequenceDiagram
-    participant App
-    participant Processor
-    App->>Processor: POST /charge $100
-    Processor->>Processor: Charge succeeds
-    Processor-->>App: 200 OK (response lost in network)
-    Note over App: Times out, retries
-    App->>Processor: POST /charge $100 (RETRY)
-    Processor->>Processor: Charges again — DOUBLE CHARGE
-```
+## The core problem
 
-The user is charged $200. Customer support is upset. This is not a hypothetical — it happens daily without idempotency.
-
-## Step 3 — Idempotency keys
-
-Every payment request carries a **unique key** the client generates. The processor stores `(idempotency_key, response)` for at least 24 hours. Same key within window → same response, no second charge.
+The network can lose the **response**, even when the request worked.
 
 ```mermaid
 sequenceDiagram
-    participant App
-    participant Processor
-    App->>Processor: POST /charge $100 (Idempotency-Key: ord-1234)
-    Processor->>Processor: Charge $100; store (ord-1234, response)
-    Processor-->>App: 200 OK (response lost)
-    App->>Processor: POST /charge $100 (Idempotency-Key: ord-1234) RETRY
-    Processor->>Processor: Lookup ord-1234, found, return cached response
-    Processor-->>App: 200 OK (same response)
-    Note over App,Processor: No double-charge; one charge total
+  participant S as Our service
+  participant P as Provider
+  S->>P: Charge 100 EUR
+  P->>P: Card is charged
+  P--xS: 200 OK is lost on the way back
+  Note over S: Timeout. Did it work?
+  S->>P: Charge 100 EUR again
+  P->>P: Card is charged a second time
 ```
+
+After a timeout, the service does not know if the charge happened. A blind retry can charge twice. Giving up can lose a real charge.
+
+Everything in this design exists to handle that gap.
+
+## Idempotency keys
+
+An **idempotency key** is a unique id sent with a request. If the provider sees the same key again, it returns the first result and does not charge again.
+
+```mermaid
+sequenceDiagram
+  participant S as Our service
+  participant P as Provider
+  S->>P: Charge 100 EUR, key pay-123
+  P->>P: Charge, save result under pay-123
+  P--xS: Response lost
+  S->>P: Charge 100 EUR, key pay-123 (retry)
+  P-->>S: Same result as before, no new charge
+```
+
+- Create the key **once per payment attempt** and save it before the first call. Every retry of that attempt uses the same key.
+- Use a new key only for a truly new attempt, for example after the card was clearly declined and the user tries another card.
+- Stripe keeps keys for at least 24 hours. Retries must happen inside the provider's window.
+
+### Idempotency on our own API
+
+Our checkout API needs the same protection, because the browser or mobile app also retries.
 
 ```java
+// The unique constraint on idempotency_key makes a second insert fail
 @PostMapping("/payments")
-public Payment charge(
-        @RequestHeader("Idempotency-Key") String key,
-        @RequestBody ChargeRequest req) {
-
-    // Check if we've already processed this key
-    Optional<Payment> existing = repo.findByIdempotencyKey(key);
-    if (existing.isPresent()) return existing.get();
-
-    // First time — process and store with the key
-    Payment payment = processor.charge(req);
-    payment.setIdempotencyKey(key);
-    return repo.save(payment);   // Unique constraint on idempotency_key
+PaymentView create(@RequestHeader("Idempotency-Key") String key,
+                   @RequestBody @Valid PaymentRequest request) {
+    try {
+        Payment payment = payments.createPending(key, request);   // INSERT
+        chargeQueue.send(payment.id());
+        return PaymentView.of(payment);
+    } catch (DuplicateKeyException e) {
+        return PaymentView.of(payments.findByIdempotencyKey(key));   // replay
+    }
 }
 ```
 
-**The key derivation**: where does the key come from? Stripe / Adyen require client-supplied UUIDs. Internally, derive from a stable order field — `idempotency_key = "order-${orderId}-charge-${attemptNum}"`. Same order, same retry → same key.
+- Insert first, and let the **unique constraint** decide. "Check, then insert" has a race: two requests both see "not found".
+- Store the request body with the key. A retry with the same key but a different body is a client bug, so return `422`.
 
-**Storage**:
+## The payment state machine
 
-- Database table with `UNIQUE INDEX (idempotency_key)`.
-- Concurrent retries race at the unique constraint; loser reads winner's response.
-- TTL: keep at least 24 hours; processor's window is the constraint.
-
-## Step 4 — The state machine
-
-A payment is a state machine. Every transition is a write to the database **before** any external call.
+Save each state change in the database **before** and **after** every provider call.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> CREATED
-    CREATED --> AUTHORIZING: send to processor
-    AUTHORIZING --> AUTHORIZED: success
-    AUTHORIZING --> FAILED: rejected
-    AUTHORIZING --> UNKNOWN: timeout / error
-    UNKNOWN --> AUTHORIZED: reconciliation
-    UNKNOWN --> FAILED: reconciliation
-    AUTHORIZED --> CAPTURED: capture (often immediate)
-    CAPTURED --> REFUNDING: user requests refund
-    REFUNDING --> REFUNDED: processor confirms
-    CAPTURED --> DISPUTED: chargeback raised
-    DISPUTED --> CAPTURED: dispute won
-    DISPUTED --> REFUNDED: dispute lost
+  [*] --> PENDING
+  PENDING --> AUTHORIZING: call provider
+  AUTHORIZING --> REQUIRES_ACTION: 3-D Secure needed
+  REQUIRES_ACTION --> AUTHORIZING: customer done
+  AUTHORIZING --> AUTHORIZED: approved
+  AUTHORIZING --> FAILED: declined
+  AUTHORIZING --> UNKNOWN: timeout or 5xx
+  UNKNOWN --> AUTHORIZED: provider says approved
+  UNKNOWN --> FAILED: provider says declined
+  AUTHORIZED --> CAPTURED: capture
+  AUTHORIZED --> VOIDED: void
+  CAPTURED --> REFUNDED: refund
 ```
 
-The crucial state is **UNKNOWN** — we don't know whether the charge succeeded. **You can never "just retry" from UNKNOWN** because you might double-charge. You must reconcile (query the processor) before retrying.
+### The UNKNOWN state
 
-Two-phase pattern in code:
+- A timeout or a `5xx` error does **not** mean the charge failed. Mark the payment `UNKNOWN`.
+- Never send a new charge from `UNKNOWN`. First ask the provider what happened.
+- Retry with the **same** idempotency key, or look up the payment by its reference. The provider's answer moves it to `AUTHORIZED` or `FAILED`.
 
 ```java
-@Transactional
-public Payment initiateCharge(Order order) {
-    // Persist intent BEFORE making the external call
-    Payment p = new Payment();
-    p.setOrderId(order.getId());
-    p.setAmount(order.getTotal());
-    p.setIdempotencyKey("order-" + order.getId());
-    p.setStatus(PaymentStatus.AUTHORIZING);
-    repo.save(p);
-    return p;
-}
-
-public Payment processCharge(String paymentId) {
-    Payment p = repo.findById(paymentId).orElseThrow();
-
-    if (p.getStatus() != PaymentStatus.AUTHORIZING) {
-        return p;  // Already done
-    }
-
+// A timeout is not a failure; it is UNKNOWN until the provider tells us
+void charge(UUID paymentId) {
+    Payment p = payments.markAuthorizing(paymentId);   // commit before the call
     try {
-        ProcessorResponse resp = processor.charge(p.getIdempotencyKey(), p.getAmount());
-        p.setStatus(PaymentStatus.AUTHORIZED);
-        p.setProcessorRef(resp.getId());
-    } catch (ProcessorException e) {
-        // Network timeout, error — DON'T mark FAILED. Mark UNKNOWN, queue reconciliation.
-        p.setStatus(PaymentStatus.UNKNOWN);
-        reconcileQueue.send(p.getId());
+        ProviderResult r = provider.authorize(p.idempotencyKey(), p.amount(), p.token());
+        payments.markResult(paymentId, r);              // AUTHORIZED or FAILED
+    } catch (ProviderTimeoutException | ProviderServerException e) {
+        payments.markUnknown(paymentId);
+        resolveQueue.sendDelayed(paymentId, Duration.ofSeconds(30));
     }
-    return repo.save(p);
 }
 ```
 
-## Step 5 — Architecture
+Do not hold a database transaction open while you call the provider. Commit the state, make the call, then save the result in a new transaction.
+
+## High-level design
 
 ```mermaid
-flowchart TB
-  Client[Checkout client] --> API[Payment API]
-  API --> DB[(Postgres: payments table)]
-  API --> Q[Charge queue]
-  Q --> Worker[Charge worker]
-  Worker --> Processor[Stripe / Adyen]
-  Processor --> WH[Webhook receiver]
+flowchart LR
+  C["Checkout"] --> API["Payment API"]
+  API --> DB[("Postgres: payments, ledger, audit")]
+  API --> Q["Charge queue"]
+  Q --> W["Charge worker"]
+  W --> P["Provider (Stripe, Adyen)"]
+  P --> WH["Webhook receiver"]
   WH --> DB
-  Recon[Reconciliation job nightly] --> Processor
-  Recon --> DB
-  Recon --> Alerts[Mismatch alerts]
+  R["Daily reconciliation"] --> P
+  R --> DB
 ```
 
-| Component        | Responsibility                                                      |
-| ---------------- | ------------------------------------------------------------------- |
-| Payment API      | Validates request, creates payment intent, returns immediately      |
-| Postgres         | Source of truth. Every state change is a row update.                |
-| Charge worker    | Picks up AUTHORIZING payments, calls processor with idempotency key |
-| Processor        | External (Stripe / Adyen). Handles card networks, fraud check.      |
-| Webhook receiver | Async events from processor (settled, refunded, disputed)           |
-| Reconciliation   | Nightly job; compare app's view to processor's; flag mismatches     |
-| Audit log        | Append-only; every state change recorded                            |
+| Part             | Job                                                           |
+| ---------------- | ------------------------------------------------------------- |
+| Payment API      | Checks the request, saves a pending payment, returns quickly  |
+| Postgres         | The **source of truth** for payments, ledger and audit trail  |
+| Charge worker    | Calls the provider with the idempotency key, saves the result |
+| Webhook receiver | Takes provider events, checks them, and queues them           |
+| Reconciliation   | Compares our records with the provider's reports every day    |
 
-The **API returns fast** — payments table updated, queue sent, response back. Worker processes in background. Frontend polls for status or receives via WebSocket.
+Use a relational database here. Payments need transactions, constraints and strong consistency, and the write rate is moderate.
 
-## Step 6 — Webhooks and async settlement
+## Authorize and capture
 
-Many processors don't synchronously confirm. They return "accepted, will settle later." Settlement comes via a webhook hours or days later.
+- **Authorize:** the bank reserves the money on the card. Nothing has moved yet.
+- **Capture:** the money actually moves. Many shops capture when the order ships.
+- **Void:** cancel an authorization. No money moves, so it is cheaper and cleaner than a refund.
 
-```mermaid
-sequenceDiagram
-    participant App
-    participant Processor
-    App->>Processor: POST /charge (idempotency key)
-    Processor-->>App: 200 OK { id, status: PROCESSING }
-    Note over App: Mark as AUTHORIZED in DB
-    Processor->>Processor: Settles overnight
-    Processor->>App: POST /webhooks/payment.settled
-    App->>App: Update DB: CAPTURED
-```
+Authorizations expire, often after about 7 days for cards. Capture before then, or authorize again.
 
-Webhook handler must be:
+## Webhooks
 
-- **Idempotent** — processor retries webhooks; same event_id seen multiple times → process once.
-- **Verified** — signature check (HMAC) so attackers can't fake events.
-- **Fast** — 200 OK in under 5 seconds; do real work async.
+Providers send many results later, through **webhooks**: HTTP calls from the provider to your server.
 
 ```java
-@PostMapping("/webhooks/payment")
-public ResponseEntity<Void> handle(
-        @RequestHeader("Stripe-Signature") String sig,
-        @RequestBody String body) {
-
-    // Verify signature
-    if (!stripeClient.verifyWebhook(body, sig)) {
-        return ResponseEntity.status(400).build();
-    }
-
-    StripeEvent event = parse(body);
-
-    // Idempotent dedup on event ID
-    if (processedEventRepo.existsByEventId(event.id())) {
-        return ResponseEntity.ok().build();   // Already processed
-    }
-
-    // Persist + queue async work
-    processedEventRepo.save(new ProcessedEvent(event.id()));
-    eventQueue.send(event);
+// Check the signature, ignore duplicates, answer fast, work later
+@PostMapping("/webhooks/stripe")
+ResponseEntity<Void> onEvent(@RequestHeader("Stripe-Signature") String signature,
+                             @RequestBody String body) {
+    Event event = webhookVerifier.verify(body, signature);   // throws if forged
+    boolean isNew = processedEvents.insertIfAbsent(event.getId());
+    if (isNew) eventQueue.send(event);
     return ResponseEntity.ok().build();
 }
 ```
 
-## Step 7 — Refunds
+- **Verify the signature.** Otherwise anyone can send a fake "payment succeeded".
+- **Deduplicate by event id.** Providers retry webhooks, so the same event can arrive many times.
+- **Answer fast.** Return `200` within a few seconds and do the work from a queue.
+- **Do not trust the order.** A "refunded" event can arrive before "succeeded". Each handler checks the current state first.
 
-A refund is itself a payment-like state machine.
+## Refunds
 
-```mermaid
-stateDiagram-v2
-    [*] --> REFUND_REQUESTED
-    REFUND_REQUESTED --> REFUNDING: send to processor
-    REFUNDING --> REFUNDED: processor confirms
-    REFUNDING --> REFUND_FAILED: processor rejects
-    REFUNDING --> REFUND_UNKNOWN: timeout
-    REFUND_UNKNOWN --> REFUNDED: reconciliation
-```
+A refund is its own state machine, with its own idempotency key.
 
-**Idempotency on refunds too**:
+- Use a key like `refund-{paymentId}-{refundRequestId}`, so a retried refund request does not refund twice.
+- Track the amount already refunded. A partial refund must not go above the captured amount.
+- Refund in the same currency as the charge.
+- Providers limit how old a charge can be for a normal refund. Older cases need a different process.
 
-```
-refund_idempotency_key = "payment-" + paymentId + "-refund-" + refundAttemptNum
-```
+## Disputes
 
-**Edge cases**:
+A **chargeback** (dispute) is when the customer asks their bank to reverse a charge. The provider tells you by webhook.
 
-- Partial refund: tracking remaining refundable amount.
-- Refund older than processor's window (180 days for many): different API path.
-- Currency: refund must match original currency.
+- Move the payment to `DISPUTED` and record the amount on hold.
+- Collect evidence, like delivery proof, before the deadline.
+- If you win, the money returns. If you lose, record the loss in the ledger.
 
-## Step 8 — Reconciliation
+## Ledger
 
-Nightly job: for every payment in the last N days, ask the processor "what is the status?" Compare to our DB. Flag mismatches.
+Keep money movements in a **double-entry ledger**. Every movement is written as two entries, one debit and one credit, that add up to zero.
 
-```python
-def reconcile():
-    payments = db.query("SELECT * FROM payments WHERE updated_at > NOW() - INTERVAL '7 days'")
-    for p in payments:
-        processor_view = processor.fetch(p.processor_ref)
-        if p.status != map_processor_status(processor_view.status):
-            alert(f"Mismatch: payment {p.id} app={p.status} processor={processor_view.status}")
-            # Don't auto-fix; escalate to human review
-```
+| Entry | Account             | Debit  | Credit |
+| ----- | ------------------- | ------ | ------ |
+| 1     | Customer receivable | 100.00 |        |
+| 1     | Revenue             |        | 100.00 |
 
-Why nightly?
+- The ledger is **append-only**: never update or delete an entry. Fix mistakes with a new reversing entry.
+- If the sum of all entries is not zero, there is a bug. This makes errors easy to find.
 
-- Catches UNKNOWN states that didn't get reconciled in real time.
-- Catches webhook drops.
-- Catches data corruption / bugs that miscount.
+## Reconciliation
 
-Big payment companies (Stripe, Adyen, banks) have dedicated reconciliation teams. Mismatches turn into customer support tickets if not detected.
+**Reconciliation** compares your records with the provider's records and finds every difference.
 
-## Step 9 — Distributed transactions: ordering vs payment
+1. Each day, download the provider's settlement report.
+2. Match each line to a payment by provider reference.
+3. Flag differences: missing on our side, missing on theirs, or a different amount or state.
+4. Send differences to a review queue. Do not "fix" them automatically without rules.
 
-The classic problem: place an order, charge payment, reserve inventory, schedule shipment. Each is a separate service. They can't share a database transaction.
+It catches lost webhooks, stuck `UNKNOWN` payments and bugs. The mismatch rate should be close to zero, so alert when it rises.
 
-**Saga pattern** with compensations:
+## Money and cards
+
+### Money in code
+
+- Never use `double` for money. `0.1 + 0.2` is not exactly `0.3` in floating point.
+- Store amounts as integer **minor units** (cents) with a currency code, or as `BigDecimal`.
+- Remember that some currencies, like JPY, have no minor unit.
+
+### PCI DSS
+
+**PCI DSS** is the security standard for card data. The current version is 4.0.1.
+
+- Do not let card numbers touch your servers. Use the provider's hosted fields or payment page, like Stripe Elements.
+- The browser sends the card to the provider and gets a **token** back. Your server only sees the token.
+- This keeps you in the smallest scope, often SAQ A. Storing card numbers yourself puts your whole system in full scope.
+
+### Strong customer authentication
+
+- In Europe, PSD2 requires **strong customer authentication** for many online card payments.
+- **3-D Secure 2** does this: the bank may ask the customer to confirm in their banking app.
+- The provider answers "requires action". The payment waits in `REQUIRES_ACTION` until the customer finishes.
+
+## Payments inside a saga
+
+Checkout touches several services: stock, payment and shipping. Use a **saga** with compensating steps.
 
 ```mermaid
 flowchart LR
-  S1["Step 1: Reserve inventory"] --> S2["Step 2: Authorize payment"]
-  S2 --> S3["Step 3: Capture payment"]
-  S3 --> S4["Step 4: Schedule shipment"]
-  S4 --> S5["Step 5: Notify customer"]
-
-  S2 -. fail .-> C1["Compensate: release inventory"]
-  S3 -. fail .-> C2["Compensate: void authorization"]
-  S4 -. fail .-> C3["Compensate: refund payment"]
+  A["Reserve stock"] --> B["Authorize payment"]
+  B --> C["Create shipment"]
+  C --> D["Capture payment"]
+  B -.->|fails| X["Release stock"]
+  C -.->|fails| Y["Void authorization, release stock"]
 ```
 
-Compensations are **best-effort** — refund the payment, release the inventory. They are NOT byte-for-byte rollbacks; the world has moved on. Compensations are themselves idempotent (and have idempotency keys).
+Authorize early and capture late. Then most failures can be fixed with a void, not a refund.
 
-**Authorize then capture** is a payment-specific tool:
+## Common mistakes
 
-- **Authorize**: card network reserves the funds; not yet charged.
-- **Capture**: actual transfer.
-- If something fails between authorize and capture, **void** the authorization (no money moves).
+- **No idempotency key.** A timeout plus a retry charges the customer twice.
+- **Treating a timeout as a failure.** The charge may have worked. Mark it `UNKNOWN` and check.
+- **Check-then-insert for idempotency.** Two requests race; use a unique constraint.
+- **Holding a database transaction during the provider call.** Slow calls block connections and locks.
+- **Unsigned or non-deduplicated webhooks.** Fake or repeated events change payment state.
+- **Using `double` for amounts.** Rounding errors appear in real money.
+- **Card numbers on your servers.** Your whole system enters full PCI scope.
+- **No daily reconciliation.** Small differences pile up unnoticed.
 
-This pattern lets you authorize early (before shipping), capture only when shipped. Reduces refund volume.
+## How to answer in the interview
 
-## Step 10 — Audit and immutability
+_Q: How do you prevent double charges?_
+A: Every charge carries an idempotency key that we save before the first call, and every retry uses the same key. A timeout moves the payment to `UNKNOWN`, and we check with the provider before doing anything else. Our own API also takes an idempotency key, protected by a unique constraint. A daily reconciliation job catches anything the first two layers miss.
 
-Every state change is a row in an append-only audit table:
+_Q: What do you do with a payment stuck in UNKNOWN?_
+A: I never send a new charge for it. A worker retries the same request with the same idempotency key, or looks the payment up by our reference. The provider's answer moves it to authorized or failed. If it stays unknown too long, it goes to a review queue and an alert fires.
 
-```sql
-CREATE TABLE payment_audit (
-    id BIGSERIAL PRIMARY KEY,
-    payment_id UUID NOT NULL,
-    from_status VARCHAR(20),
-    to_status VARCHAR(20),
-    actor VARCHAR(64),       -- service / user
-    reason TEXT,
-    occurred_at TIMESTAMPTZ NOT NULL,
-    metadata JSONB
-);
-```
+_Q: Why is a timeout not the same as a failure?_
+A: The provider may have charged the card, and only the response was lost. If I mark it failed, the customer may pay again, or we may ship nothing for a real charge. So a timeout means "result unknown". The idempotency key lets me ask again safely.
 
-Never delete or update audit rows. Compliance (PCI-DSS, SOX) often requires 7 years retention.
+_Q: How do you handle webhooks safely?_
+A: First I verify the signature, so nobody can fake an event. Then I store the event id with a unique constraint, so retries from the provider are ignored. I return `200` quickly and do the real work from a queue. Handlers check the current state, because events can arrive out of order.
 
-## Step 11 — PCI-DSS
+_Q: Why authorize first and capture later?_
+A: Authorization only reserves the money, so if something fails before shipping, I can void it. A void moves no money, and the customer sees no charge and refund. I capture when the order ships, before the authorization expires. This keeps refunds and support tickets low.
 
-If you store card numbers, you're in PCI scope — heavy compliance burden. **The right answer is don't store cards yourself.** Use processor-issued tokens.
+_Q: How do you keep PCI DSS scope small?_
+A: Card numbers never reach our servers. The browser sends them straight to the provider through hosted fields, and we only get a token. We store and use the token for charges. That keeps us in the smallest scope, instead of putting the whole system under full PCI DSS.
 
-```mermaid
-sequenceDiagram
-    participant Browser
-    participant App
-    participant Processor
-    Browser->>Processor: POST /tokens (card details, never touch your server)
-    Processor-->>Browser: tok_abc123 (opaque token)
-    Browser->>App: Submit order with tok_abc123
-    App->>Processor: POST /charge { token: tok_abc123 }
-    Processor-->>App: charge id
-```
+_Q: What is reconciliation, and why run it every day?_
+A: Reconciliation matches our payment records with the provider's settlement report, line by line. It finds lost webhooks, payments stuck in a wrong state and plain bugs. Running it daily keeps the differences small and easy to fix. I track the mismatch rate as a metric and alert when it rises.
 
-Card details go directly from browser to processor (Stripe Elements, Adyen Drop-in). Your server only sees the token. Drops you to **PCI-DSS SAQ A** scope — minimal compliance.
+_Q: How do you store money amounts?_
+A: I never use floating point, because it cannot represent many decimal values exactly. I store integer minor units, like cents, together with the currency code. In Java, I use `long` minor units or `BigDecimal` with a fixed scale. I also handle currencies like JPY that have no minor unit.
 
-## Step 12 — Fraud and 3D Secure
+## Words to know
 
-Card networks require **Strong Customer Authentication (SCA)** in many regions. 3D Secure 2 is the protocol — bank challenges the customer on high-risk transactions.
-
-Flow: charge → processor returns `requires_action` → frontend redirects to bank's challenge page → user authenticates → frontend confirms with processor. Add another state: `REQUIRES_ACTION`.
-
-Fraud detection:
-
-- Velocity checks: many cards from same IP, many cards on same email.
-- Geolocation mismatch (card country ≠ IP country).
-- Stolen-card lists from processor.
-- Machine learning fraud scores (most processors offer this).
-- 3DS for high-risk transactions.
-
-## Common pitfalls
-
-- **No idempotency keys** — double charges on retry.
-- **Marking UNKNOWN as FAILED then retrying** — double charges.
-- **Storing card numbers** — drops you into PCI-DSS Level 1 scope. Don't.
-- **Synchronous webhooks doing real work** — slow webhook processing → processor times out → retries → duplicate processing without dedup.
-- **Webhooks not signature-verified** — attacker fakes `payment.succeeded`.
-- **Reconciliation only when something looks wrong**. Run nightly always; small mismatches accumulate.
-- **Not handling currency** — multi-currency requires tracking presented vs settled currency, FX rates.
-- **Retries without exponential backoff** — hammering the processor when it's already struggling.
-- **Mixing presentation amounts with charge amounts** — display the amount the customer sees; charge in minor units (cents) to avoid floats.
-- **Float arithmetic for money** — use `BigDecimal` (Java) or integer minor units. Never `double`.
-
-## Interview answers
-
-_Q: How do you prevent double-charges in payments?_
-A: Three lines of defence: (1) idempotency keys per request — same key returns same response, no second charge; (2) state machine that distinguishes AUTHORIZING / AUTHORIZED / UNKNOWN, never auto-retrying from UNKNOWN; (3) reconciliation job that compares app's view to processor's view nightly, catching anything missed in real time.
-
-_Q: Why is idempotency hard in payments?_
-A: The network can lose either the request, the response, or the ack. The client can't know what state the processor is in. Without an idempotency key, every retry potentially re-runs the operation. With a key, the processor recognises the retry and returns the original response. Both client and server must implement it for safety.
-
-_Q: How do you handle a payment that's stuck in UNKNOWN status?_
-A: Never auto-retry from UNKNOWN. Reconcile by querying the processor for the original idempotency key — they have it. Their answer (succeeded / failed / never seen) updates our state. If they say succeeded, we move to AUTHORIZED. If never seen, we can retry safely. Reconciliation is a separate process from the user-facing flow.
-
-_Q: How does the saga pattern apply to e-commerce checkout?_
-A: Each step (inventory reserve, payment authorize, payment capture, shipping schedule) is a local transaction. Failure at step N triggers compensations for steps 1..N-1 in reverse — release inventory, void authorization. Compensations are idempotent and best-effort. The orchestrator (or event chain) tracks where in the saga the workflow is.
-
-_Q: How do you scope PCI-DSS for a payments integration?_
-A: Use processor-issued tokens. Card details go from browser → processor without touching your server (Stripe Elements, Adyen Drop-in). Server only stores opaque tokens. This drops you to SAQ A — minimal compliance. Storing real card numbers triggers Level 1, with quarterly audits and severe restrictions.
-
-_Q: How would you handle a webhook that you receive twice?_
-A: Dedup on the processor's event ID. Store every received event ID in a database with a unique constraint. Before processing, check existence. The webhook handler returns 200 immediately on duplicate. Processing itself is idempotent for safety (e.g. setting status to CAPTURED twice is a no-op).
-
-_Q: How would you reconcile across services in a payment lifecycle?_
-A: Nightly job pulls all payments updated in the last N days. For each, query the processor by idempotency key or processor reference. Compare statuses. Mismatches go to a queue for human review or automated correction (depending on policy). Track mismatch rate as a quality metric — should be near zero.
-
-_Q: Why do you authorize before capturing?_
-A: Authorization reserves the funds without charging. Capture moves the money. Between them, you can void the authorization with no money movement. Useful for: physical shipping (capture only when shipped), deferred charges, fraud review windows, multi-step workflows. Reduces refund volume because you can void instead of refund.
+| Term                | Meaning                                                             |
+| ------------------- | ------------------------------------------------------------------- |
+| Payment provider    | A company like Stripe or Adyen that talks to card networks for you. |
+| Idempotency key     | A unique id that makes a retried request safe.                      |
+| Double charge       | Taking money twice for the same order.                              |
+| State machine       | A fixed set of states and the allowed moves between them.           |
+| UNKNOWN state       | We do not know yet if the charge happened.                          |
+| Authorize / capture | Reserve the money / actually move it.                               |
+| Void                | Cancel an authorization before capture.                             |
+| Webhook             | An HTTP call from the provider to tell you about an event.          |
+| Chargeback          | A customer's bank reverses a charge.                                |
+| Double-entry ledger | Every money movement is written as a debit and a matching credit.   |
+| Reconciliation      | Matching your records with the provider's records.                  |
+| Minor units         | The smallest unit of a currency, like cents.                        |
+| PCI DSS             | The security standard for handling card data.                       |
+| Token               | A safe stand-in for a card number, issued by the provider.          |
+| 3-D Secure          | A check where the bank asks the customer to confirm a payment.      |
+| Audit trail         | A record of every change that is never edited or deleted.           |
