@@ -1,248 +1,253 @@
 # TypeScript: types vs interfaces, unions, generics, utility types
 
-TypeScript adds a static type system on top of JavaScript. Types are erased at compile time — at runtime, your code is plain JS. The value is **catching bugs before they ship**: misspelled fields, wrong argument types, forgotten cases in a switch, broken refactors.
+## In one line
 
-Senior interviews probe whether you can use the type system to **encode invariants** and produce better APIs, not just "annotate everything as `any`."
+TypeScript adds types to JavaScript, so the compiler finds many bugs before the code runs. The types disappear at runtime, so data from outside your code still needs checking.
 
-## Types vs interfaces
+## Why interviewers ask this
 
-Both can describe object shapes. Differences are mostly stylistic, with a few corner cases.
+- Almost every frontend codebase, and many Node backends, use TypeScript today.
+- Interviewers check that you model data well, for example with unions instead of many optional fields.
+- They also want to see that you know the limits: `any`, unsafe `as` casts, and API data that does not match its type.
 
-```ts
-// Type alias
-type User = {
-  id: string
-  name: string
-  age: number
-}
+## Types and interfaces
 
-// Interface
-interface User {
-  id: string
-  name: string
-  age: number
-}
-```
+Both describe the shape of an object. For most code, either is fine. Pick one style for the team.
 
-| Feature                   | Type alias | Interface            |
-| ------------------------- | ---------- | -------------------- |
-| Object shapes             | ✓          | ✓                    |
-| Unions and intersections  | ✓          | ✗ (only via extends) |
-| Primitives, tuples        | ✓          | ✗                    |
-| Declaration merging       | ✗          | ✓                    |
-| Computed and mapped types | ✓          | ✗                    |
-| Recursive types           | ✓          | ✓                    |
+| Feature                                   | `interface`               | `type`             |
+| ----------------------------------------- | ------------------------- | ------------------ |
+| Object shapes                             | Yes                       | Yes                |
+| Extend another shape                      | `extends`                 | `&` (intersection) |
+| Unions, like `'a' \| 'b'`                 | No                        | Yes                |
+| Merge two declarations with the same name | Yes (declaration merging) | No, it is an error |
 
-**Practical rule**: use whichever your codebase standardises. `type` is more flexible and works for everything. `interface` is preferred by some teams for declaration merging (extending library types) and slightly better error messages on object shapes.
+- A common convention: `interface` for object shapes and public APIs, `type` for unions and everything else.
+- Declaration merging is how libraries let you add fields to their types, for example to `Window`.
 
-## Unions — model alternatives
+## Unions and narrowing
 
-A union type means "any of these." Discriminated unions are TypeScript's superpower for modeling state machines.
+A **union** type says a value is one of several types. **Narrowing** is how TypeScript finds out which one it is, from your checks.
+
+### Discriminated unions
+
+A **discriminated union** is a union of objects that share one field with a fixed value, like `status`. It is the best way to model state.
 
 ```ts
-type FetchState =
+// Each state has exactly the fields that make sense for it
+type RequestState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'success'; data: User[] }
-  | { status: 'error'; message: string }
+  | { status: 'success'; data: Order[] }
+  | { status: 'error'; error: string }
 
-function render(state: FetchState) {
+function render(state: RequestState) {
   switch (state.status) {
-    case 'idle':    return <Idle />
-    case 'loading': return <Spinner />
-    case 'success': return <List items={state.data} />     // data narrowed correctly
-    case 'error':   return <Error msg={state.message} />
+    case 'success':
+      return state.data.length // TypeScript knows data exists here
+    case 'error':
+      return state.error
+    default:
+      return null
   }
 }
 ```
 
-The compiler **narrows** based on the discriminant (`status`). Inside the `'success'` case, `state.data` is typed as `User[]` — even though it does not exist on the other variants. Add a fifth variant later, and every switch missing a case fails to compile.
+- Compare this with `{ isLoading: boolean; data?: Order[]; error?: string }`. That type allows impossible states, like loading **and** error at the same time.
+- Add an **exhaustive check**: in the `default` branch, assign the value to a variable of type `never`. If someone adds a new status, the compiler shows an error there.
 
-```mermaid
-flowchart TD
-  S["FetchState"] --> Idle["{ status: 'idle' }"]
-  S --> Load["{ status: 'loading' }"]
-  S --> Ok["{ status: 'success'; data }"]
-  S --> Err["{ status: 'error'; message }"]
-  Switch{"switch on status"}
-  Idle --> Switch
-  Load --> Switch
-  Ok --> Switch
-  Err --> Switch
-  Switch --> Narrow["TS narrows the type inside each case"]
-```
+### Ways to narrow
 
-## Generics — keep types flowing through
+- `typeof x === 'string'`, `x instanceof Date`, `'field' in x`.
+- Checking the shared field of a discriminated union.
+- A **type guard**: a function that returns `value is User`. Since TypeScript 5.5, simple checks like `arr.filter((x) => x !== null)` narrow without writing a guard.
 
-Generics let functions and components preserve types from caller to callee.
+## any, unknown and never
 
-```ts
-function first<T>(arr: T[]): T | undefined {
-  return arr[0]
-}
+| Type      | Meaning                                      | Use it when                                        |
+| --------- | -------------------------------------------- | -------------------------------------------------- |
+| `any`     | "Turn off checking"                          | Almost never. It spreads and hides bugs.           |
+| `unknown` | "Could be anything, check before you use it" | Data from outside: JSON, `catch (err)`, user input |
+| `never`   | "This can never happen"                      | Exhaustive checks, functions that always throw     |
 
-const n = first([1, 2, 3]) // n: number | undefined
-const s = first(['a', 'b']) // s: string | undefined
-```
+## Generics
 
-Without the generic, you would lose the type — `function first(arr: any[]): any`.
-
-Generic constraints (`extends`) restrict what the caller can pass:
+A **generic** is a type parameter, like `T`. It lets one function or component work with many types and still keep the exact type.
 
 ```ts
-function getProperty<T, K extends keyof T>(obj: T, key: K): T[K] {
-  return obj[key]
+// T is filled in from the argument, so the return type stays exact
+function first<T>(items: T[]): T | undefined {
+  return items[0]
 }
+const n = first([1, 2, 3]) // number | undefined
 
-const user = { id: '1', name: 'Alice', age: 30 }
-const name = getProperty(user, 'name') // name: string
-const age = getProperty(user, 'age') // age: number
-const bad = getProperty(user, 'email') // ✗ compile error: 'email' does not exist on user
+// A constraint: T must have an id
+function byId<T extends { id: string }>(items: T[], id: string): T | undefined {
+  return items.find((item) => item.id === id)
+}
 ```
 
-Generic components in React:
+### A generic React component
 
 ```tsx
+// The type of `value` and `onChange` follows the type of the options
 type SelectProps<T> = {
   options: T[]
+  value: T
   getLabel: (option: T) => string
-  onSelect: (option: T) => void
+  onChange: (option: T) => void
 }
 
-function Select<T>({ options, getLabel, onSelect }: SelectProps<T>) {
+function Select<T>({ options, value, getLabel, onChange }: SelectProps<T>) {
   return (
     <ul>
-      {options.map((opt, i) => (
-        <li key={i} onClick={() => onSelect(opt)}>
-          {getLabel(opt)}
+      {options.map((o) => (
+        <li key={getLabel(o)} aria-selected={o === value} onClick={() => onChange(o)}>
+          {getLabel(o)}
         </li>
       ))}
     </ul>
   )
 }
-
-;<Select
-  options={users} // T inferred as User
-  getLabel={(u) => u.name} // u: User
-  onSelect={(u) => console.log(u)} // u: User
-/>
 ```
 
-## Utility types — built-in transformations
+Use generics when the type really flows from input to output. If `T` appears only once, you probably do not need it.
 
-| Utility         | What it does                        | Example                            |
-| --------------- | ----------------------------------- | ---------------------------------- |
-| `Partial<T>`    | Make all properties optional        | `Partial<User>` for PATCH requests |
-| `Required<T>`   | Make all properties required        | Reverse of Partial                 |
-| `Pick<T, K>`    | Pick a subset of properties         | `Pick<User, 'id' \| 'name'>`       |
-| `Omit<T, K>`    | All properties except K             | `Omit<User, 'password'>`           |
-| `Readonly<T>`   | All properties readonly             | Immutable input                    |
-| `Record<K, V>`  | Map of K to V                       | `Record<string, number>`           |
-| `Awaited<T>`    | Unwrap a Promise                    | `Awaited<Promise<User>>` → `User`  |
-| `ReturnType<F>` | Return type of a function           | `ReturnType<typeof fetchUser>`     |
-| `Parameters<F>` | Parameters of a function as a tuple | `Parameters<typeof greet>`         |
+## Utility types
+
+| Utility          | What it does                           | Example                            |
+| ---------------- | -------------------------------------- | ---------------------------------- |
+| `Partial<T>`     | All fields optional                    | A patch update                     |
+| `Required<T>`    | All fields required                    | Config after defaults are applied  |
+| `Pick<T, K>`     | Keep only some fields                  | `Pick<User, 'id' \| 'name'>`       |
+| `Omit<T, K>`     | Remove some fields                     | `Omit<User, 'password'>`           |
+| `Record<K, V>`   | An object with keys `K` and values `V` | `Record<Status, string>`           |
+| `ReturnType<F>`  | The return type of a function          | The type of a store or a hook      |
+| `Awaited<T>`     | The value inside a promise             | `Awaited<ReturnType<typeof load>>` |
+| `NonNullable<T>` | Remove `null` and `undefined`          |                                    |
+
+If a type needs three nested utilities, write a clear named type instead.
+
+## `as const` and `satisfies`
 
 ```ts
-type User = { id: string; name: string; password: string }
-type PublicUser = Omit<User, 'password'> // { id, name }
-type UpdateUser = Partial<User> // all optional
-type UserMap = Record<string, User> // map of id → user
+// as const keeps exact values. satisfies checks the shape but keeps those exact values.
+const ROLES = ['admin', 'editor', 'viewer'] as const
+type Role = (typeof ROLES)[number] // 'admin' | 'editor' | 'viewer'
+
+const routes = {
+  home: '/',
+  orders: '/orders',
+} satisfies Record<string, `/${string}`>
+routes.orders // type is '/orders', not just string
 ```
 
-## Type narrowing — let the compiler help
+- `as const` makes values read-only and keeps the exact literal types. It is a good replacement for `enum`.
+- `satisfies` checks that a value matches a type, without making the value's type wider.
+- `as` (a type assertion) is different. It tells the compiler "trust me", with no check. Use it rarely.
+
+## Typing React
+
+```tsx
+// Props, children, events, and React 19's ref as a normal prop
+type ButtonProps = React.ComponentProps<'button'> & {
+  variant?: 'primary' | 'secondary'
+}
+
+function Button({ variant = 'primary', ...props }: ButtonProps) {
+  return <button className={variant} {...props} />
+}
+
+function SearchBox({ ref }: { ref?: React.Ref<HTMLInputElement> }) {
+  const onChange = (e: React.ChangeEvent<HTMLInputElement>) => console.log(e.target.value)
+  return <input ref={ref} onChange={onChange} />
+}
+```
+
+- `React.ComponentProps<'button'>` gives you every normal button prop, so your component accepts them too.
+- Use `React.ReactNode` for `children`.
+- In React 19, `ref` is a normal prop, so you type it like any other prop.
+
+## Types vanish at runtime
+
+TypeScript checks your code, not your data. When the code runs, all types are gone.
+
+- An API can return data that does not match your `Order` type. TypeScript cannot see that.
+- So validate data at the **boundaries**: API responses, `localStorage`, URL params and forms.
+- A schema library like **Zod** does both jobs: it checks the data at runtime and gives you the TypeScript type.
+
+```mermaid
+flowchart LR
+  API["API response: unknown"] --> Check["Zod schema checks it"]
+  Check -- "valid" --> Typed["Typed Order in your code"]
+  Check -- "invalid" --> Err["Clear error at the boundary"]
+```
 
 ```ts
-function format(value: string | number | Date): string {
-  if (typeof value === 'string') return value.toUpperCase()
-  if (typeof value === 'number') return value.toFixed(2)
-  return value.toISOString() // narrowed to Date
-}
+// One schema gives runtime validation and the static type
+const OrderSchema = z.object({ id: z.string(), total: z.number().nonnegative() })
+type Order = z.infer<typeof OrderSchema>
 
-// In operator
-function area(shape: Circle | Rectangle): number {
-  if ('radius' in shape) return Math.PI * shape.radius ** 2
-  return shape.width * shape.height
-}
-
-// User-defined type guard
-function isUser(value: unknown): value is User {
-  return typeof value === 'object' && value !== null && 'id' in value
-}
+const order: Order = OrderSchema.parse(await response.json()) // throws on bad data
 ```
 
-Type guards (`is` predicates) are how you teach the compiler about runtime checks it cannot infer.
+## Strict settings
 
-## Branded types — distinguish look-alike primitives
+- Turn on `"strict": true`. It includes `strictNullChecks`, which catches most `undefined` bugs.
+- Consider `noUncheckedIndexedAccess`. Then `arr[0]` has the type `T | undefined`, which matches reality.
+- Run `tsc --noEmit` in CI. Vite and most bundlers only **remove** types, they do not check them.
 
-```ts
-type UserId = string & { readonly __brand: 'UserId' }
-type OrderId = string & { readonly __brand: 'OrderId' }
+## TypeScript in 2026
 
-function loadUser(id: UserId) { ... }
-
-const userId = 'abc' as UserId
-const orderId = 'xyz' as OrderId
-
-loadUser(userId)    // ✓
-loadUser(orderId)   // ✗ compile error — different brand
-```
-
-Brilliant for type-level safety on values that are runtime-identical strings or numbers.
-
-## Strict mode — turn it on
-
-```jsonc
-// tsconfig.json
-{
-  "compilerOptions": {
-    "strict": true, // enables all strict checks
-    "noUncheckedIndexedAccess": true, // arr[0] is T | undefined
-    "exactOptionalPropertyTypes": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true,
-  },
-}
-```
-
-`strict: true` catches whole bug categories (null checks, implicit any, function parameter variance). Turn it on. Without strict mode, TypeScript is half a type system.
+- **Node.js runs `.ts` files directly** (Node 22.18+ and 23.6+). It only strips the types, so it cannot run code that needs real compilation, like `enum` or `namespace`.
+- The `erasableSyntaxOnly` option warns you about such code. This is another reason to prefer unions and `as const` over `enum`.
+- Microsoft is moving the TypeScript compiler from JavaScript to Go (planned as TypeScript 7). Early versions type-check about 10 times faster.
 
 ## Common mistakes
 
-- **Using `any`**. Disables checking. Prefer `unknown` and narrow with type guards.
-- **Type assertions (`as`) instead of guards**. Lies to the compiler. Bug magnet at runtime.
-- **Disabling rules globally to silence one error**. Fix the type, do not silence the rule.
-- **Over-typing**. Annotating every local variable and function return when inference is fine. Trust inference for locals; annotate at API boundaries.
-- **Reaching for utility types when domain types would be clearer**. `Omit<Pick<Partial<User>, 'name'>, 'password'>` is unreadable. Define the type plainly.
-- **Mixing `interface` and `type` randomly**. Pick a convention.
-- **Treating `enum` as the only "set of constants"**. Discriminated unions and `as const` literals are usually better — no runtime overhead, narrowable.
+- **Using `any`.** It switches off checking and spreads to other code. Use `unknown` and narrow it.
+- **Using `as` to silence an error.** The bug stays, it just moves to runtime. Use a type guard or fix the type.
+- **Trusting API data because it has a type.** Validate it at the boundary.
+- **Many optional fields instead of a union.** The type allows impossible states.
+- **Annotating everything.** Let TypeScript infer local variables. Annotate function inputs, public APIs and return types of exported functions.
+- **Using `enum` by default.** Unions of string literals are simpler and work with type stripping.
+- **Not running the type checker in CI.** The bundler alone does not check types.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: When would you choose `interface` over `type`?_
-A: When you need declaration merging (extending types from third-party libraries) or your team's convention says so. For most cases, `type` is more flexible and the compiler gives slightly better error messages either way. Pick one and stay consistent.
+_Q: When do you use `interface` and when `type`?_
+A: Both work for object shapes, so for most code it is a team convention. I use `interface` for object shapes and public APIs, because it can be extended and merged. I use `type` for unions, function types and mapped types, because `interface` cannot express those. The important thing is to be consistent across the codebase.
 
-_Q: How do discriminated unions help with state?_
-A: They model "exactly one of these shapes" and let TypeScript narrow the type based on a discriminant field. The compiler ensures every case is handled and that you can only access fields valid in the current variant. They are a much better fit for state machines than overloading optional fields.
+_Q: What is a discriminated union, and why is it useful?_
+A: It is a union of object types that share one field with a fixed value, like `status: 'loading'` or `status: 'error'`. When I check that field, TypeScript narrows to the exact type, so I can only read fields that exist in that state. It prevents impossible states, like loading and error at the same time. With an exhaustive check using `never`, the compiler also tells me when a new state is not handled.
 
-_Q: What's the difference between `unknown` and `any`?_
-A: `any` opts out of type checking — you can do anything to it. `unknown` is the safe top type — you cannot use it until you narrow it via a type guard or assertion. Always prefer `unknown` for inputs from untrusted sources (API responses, user input).
+_Q: What is the difference between `any` and `unknown`?_
+A: Both can hold any value. With `any`, TypeScript stops checking, so I can call anything on it and the errors appear at runtime. With `unknown`, I must narrow the value first, for example with `typeof` or a Zod schema. So I use `unknown` for external data and `catch` errors, and I avoid `any`.
 
-_Q: When are generics overkill?_
-A: When the function only ever uses one type. `function add(a: number, b: number)` does not need a generic. Add generics only when the caller should decide the type and you want to preserve it through the function.
+_Q: How do you make sure API data matches your types?_
+A: TypeScript types disappear at runtime, so the compiler cannot check data from the network. I validate the data at the boundary with a schema library like Zod. The same schema gives me the TypeScript type with `z.infer`, so there is only one source of truth. If the data is wrong, I get a clear error at the boundary instead of a strange bug later.
 
-_Q: How would you type a function that returns a different shape depending on an argument?_
-A: Function overloads. Define multiple signatures, then a single implementation:
+_Q: What does `satisfies` do, and how is it different from `as`?_
+A: `satisfies` checks that a value matches a type, but keeps the value's own, more exact type. So a config object is checked, and I still get the exact keys and literal values. `as` is a type assertion with no real check, so it can hide bugs. I use `satisfies` often and `as` only when I know more than the compiler, for example after a runtime check.
 
-```ts
-function get(key: 'count'): number
-function get(key: 'name'): string
-function get(key: string): unknown {
-  return data[key]
-}
-```
+_Q: When are generics a good idea?_
+A: Generics are useful when a type flows from the input to the output, like a `first<T>` function or a reusable `Select` component. They keep the exact type instead of falling back to `unknown` or `any`. If the type parameter is used only once, it adds complexity without value. I also add constraints with `extends`, so the function can safely use the fields it needs.
 
-_Q: What's `as const` for?_
-A: It tells TypeScript to infer the **most specific** type — exact literals, readonly arrays, readonly tuples. `const obj = { type: 'user' } as const` gives `{ readonly type: 'user' }` instead of `{ type: string }`. Useful for action types, configuration constants, and discriminated union literals.
+_Q: How do you type a React component's props?_
+A: I write a props type with the fields the component needs, and use `React.ReactNode` for `children`. For components that wrap a native element, I extend `React.ComponentProps<'button'>`, so all normal button props work. For events I use types like `React.ChangeEvent<HTMLInputElement>`. In React 19, `ref` is a normal prop, so I type it as `React.Ref<HTMLInputElement>`.
 
-_Q: How do you type a React event handler precisely?_
-A: Use the event type from React: `(e: React.ChangeEvent<HTMLInputElement>) => void`. For generic handlers, `(e: React.SyntheticEvent) => void`. The element type narrows what's available on `e.target` (e.g. `e.target.value` for inputs).
+## Words to know
+
+| Term                  | Meaning                                                              |
+| --------------------- | -------------------------------------------------------------------- |
+| Type annotation       | Writing a type explicitly, like `count: number`.                     |
+| Type inference        | TypeScript working out a type by itself.                             |
+| Union type            | A value that is one of several types.                                |
+| Narrowing             | TypeScript finding a more exact type from your checks.               |
+| Discriminated union   | A union of objects with one shared field that tells them apart.      |
+| Type guard            | A check or function that narrows a type.                             |
+| Generic               | A type parameter, like `T`, that is filled in when the code is used. |
+| Utility type          | A built-in type that transforms another type, like `Partial<T>`.     |
+| Type assertion (`as`) | Telling the compiler a type, without a check.                        |
+| Boundary              | The place where outside data enters your code.                       |
+| Type stripping        | Removing types without checking them, so the code can run.           |
+| Trade-off             | What you gain and what you give up with a choice.                    |
