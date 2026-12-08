@@ -1,224 +1,254 @@
 # Observability: logs, metrics, traces, RED + USE methods, SLI/SLO/SLA
 
-Observability is the ability to understand a system's internal state from its outputs. The classic shorthand is **the three pillars**: logs, metrics, traces. Senior interviews probe whether you know what each is for, how they relate, and how to design SLOs that actually drive engineering decisions.
+## In one line
 
-## The three pillars
+Observability means you can understand what your system is doing from the data it sends out: logs, metrics and traces. With it, you can find the root cause of a problem you have never seen before.
+
+## Why interviewers ask this
+
+- Seniors are on call. Interviewers want to hear how you find the cause of a slow or failing service, step by step.
+- Every design answer should say how you will know it works in production.
+- SLOs and error budgets show that you can treat reliability as a measured trade-off, not a feeling.
+
+## Logs, metrics and traces
+
+| Signal  | What it tells you                          | Good for                      | Cost                                |
+| ------- | ------------------------------------------ | ----------------------------- | ----------------------------------- |
+| Logs    | What happened in one request, with details | Debugging, audit trails       | High: one or more lines per request |
+| Metrics | Numbers over time, added up                | Dashboards, alerts, SLOs      | Low: a few numbers per time step    |
+| Traces  | The path of one request across services    | Finding which service is slow | Medium: usually sampled             |
 
 ```mermaid
 flowchart LR
-  subgraph "Logs"
-    L1["What happened in one request"]
-    L2["Free-form text or structured JSON"]
-  end
-  subgraph "Metrics"
-    M1["Aggregated counts / gauges over time"]
-    M2["Cheap to store, fast to query"]
-  end
-  subgraph "Traces"
-    T1["Path of one request across services"]
-    T2["Spans and parent links"]
-  end
-  L1 -.-> M1
-  L1 -.-> T1
+  A["Alert from a metric"] --> T["Trace of a slow request"]
+  T --> S["Slowest span"]
+  S --> L["Logs with the same trace id"]
+  L --> R["Root cause"]
 ```
 
-| Pillar  | Tells you                              | Best for                            | Volume             |
-| ------- | -------------------------------------- | ----------------------------------- | ------------------ |
-| Logs    | What happened in this specific request | Post-mortem debugging, audit trail  | High (per request) |
-| Metrics | Aggregated counts and gauges over time | Dashboards, alerts, SLOs            | Low (sampled)      |
-| Traces  | Path a request took across services    | Latency hot spots, fan-out problems | Sampled            |
+The three work best together.
 
-Modern stacks unify these via **OpenTelemetry** — one SDK emits all three with consistent IDs (trace_id, span_id) so you can pivot between them.
+A metric tells you **that** something is wrong. A trace tells you **where**. Logs tell you **why**.
+
+### OpenTelemetry
+
+**OpenTelemetry (OTel)** is the open standard for producing logs, metrics and traces. You add its SDK or agent once. Then you can send the data to any backend, like Grafana, Datadog or Jaeger.
+
+- It puts the same `trace_id` in every signal, so you can jump from a trace to its logs.
+- Spring Boot uses **Micrometer** for metrics and Micrometer Tracing for traces. It can export both in the OpenTelemetry format (OTLP).
+- An **OTel Collector** receives the data, filters or samples it, and sends it on to the backends.
 
 ## Logs
 
-Logs answer "what happened in this request?" Modern systems use **structured logging** — every log entry is JSON with consistent fields.
+Use **structured logs**: each line is JSON with fixed field names. Then you can search and filter by field, not just by text.
 
 ```json
+// A structured error log line, linked to its trace
 {
-  "timestamp": "2024-03-15T14:23:45.123Z",
+  "timestamp": "2026-12-08T14:23:45.123Z",
   "level": "ERROR",
   "service": "order-service",
-  "trace_id": "abc-123",
-  "span_id": "def-456",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
   "user_id": "u-42",
   "message": "Payment authorization failed",
-  "error": "card_declined",
-  "card_last4": "4242"
+  "error": "card_declined"
 }
 ```
 
-Tooling: ELK (Elasticsearch + Logstash + Kibana), Loki + Grafana, Datadog, Splunk, CloudWatch.
+### Log levels
 
-**Log levels** — pick the right level so noise does not bury signal:
+- `ERROR`: something failed and needs attention.
+- `WARN`: something unusual happened, but the request still worked.
+- `INFO`: normal important events, like "order placed".
+- `DEBUG`: detailed steps. Usually off in production.
 
-- `ERROR` — something failed that needs attention.
-- `WARN` — something worth noting; not necessarily an action item.
-- `INFO` — normal high-level events (request started, request finished).
-- `DEBUG` — detailed flow, off in production unless investigating.
-- `TRACE` — extreme detail, almost never on in prod.
+### Good habits
 
-**Sampling**: logging every successful request floods storage. Sample success at 1% or skip it entirely; log every error and warning. Pair with metrics for trends.
+- Always log the `trace_id`, so a log line links to its trace.
+- Never log passwords, tokens or full card numbers.
+- Do not log every successful request at `INFO` on a busy service. Use metrics for counts, and keep logs for events and errors.
 
 ## Metrics
 
-Metrics are aggregated numerical values over time. Cheap to store (time-series database compresses well), fast to query, ideal for dashboards and alerts.
+A **metric** is a number measured over time, like requests per second. Metrics are stored in a **time-series database**, like Prometheus.
 
-| Type      | Behavior                   | Example                             |
-| --------- | -------------------------- | ----------------------------------- |
-| Counter   | Monotonically increases    | `http_requests_total{status="2xx"}` |
-| Gauge     | Goes up and down           | `memory_usage_bytes`                |
-| Histogram | Buckets of observed values | Request duration distribution       |
-| Summary   | Pre-computed percentiles   | `request_duration_p99`              |
+| Type      | How it behaves                  | Example                       |
+| --------- | ------------------------------- | ----------------------------- |
+| Counter   | Only goes up                    | `http_server_requests_total`  |
+| Gauge     | Goes up and down                | Memory in use, queue size     |
+| Histogram | Counts values in buckets        | Request duration              |
+| Summary   | Percentiles computed in the app | p99 duration for one instance |
+
+Prefer histograms for latency. You can combine histograms from many instances. You cannot correctly combine percentiles from summaries.
 
 ```promql
-# Prometheus query examples
-# Request rate per second over last 5 min
-rate(http_requests_total[5m])
+# Request rate, error rate and p99 latency per route
+sum by (route) (rate(http_server_requests_total[5m]))
 
-# Error rate
-sum(rate(http_requests_total{status=~"5.."}[5m]))
-  / sum(rate(http_requests_total[5m]))
+sum(rate(http_server_requests_total{status=~"5.."}[5m]))
+  / sum(rate(http_server_requests_total[5m]))
 
-# p99 latency over last 5 min, per endpoint
 histogram_quantile(0.99,
-  sum by (le, route) (rate(http_request_duration_seconds_bucket[5m])))
+  sum by (le, route) (rate(http_server_requests_seconds_bucket[5m])))
 ```
 
-### Cardinality explosion — the metrics killer
+### Percentiles
 
-Adding `user_id` as a label seems useful but creates one time series per user. With 10M users, your Prometheus runs out of memory. **Keep label cardinality low** — use logs or traces for high-cardinality values.
+- **p50** (the median): half the requests are faster than this.
+- **p99**: 99% of requests are faster. It shows the slow tail that real users feel.
+- Averages hide slow requests. Always look at p95 or p99 for latency.
 
-| OK in metric labels      | NOT OK              |
-| ------------------------ | ------------------- |
-| HTTP method, status code | user id             |
-| Service, region          | request id          |
-| Endpoint route pattern   | full URL with query |
-| Customer tier (free/pro) | email address       |
+### Cardinality
 
-## Traces — distributed call paths
+**Cardinality** is the number of different values a label can have. Each label combination is a separate time series.
 
-A trace shows a single request's journey across services. Each unit of work is a **span**; spans link to their parent and child spans.
+| Good labels (few values)           | Bad labels (many values) |
+| ---------------------------------- | ------------------------ |
+| HTTP method, status code           | User id                  |
+| Route pattern, like `/orders/{id}` | Full URL with ids        |
+| Service, region                    | Request id, email        |
+
+A `user_id` label with 10 million users creates 10 million series. Prometheus then runs out of memory. Put values like that in logs or traces.
+
+## Traces
+
+A **trace** follows one request across all the services it touches. Each step is a **span**, with a start time, a duration and a parent span.
 
 ```mermaid
 gantt
-    title Trace: GET /checkout
-    dateFormat X
-    axisFormat %s
-    section Gateway
-    request received   :0, 600
-    section Auth
-    verify token       :10, 30
-    section Order
-    fetch cart         :40, 60
-    fetch user         :40, 50
-    section Inventory
-    reserve items      :110, 80
-    section Payment
-    charge             :200, 250
-    section Shipping
-    schedule           :460, 80
-    section Notify
-    send email         :550, 40
+  title Trace of GET /checkout (ms)
+  dateFormat x
+  axisFormat %L
+  section gateway
+  whole request    :0, 600
+  section auth
+  verify token     :10, 40
+  section orders
+  load cart        :40, 100
+  section payments
+  charge card      :200, 450
+  section shipping
+  book courier     :460, 540
 ```
 
-Each row is a span. The slowest part jumps out — payment took 250ms here. Without tracing you'd see "checkout took 600ms" and have to guess.
+Here the payment span takes 250 ms of the 600 ms. Without the trace, you would only know that checkout is slow.
 
-Tools: Jaeger, Zipkin, AWS X-Ray, Datadog APM, Honeycomb. OpenTelemetry is the vendor-neutral standard for collection.
+### Context propagation
 
-**Trace propagation**: when service A calls service B via HTTP, A includes a `traceparent` header. B continues the trace with its own spans linked to A's. Critical for async boundaries — message queues, callback handlers, scheduled jobs — where naive instrumentation drops the link.
+- When service A calls service B, A sends the trace id in the `traceparent` header (the W3C standard).
+- B continues the same trace with its own spans.
+- For messages, put the trace context in the message headers. Otherwise the trace stops at the queue.
 
-## RED and USE — what to monitor
+### Sampling
 
-Two methodologies that cover most monitoring needs.
+Keeping every trace is expensive on a busy system.
 
-### RED (request-driven services)
+- **Head sampling:** decide at the start, for example keep 5% of requests. It is cheap and predictable.
+- **Tail sampling:** decide after the request ends. Keep all errors and slow requests, and a small share of the rest. It needs a collector that holds traces for a short time.
 
-For HTTP, gRPC, or any request-handling service:
+## What to watch: RED and USE
 
-| Letter | Metric                 | Alert threshold example                       |
-| ------ | ---------------------- | --------------------------------------------- |
-| R      | **Rate** (req/s)       | Sudden drop below baseline → outage indicator |
-| E      | **Errors** (%)         | > 1% of requests are 5xx                      |
-| D      | **Duration** (latency) | p99 > 500ms                                   |
+### RED, for services
 
-### USE (resources)
+| Letter | Metric       | Example alert                    |
+| ------ | ------------ | -------------------------------- |
+| R      | **Rate**     | Requests per second drop sharply |
+| E      | **Errors**   | More than 1% of requests fail    |
+| D      | **Duration** | p99 latency above 500 ms         |
 
-For CPUs, disks, queues, connection pools:
+RED shows what users feel.
 
-| Letter | Metric              | Example                           |
-| ------ | ------------------- | --------------------------------- |
-| U      | **Utilisation** (%) | CPU 85% used                      |
-| S      | **Saturation**      | Run queue depth, queue length     |
-| E      | **Errors**          | Disk read errors, dropped packets |
+### USE, for resources
 
-Combine: a service may have low CPU utilisation but a saturated thread pool — RED catches the symptom (slow requests), USE finds the cause (queued threads).
+| Letter | Metric          | Example                              |
+| ------ | --------------- | ------------------------------------ |
+| U      | **Utilisation** | CPU is 85% busy                      |
+| S      | **Saturation**  | Requests waiting for a DB connection |
+| E      | **Errors**      | Disk errors, dropped packets         |
 
-## SLI, SLO, SLA — making reliability measurable
+USE shows why it is happening. For example, CPU can be low while the database connection pool is full. RED shows slow requests, and USE points to the pool.
 
-| Term | Meaning                                                  | Example                                    |
-| ---- | -------------------------------------------------------- | ------------------------------------------ |
-| SLI  | **Indicator**: measured signal                           | Proportion of HTTP requests under 300ms    |
-| SLO  | **Objective**: target for the SLI                        | 99.9% of requests under 300ms over 30 days |
-| SLA  | **Agreement**: contract with users + financial penalties | "If less than 99.5%, 10% credit"           |
+## SLI, SLO and SLA
 
-The SLO is internal; the SLA is external. SLA is usually weaker than SLO so engineering has buffer.
+| Term | Meaning                                               | Example                                        |
+| ---- | ----------------------------------------------------- | ---------------------------------------------- |
+| SLI  | **Indicator**: what you measure                       | Share of requests that succeed in under 300 ms |
+| SLO  | **Objective**: your internal target                   | 99.9% of requests meet the SLI over 30 days    |
+| SLA  | **Agreement**: a promise to customers, with penalties | 99.5% per month, or the customer gets a credit |
 
-### Error budget — the team management tool
+The SLA is usually looser than the SLO. That gives the team room to fix problems before the contract is broken.
 
-`Error budget = 1 - SLO`. With a 99.9% SLO over 30 days, you have 43 minutes of unavailability before tripping.
+### Error budget
 
-```mermaid
-flowchart LR
-  Budget["43 minutes / month"] --> Choices{"How is it spent?"}
-  Choices --> Out["Outages: 20 min"]
-  Choices --> Deploy["Risky deploys: 15 min"]
-  Choices --> Buffer["Buffer: 8 min"]
-```
+The **error budget** is `1 - SLO`. With a 99.9% SLO over 30 days, you may fail for about 43 minutes.
 
-The trick: the error budget is **not** "we should never use it." If you do not use the budget, you are over-investing in reliability and under-investing in features. If you blow the budget, **slow down feature work and fix reliability**. This makes reliability a measurable trade-off, not a vague feeling.
+- If the budget is used up, the team pauses risky releases and works on reliability.
+- If the budget is never used, you may be too careful and could release faster.
 
-## Alerting — keep humans sleeping
+This turns "is it reliable enough?" into a number that product and engineering can agree on.
 
-| Bad alert                     | Good alert                                          |
-| ----------------------------- | --------------------------------------------------- |
-| "CPU > 80%"                   | "p99 latency > 500ms for 5 consecutive minutes"     |
-| "Memory growing"              | "Error rate > 1% for 5 minutes"                     |
-| "Disk full"                   | "Service health check failing on majority of nodes" |
-| Single metric threshold       | Multi-window rate (avoid one-spike false alarms)    |
-| Symptom of underlying problem | The user-visible problem itself                     |
+## Alerting
 
-**Alert on symptoms users feel**, not internal causes. CPU at 80% is fine if requests still meet SLO. p99 latency above SLO matters because users feel it.
+Alert on what users feel, not on every internal number.
 
-## Common pitfalls
+| Weak alert            | Better alert                                      |
+| --------------------- | ------------------------------------------------- |
+| CPU above 80%         | p99 latency above the SLO for 5 minutes           |
+| One error in the logs | Error rate above 1% for 5 minutes                 |
+| A single spike        | Error budget burning too fast in two time windows |
 
-- **Logging everything** — floods storage, makes search slow, costs money. Sample success, log all errors.
-- **Cardinality explosion** in metric labels — Prometheus runs out of memory.
-- **No structured logging** — grep-the-logs becomes the only debugging tool.
-- **No trace propagation across async boundaries** — distributed traces stop at the queue.
-- **Alerting on causes, not symptoms** — pages on every CPU spike, not on real user-facing problems.
-- **No error budget tracking** — reliability becomes a vibes-based discussion.
-- **Dashboards no one looks at** — useful only when accessed during incidents. Trim them ruthlessly.
+- A **burn-rate alert** fires when the error budget is being used much faster than planned.
+- Checking a short and a long window together avoids pages for short spikes.
+- Every page needs an action and a runbook. If on-call cannot act on it, it is a ticket, not a page.
 
-## Interview answers
+## Common mistakes
 
-_Q: Walk me through how you would diagnose a slow API endpoint._
-A: Open the trace for a slow request and look for the slowest span. If it is a downstream call, drill into that service's trace. If it is local, look at metrics for that service — DB query duration, GC pauses, thread pool saturation. Logs are last — used to confirm a hypothesis or capture parameters. Metrics + traces find the where; logs explain the why.
+- **Logging everything.** Storage costs rise, and searching becomes slow.
+- **User ids or full URLs as metric labels.** Cardinality explodes and Prometheus runs out of memory.
+- **Plain-text logs with no trace id.** You cannot link logs to a request.
+- **Traces that stop at the queue.** Put the trace context in message headers.
+- **Watching averages.** The average hides the slow requests that users complain about.
+- **Alerts on causes, not symptoms.** On-call gets paged for high CPU while users are fine.
 
-_Q: Why are RED and USE complementary?_
-A: RED is for request-handling services — what users feel. USE is for resources — what is going wrong inside. A service can have terrible RED (slow, errors) without obvious USE problems if the bottleneck is downstream. Or great RED but quietly saturating a thread pool that will fail under more load. Both views catch what the other misses.
+## How to answer in the interview
 
-_Q: What is an error budget and why does it matter?_
-A: It is `1 - SLO`. With a 99.9% SLO, you have 43 minutes of "down time" allowed per month. The team manages this budget like any other — if you spend it all early, you stop shipping risky features and invest in reliability. If you never use it, you are over-engineering and starving feature work. It turns reliability into a measurable trade.
+_Q: An API endpoint is slow. How do you find the cause?_
+A: I start with metrics to see when it started, which routes are slow, and if errors went up too. Then I open traces of slow requests and look for the longest span. If it is a database call or another service, I go there next. Finally, I read the logs with the same trace id to see the details, like the query or the input.
 
-_Q: Why is high cardinality a problem for Prometheus?_
-A: Each unique label combination is its own time series, stored independently. Adding `user_id` with 10M users → 10M time series. Memory and storage explode; query performance dies. Move high-cardinality data to logs or traces; keep metrics labels low-cardinality (method, status, route, region).
+_Q: What is the difference between logs, metrics and traces?_
+A: Metrics are cheap numbers over time, so I use them for dashboards and alerts. Traces show the path of one request across services, so I use them to find where time goes. Logs hold the details of single events, so I use them to find why something failed. OpenTelemetry links all three with the same trace id.
 
-_Q: How would you know your alerts are good?_
-A: They are infrequent, actionable, and user-visible. If an alert fires and the on-call engineer cannot do anything, it is noise. If users do not feel the underlying problem, it should be a warning, not a page. Track alert fatigue: ratio of pages to genuine incidents. Aim for 1:1 — every page is a real problem.
+_Q: What are RED and USE?_
+A: RED is for services: rate, errors and duration. It shows what users feel. USE is for resources: utilisation, saturation and errors. It shows why, for example a full connection pool while CPU is low.
 
-_Q: How does OpenTelemetry change observability?_
-A: One vendor-neutral SDK that emits logs, metrics, traces with consistent context. You instrument once; switch backends without re-instrumenting. Auto-instrumentation libraries cover popular frameworks (Spring, gRPC, HTTP clients) so you get traces with minimal code. Standard since 2021; replacing OpenTracing and OpenCensus.
+_Q: What is an error budget, and how do you use it?_
+A: It is the failure the SLO allows, so 99.9% over 30 days gives about 43 minutes. If we use it up, we slow down risky releases and spend time on reliability. If we never use it, we can probably release faster. It makes reliability a shared, measured decision between product and engineering.
 
-_Q: When is sampling traces acceptable?_
-A: Almost always for production at scale. 100% trace volume is too expensive. Common patterns: head-based sampling (decide at request entry, e.g. 1% random) keeps costs predictable. Tail-based sampling (decide after seeing the trace, e.g. always keep errors and slow requests) catches the interesting traces but needs a buffer. Both are better than 100%.
+_Q: Why is high cardinality a problem in Prometheus?_
+A: Every unique set of label values is a separate time series in memory. A label like `user_id` can create millions of series. Memory use grows until Prometheus slows down or crashes. I keep metric labels to small sets, like route and status, and put ids in logs or traces.
+
+_Q: What makes a good alert?_
+A: A good alert is about something users feel, like the SLO being at risk. It needs an action, and ideally a runbook. I use burn-rate alerts over a short and a long window, so short spikes do not wake people. If an alert fires and nobody needs to act, I turn it into a ticket or remove it.
+
+_Q: How do you trace a request through a message queue?_
+A: The producer adds the trace context to the message headers, using the W3C `traceparent` format. The consumer reads it and starts its span as part of the same trace. OpenTelemetry instrumentation for Kafka can do this for you. Without it, the trace stops at the queue and you lose the full picture.
+
+## Words to know
+
+| Term             | Meaning                                                      |
+| ---------------- | ------------------------------------------------------------ |
+| Observability    | Understanding what a system does from the data it sends out. |
+| Structured log   | A log line with named fields, usually JSON.                  |
+| Metric           | A number measured over time.                                 |
+| Trace / span     | One request's path / one step in that path.                  |
+| Trace id         | The id shared by every span and log line of one request.     |
+| Percentile (p99) | The value that 99% of measurements are below.                |
+| Cardinality      | How many different values a label can have.                  |
+| Sampling         | Keeping only some of the traces or logs.                     |
+| Saturation       | Work waiting because a resource is full.                     |
+| SLI / SLO / SLA  | What you measure / your target / your promise to customers.  |
+| Error budget     | How much failure the SLO allows in a period.                 |
+| Burn rate        | How fast the error budget is being used.                     |
+| Runbook          | Written steps for handling a specific alert.                 |
+| Root cause       | The real reason for a problem, not just the symptom.         |
+| In production    | In the live system that real users use.                      |

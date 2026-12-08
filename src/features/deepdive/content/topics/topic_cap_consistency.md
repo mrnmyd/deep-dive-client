@@ -1,160 +1,226 @@
 # CAP, PACELC, consistency models: linearizable, sequential, eventual
 
-The moment you replicate data across machines, you face a hard physics fact: **the network can fail, machines can crash, and you cannot have everything**. Distributed systems theorems put numbers on the trade-offs. Senior interviews use this language to probe whether you can reason about partial failures.
+## In one line
 
-## CAP — the famous theorem
+When you keep copies of data on several machines, the copies can disagree. CAP, PACELC and consistency models describe what readers may see, and what you give up to make them see more.
 
-In a distributed system, when a network partition (P) occurs, you can guarantee either:
+## Why interviewers ask this
 
-- **Consistency (C)** — every read sees the latest write, OR
-- **Availability (A)** — every request gets a response (possibly stale)
+- Every design with replicas or caches must say how fresh the reads are. Interviewers want a clear, correct choice for each feature.
+- Many people repeat "CAP means pick 2 of 3". Interviewers use this topic to see if you really understand it.
+- The right model changes the design: a bank balance and a like counter need very different storage.
 
-But not both at the same time.
+## Replication in one minute
+
+- **Replication** means keeping copies of the same data on several machines, called **replicas**.
+- Replicas help with uptime (one can fail) and with read load (many can answer).
+- With **synchronous** replication, a write waits until replicas confirm it. It is safer but slower.
+- With **asynchronous** replication, a write returns before replicas have it. It is faster, but replicas can lag behind.
+
+The time a replica is behind the leader is called **replication lag**.
+
+## CAP
+
+A **network partition** is when some machines cannot reach others, while all of them are still running. During a partition, a replicated system must choose:
+
+- **Consistency (C):** every read sees the latest write. Some requests may get an error.
+- **Availability (A):** every request gets an answer. Some answers may be old.
 
 ```mermaid
 flowchart LR
-  subgraph "No partition"
-    N["Both C and A possible"]
-  end
-  subgraph "Partition occurs"
-    P{"Partition split"}
-    P -- "choose C" --> CP["CP: refuse one side's writes<br/>data stays consistent"]
-    P -- "choose A" --> AP["AP: both sides accept writes<br/>data diverges, reconcile later"]
-  end
+  P{"Network partition"} -->|choose C| CP["Reject requests on the cut-off side. Data stays correct."]
+  P -->|choose A| AP["Both sides keep answering. Data can differ. Merge later."]
 ```
 
-**Key clarification**: CAP is not "pick 2 of 3." Partitions **will** happen. The real choice is **what to do when they do**: refuse to serve (CP) or serve possibly stale data (AP).
+### What CAP does not say
 
-| Class | Examples                                                                     |
-| ----- | ---------------------------------------------------------------------------- |
-| CP    | Postgres with synchronous replicas, Zookeeper, etcd, HBase, MongoDB (strict) |
-| AP    | Cassandra, DynamoDB, CouchDB, DNS, Riak                                      |
+- It is **not** "pick any 2 of 3". Partitions happen in real networks, so you cannot opt out of P.
+- The choice only matters **during** a partition. When the network is fine, you can have both C and A.
+- Most databases let you choose per operation. So "this database is AP" is often too simple.
+- The C in CAP means linearizable reads. It is **not** the C in ACID, which means the data follows your rules, like constraints.
 
-CP picks unavailable-but-correct: a partitioned replica refuses writes until the partition heals. AP picks available-but-eventually-correct: each side accepts writes; they reconcile on heal (last-write-wins, CRDTs, or app-level merge).
+| Usually leans to | Examples                                                     |
+| ---------------- | ------------------------------------------------------------ |
+| CP               | etcd, ZooKeeper, Postgres with synchronous replicas, Spanner |
+| AP               | Cassandra and DynamoDB with default settings, DNS            |
 
-## PACELC — the more honest theorem
+### What AP systems do when the network heals
 
-Daniel Abadi pointed out CAP misses the common case: **when there is no partition**, you still trade. PACELC says:
+Both sides may have accepted different writes for the same key. The system must merge them:
 
-- **If Partition (P)**: Availability (A) or Consistency (C).
-- **Else (E)**: Latency (L) or Consistency (C).
+- **Last write wins (LWW):** keep the write with the newest timestamp. It is simple, but it silently drops the other write.
+- **CRDTs:** special data types, like counters and sets, that always merge without conflicts.
+- **App-level merge:** keep both versions and let the app or the user decide.
 
-Synchronous replication ensures consistency at the cost of latency (writer waits for replicas to ack). Async replication is fast but readers can see stale data.
+## PACELC
 
-| System                      | PACELC class                                            |
-| --------------------------- | ------------------------------------------------------- |
-| DynamoDB (default)          | PA/EL — available under partition, low latency normally |
-| Cassandra                   | PA/EL                                                   |
-| BigTable / HBase            | PC/EC — consistent under partition, consistent normally |
-| MongoDB                     | PA/EC (configurable per operation)                      |
-| Postgres + sync replication | PC/EC                                                   |
+**PACELC** adds the normal case to CAP:
 
-## Consistency models — the spectrum
+- **If there is a Partition (P):** choose Availability (A) or Consistency (C).
+- **Else (E), in normal running:** choose Latency (L) or Consistency (C).
 
-Consistency is not boolean. There is a hierarchy from "every reader sees the same global truth" to "everyone gets some answer eventually."
+This matters more in daily work, because partitions are rare but every write pays for its choice. Waiting for replicas gives consistency but adds latency. Not waiting is fast, but readers may see old data.
+
+| System                         | PACELC | Meaning                                         |
+| ------------------------------ | ------ | ----------------------------------------------- |
+| Cassandra, DynamoDB (defaults) | PA/EL  | Stays up during a partition; fast, may be stale |
+| Postgres with sync replication | PC/EC  | Correct reads; writes wait for a replica        |
+| Spanner                        | PC/EC  | Correct reads everywhere; writes pay latency    |
+
+## Consistency models
+
+A **consistency model** is a promise about what a read can return. Stronger models are easier to reason about, but they cost latency and availability.
 
 ```mermaid
 flowchart TD
-  Lin["Linearizable<br/>(strongest)"] --> Seq["Sequential consistency"]
-  Seq --> Caus["Causal consistency"]
-  Caus --> RYW["Read-your-writes"]
-  RYW --> Mono["Monotonic reads"]
-  Mono --> Even["Eventual consistency<br/>(weakest)"]
+  L["Linearizable (strongest)"] --> S["Sequential"]
+  S --> C["Causal"]
+  C --> R["Read-your-writes and monotonic reads"]
+  R --> E["Eventual (weakest)"]
 ```
 
-| Model                | Guarantee                                                                  | Cost                                 | Example                                           |
-| -------------------- | -------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------- |
-| **Linearizable**     | All operations appear atomic and totally ordered consistent with real time | Highest latency, lowest availability | Single-leader DB with quorum reads, etcd, Spanner |
-| **Sequential**       | Total order exists but may not match wall-clock                            | High                                 | Raft-based systems, ZooKeeper                     |
-| **Causal**           | Causally related operations seen in order                                  | Medium                               | Collaboration tools, Cosmos DB session level      |
-| **Read-your-writes** | A client always sees its own writes                                        | Low                                  | Session-stickied apps                             |
-| **Monotonic reads**  | A client never sees older data than it has seen                            | Low                                  | Per-replica reads                                 |
-| **Eventual**         | Replicas converge if writes stop                                           | Lowest                               | DNS, Cassandra default, Memcached                 |
+| Model            | Promise                                                                      | Example                                       |
+| ---------------- | ---------------------------------------------------------------------------- | --------------------------------------------- |
+| Linearizable     | Acts like one copy. A read sees every write that finished before it started. | etcd, Spanner, reads from the Postgres leader |
+| Sequential       | Everyone sees the same order of writes, but it may lag real time             | ZooKeeper reads                               |
+| Causal           | If B depends on A, everyone sees A before B                                  | Comment replies, chat threads                 |
+| Read-your-writes | You always see your own writes                                               | Profile edits                                 |
+| Monotonic reads  | You never see data go back in time                                           | Reading from one replica                      |
+| Eventual         | If writes stop, all copies become the same                                   | DNS, like counters, search indexes            |
 
-### Linearizable — the strongest
+### Linearizable
 
-A linearizable operation appears to take effect at some point between its invocation and its response, and all clients see the same order. There is **one true history**.
+The system acts as if there is **one copy** of the data. Once a write finishes, every later read, from any client, sees it.
 
 ```mermaid
 sequenceDiagram
-    participant A as Client A
-    participant B as Client B
-    participant DB as System
-    A->>DB: write x = 5
-    DB-->>A: ok
-    B->>DB: read x
-    DB-->>B: 5  (must see A's write)
+  participant A as Client A
+  participant S as System
+  participant B as Client B
+  A->>S: write x = 5
+  S-->>A: ok
+  B->>S: read x
+  S-->>B: 5 (must see A's write)
 ```
 
-Cost: every read either goes to the leader, or quorum-confirms with replicas. Higher latency, lower throughput, requires a coordinator.
+You need it for locks, leader election, unique usernames and account balances. The cost is that reads go to the leader or need a quorum. So reads are slower, and they fail if the majority cannot be reached.
 
-### Eventual — the weakest
+### Sequential
 
-Different replicas may return different values. If writes stop, replicas converge.
+All clients see writes in the **same order**. But that order does not have to match real time, so a read can still be a little behind.
+
+ZooKeeper writes are linearizable, but its normal reads are only sequential. Call `sync()` first if you need the latest value.
+
+### Causal
+
+If one write **depends on** another, everyone sees them in that order. A reply always appears after the message it answers. Writes that are not related can appear in any order.
+
+### Eventual
+
+Replicas may return different values for a while. If writes stop, they all end up with the same value.
 
 ```mermaid
 sequenceDiagram
-    participant A as Client A
-    participant R1 as Replica 1
-    participant R2 as Replica 2
-    A->>R1: write x = 5
-    R1-->>A: ok
-    A->>R2: read x
-    R2-->>A: ??? (might be old value, eventually 5)
+  participant A as Client
+  participant R1 as Replica 1
+  participant R2 as Replica 2
+  A->>R1: write x = 5
+  R1-->>A: ok
+  A->>R2: read x
+  R2-->>A: old value (5 arrives later)
 ```
 
-Cheap and available. Used everywhere staleness is OK: counters, feeds, search indexes, DNS.
+It is cheap, fast and always available. It fits data where a few seconds of staleness is fine: counters, feeds, search and recommendations.
 
-### Read-your-writes — the practical compromise
+### Read-your-writes
 
-A user expects to see their own changes immediately, even if other replicas lag. Implementations:
+Users expect to see their own changes at once, even if other replicas lag. Ways to do it:
 
-- Sticky session — read from the same replica that handled the write.
-- Read from leader for a short window after a write.
-- Versioned reads — client sends "I last wrote at version 10," replica refuses to serve until it has that version.
+- Read from the leader for a few seconds after the user writes.
+- Store the version of the user's last write in the session. Read only from a replica that has reached that version.
+- Send the user's reads to the same replica that took the write.
 
-## Picking a consistency model in interviews
+## Quorums
 
-The exam-trick phrasing:
+Systems like Cassandra let you choose how many replicas must answer:
 
-| Use case              | Pick                           | Why                                                |
-| --------------------- | ------------------------------ | -------------------------------------------------- |
-| Banking transfer      | Linearizable                   | Money cannot duplicate or vanish                   |
-| Like counter          | Eventual                       | Off-by-one for a few seconds is fine               |
-| Shopping cart         | Read-your-writes               | User must see their own additions                  |
-| Inventory reservation | Linearizable (or careful saga) | Cannot oversell                                    |
-| Social feed timeline  | Eventual + causal              | Order of related posts matters; absolute global no |
-| Chat message ordering | Causal per conversation        | A's reply to B must appear after B's message       |
-| Distributed lock      | Linearizable                   | Two holders is a correctness violation             |
-| Search results        | Eventual                       | Index lag is acceptable                            |
+- **N** is the number of replicas, for example 3.
+- **W** is how many must confirm a write.
+- **R** is how many must answer a read.
+- If **R + W > N**, every read set overlaps the last write set. So a read sees the latest confirmed write.
 
-## Common pitfalls
+With N = 3, `QUORUM` means 2. `QUORUM` writes and `QUORUM` reads give R + W = 4, which is more than 3.
 
-- **"We are CP" or "we are AP"** spoken absolutely. Real systems are configurable per operation. DynamoDB can be either. Cassandra's `QUORUM` reads + writes are linearizable; `ONE` is eventual.
-- **Confusing transactions and consistency**. ACID is about transactions on a single node; CAP is about replicated state. A single Postgres without replicas has nothing to do with CAP.
-- **Pretending exactly-once is real**. In a distributed system you have at-least-once with idempotency or at-most-once with possible loss. "Exactly-once" is a marketing term most of the time.
-- **Ignoring clock skew**. Wall-clock-based ordering breaks under NTP drift. Use logical clocks (Lamport, vector) or hybrid logical clocks (Spanner-style TrueTime) for correct ordering.
-- **Quorum without odd numbers**. With even-sized quorums you can split-brain. Always use odd numbers (3, 5, 7) for Raft / Paxos clusters.
+This is strong, but it is **not fully linearizable**. Failed writes and timing cases can still show odd results. For a real compare-and-set, Cassandra uses **lightweight transactions**, which run Paxos.
 
-## Interview answers
+## Choosing per feature
 
-_Q: Walk me through what CAP actually means._
-A: When a partition splits the system, replicas on both sides cannot communicate. You must choose: refuse some operations to keep state consistent (CP), or accept all operations and reconcile divergence later (AP). The choice is per operation, not per system — most modern databases let you pick.
+| Feature                  | Model                        | Why                                    |
+| ------------------------ | ---------------------------- | -------------------------------------- |
+| Money transfer           | Linearizable (one leader)    | Money must not appear or disappear     |
+| Stock reservation        | Linearizable for the counter | You must not sell more than you have   |
+| Unique username          | Linearizable                 | Two users must not get the same name   |
+| Profile edit             | Read-your-writes             | Users must see their own change        |
+| Chat in one conversation | Causal                       | Replies must come after their messages |
+| Like counter, view count | Eventual                     | Being off by a few for seconds is fine |
+| Search results, feeds    | Eventual                     | Some lag is normal and cheap           |
 
-_Q: Why is PACELC more useful than CAP?_
-A: Partitions are rare. The everyday trade is between latency and consistency, even when the network is fine. PACELC names this: synchronous replication for consistency or asynchronous for latency. Most production performance tuning lives in this trade.
+In an interview, choose per feature, not for the whole system. Most designs mix models.
 
-_Q: What is the difference between linearizable and sequential consistency?_
-A: Both provide a total order across operations. Linearizable additionally requires that order to match real time — if A finishes before B starts, A is ordered before B. Sequential consistency only requires that some valid order exists; replicas can disagree on real-time placement as long as they agree on the order.
+## Clocks and ordering
 
-_Q: How would you implement read-your-writes consistency?_
-A: After a write, route the user's reads to the leader (or to a replica known to have caught up). A common pattern: store the version of the last write in the user's session; on read, the system either reads from a replica with that version or waits for it to catch up. AWS Aurora and many cloud databases offer this as a built-in.
+- Server clocks drift, even with NTP. So "newest timestamp wins" can drop a write that was really later.
+- **Logical clocks** order events by cause, not by time. Lamport clocks and vector clocks are examples.
+- Google Spanner uses atomic clocks and GPS to bound clock error to a few milliseconds. It waits out that error before it commits, which gives a correct global order.
 
-_Q: When is eventual consistency the right answer?_
-A: When the cost of staleness is low and the cost of unavailability is high. Likes, view counts, shopping cart suggestions, social feeds, search indexes. The user does not notice a few seconds of staleness; they very much notice an outage.
+## Common mistakes
 
-_Q: How does Spanner achieve global linearizability with global writes?_
-A: Atomic clocks and GPS receivers in every data center give Spanner a `TrueTime` API with bounded clock uncertainty (~7ms). Transactions wait out the uncertainty before committing, ensuring a consistent global order. This is unique infrastructure most cloud providers do not have.
+- **Saying "CAP means pick 2 of 3".** Partitions will happen. The real choice is C or A during a partition.
+- **Mixing up the C in CAP and the C in ACID.** One is about replicas agreeing, the other is about data rules.
+- **Calling a whole database "AP" or "CP".** Most let you choose per request, for example with consistency levels.
+- **Trusting wall clocks for order.** Clock drift breaks last-write-wins.
+- **One model for the whole system.** Use strong consistency only where the feature needs it.
+- **Forgetting replication lag in the UI.** A user saves, the page reloads from a replica, and the change seems lost.
 
-_Q: What's the difference between strong consistency and ACID?_
-A: ACID is a property of single-node transactions. Strong consistency (linearizable) is a property of distributed reads. A single-node Postgres database is ACID but irrelevant to CAP because there is nothing to replicate. A multi-region distributed system can be linearizable, eventual, or anywhere in between, independent of whether each shard runs ACID transactions internally.
+## How to answer in the interview
+
+_Q: What does the CAP theorem really say?_
+A: It says that during a network partition, a replicated system must choose between consistency and availability. With consistency, the cut-off side rejects some requests so data stays correct. With availability, both sides keep answering, and the data may differ until the network heals. It is not "pick 2 of 3", because partitions happen, and when there is no partition you can have both.
+
+_Q: Why is PACELC more useful than CAP in practice?_
+A: Partitions are rare, but every single write pays for its replication choice. PACELC says that, even without a partition, you trade latency against consistency. If a write waits for replicas, reads are consistent but writes are slower. If it does not wait, it is fast, but readers may see old data.
+
+_Q: What is the difference between linearizable and eventual consistency?_
+A: Linearizable means the system acts like one copy: after a write finishes, every reader sees it. I need that for locks, unique names and balances. Eventual means replicas can differ for a while, but they agree once writes stop. It is cheaper and always available, so I use it for counters, feeds and search.
+
+_Q: How do you give a user read-your-writes consistency with read replicas?_
+A: After a user writes, I send that user's reads to the leader for a short time. A more exact way is to store the version of the user's last write in the session. Then I read only from a replica that has reached that version, or I fall back to the leader. Other users can still read from any replica.
+
+_Q: What does R + W > N give you?_
+A: N is the number of replicas, and W and R are how many must confirm a write and answer a read. If R plus W is more than N, every read overlaps the last write, so it sees the latest confirmed value. With three replicas, quorum reads and writes use two each. It is strong, but it is not fully linearizable, so for compare-and-set I use a consensus-based operation.
+
+_Q: How would you choose consistency for an e-commerce system?_
+A: I choose per feature. Stock reservation and payments need strong consistency, so they go through a single leader or a transaction. Cart and profile edits need read-your-writes. Product reviews, view counts and search can be eventual, because a few seconds of lag is fine there.
+
+_Q: Why is last-write-wins risky?_
+A: It decides the winner by timestamp, and server clocks drift. So a write that really came later can lose, and it is dropped without any error. It is fine for data where losing a rare update does not matter. For important data, I use a single leader, version checks or CRDTs instead.
+
+## Words to know
+
+| Term                 | Meaning                                                          |
+| -------------------- | ---------------------------------------------------------------- |
+| Replica              | A copy of the data on another machine.                           |
+| Replication lag      | How far a replica is behind the leader.                          |
+| Network partition    | Machines are running but cannot reach each other.                |
+| Availability         | Every request gets a non-error answer.                           |
+| Consistency (CAP)    | Every read sees the latest write.                                |
+| Linearizable         | The system behaves like one copy of the data.                    |
+| Eventual consistency | Copies may differ for a while, then become the same.             |
+| Causal consistency   | Related events are seen in the right order by everyone.          |
+| Read-your-writes     | A user always sees their own changes.                            |
+| Quorum               | The minimum number of replicas that must agree.                  |
+| Last write wins      | Keep the write with the newest timestamp; drop the other.        |
+| CRDT                 | A data type whose copies can always be merged without conflicts. |
+| Clock drift          | Server clocks slowly moving apart from each other.               |
+| Trade-off            | What you give up to get something else.                          |
+| Latency              | How long one request takes.                                      |
