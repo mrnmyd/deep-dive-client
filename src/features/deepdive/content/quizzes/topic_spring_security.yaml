@@ -1,0 +1,432 @@
+topic: topic_spring_security
+status: draft
+questions:
+  - id: authn-vs-authz-status
+    type: single
+    difficulty: recall
+    source: authentication-vs-authorization
+    prompt: A request carries a valid token for user `asha`, but she isn't allowed to delete orders. Which status should the delete return?
+    choices:
+      - '`403 Forbidden`, because she is known but not allowed'
+      - '`401 Unauthorized`, because she isn''t allowed'
+      - '`404 Not Found`, to hide that the endpoint exists'
+      - '`400 Bad Request`, because the request is invalid for her'
+    answer: 0
+    explanation: |
+      Authentication (who are you?) succeeded, so it isn't a 401. Authorization (what may you do?)
+      failed, which is a 403. A 401 means the user couldn't be identified at all.
+
+  - id: request-path-order
+    type: order
+    difficulty: recall
+    source: how-to-answer-in-the-interview
+    prompt: Put the steps a request passes through in order.
+    choices:
+      - '`DelegatingFilterProxy` receives it from the servlet container'
+      - '`FilterChainProxy` picks the matching `SecurityFilterChain`'
+      - The authentication filter reads the credentials or token
+      - The authorization filter checks the access rules
+      - Your controller runs
+    explanation: |
+      Security is a chain of servlet filters in front of the controller. If any filter rejects the
+      request, the controller never runs. Authentication comes before authorization, because you
+      need to know who the user is before checking what they may do.
+
+  - id: security-context-threadlocal
+    type: single
+    difficulty: recall
+    source: securitycontextholder
+    prompt: By default, where does `SecurityContextHolder` keep the authenticated user?
+    choices:
+      - In a `ThreadLocal`, tied to the current request's thread
+      - In the HTTP session, for every kind of app
+      - In a static field shared by all requests
+      - In the JWT, which is re-read on every access
+    answer: 0
+    explanation: |
+      The default strategy is a `ThreadLocal`, so the user belongs to the thread handling the
+      request. That's also why the context doesn't follow work you hand to another thread.
+
+  - id: jwt-third-part
+    type: fill
+    difficulty: recall
+    source: jwt
+    prompt: A JWT has three Base64URL parts, `header.payload.____`.
+    accept: ['signature', 'sig']
+    explanation: |
+      The signature proves the issuer created the token and nobody changed it. It doesn't hide the
+      payload, which anyone can decode.
+
+  - id: pkce-purpose
+    type: single
+    difficulty: recall
+    source: authorization-code-flow-with-pkce
+    prompt: What does PKCE protect against in the Authorization Code flow?
+    choices:
+      - An attacker who steals the one-time authorization code can't exchange it, because they don't have the `code_verifier`
+      - A stolen access token being used after it expires
+      - Cross-site requests made with the user's cookies
+      - Brute-force attacks on the user's password
+    answer: 0
+    explanation: |
+      The client sends a `code_challenge` at the start and the matching `code_verifier` when it
+      exchanges the code. A thief with only the code fails that check. Token expiry and CSRF are
+      handled by other means.
+
+  - id: deprecated-flows
+    type: multi
+    difficulty: recall
+    source: other-flows
+    prompt: Which OAuth2 flows are deprecated and shouldn't be used? Select all that apply.
+    choices:
+      - Implicit
+      - Password
+      - Authorization Code with PKCE
+      - Client Credentials
+    answer: [0, 1]
+    explanation: |
+      Implicit and Password are deprecated. Authorization Code with PKCE is the flow for web, SPA
+      and mobile apps, and Client Credentials is for service-to-service calls with no user.
+
+  - id: origin-meaning
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: For CORS, what makes up an **origin**?
+    choices:
+      - Scheme, domain and port, such as `https://app.example.com:443`
+      - The domain only, such as `example.com`
+      - The full URL including the path
+      - The client's IP address
+    answer: 0
+    explanation: |
+      `https://app.example.com` and `http://app.example.com` are different origins (different
+      scheme), and so are `app.example.com` and `api.example.com` (different domain). The path
+      doesn't matter.
+
+  - id: decode-jwt-output
+    type: output
+    difficulty: apply
+    source: jwt
+    prompt: This code has no key of any kind. What does it print?
+    code:
+      lang: java
+      text: |
+        import java.util.Base64;
+
+        public class Peek {
+            public static void main(String[] args) {
+                String token = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTQyIiwicm9sZSI6IkFETUlOIiwiZXhwIjoxNzY3MjI1NjAwfQ.c2lnbmF0dXJl";
+                String payload = token.split("\\.")[1];
+                System.out.println(new String(Base64.getUrlDecoder().decode(payload)));
+            }
+        }
+    choices:
+      - '`{"sub":"user-42","role":"ADMIN","exp":1767225600}`'
+      - Unreadable bytes, because the payload is encrypted
+      - An exception, because the public key is needed to decode it
+      - '`{"alg":"RS256","typ":"JWT"}`'
+    answer: 0
+    explanation: |
+      The payload is only Base64URL-encoded, so anyone can read it without a key. The signature
+      stops changes, not reading, so never put secrets in a JWT. The header is the first part, not
+      the second.
+
+  - id: hs256-vs-rs256
+    type: single
+    difficulty: apply
+    source: signing-algorithms
+    prompt: An auth service issues tokens, and eight other microservices must verify them. Which signing choice fits best?
+    choices:
+      - RS256 (or ES256); the auth service signs with its private key and the others only need the public key
+      - HS256; every service gets the shared secret so it can verify
+      - HS256 with a different secret for each service
+      - No signature; the services trust tokens on the internal network
+    answer: 0
+    explanation: |
+      With HS256 the same secret both signs and verifies, so every service that can verify could
+      also mint tokens. With RS256/ES256 only the issuer holds the private key. HS256 fits when one
+      service creates and checks its own tokens.
+
+  - id: jwt-server-checks
+    type: multi
+    difficulty: apply
+    source: what-the-server-must-check
+    prompt: Your API receives a JWT. What must it check before trusting it? Select all that apply.
+    choices:
+      - The signature is valid
+      - '`exp` is in the future'
+      - '`iss` and `aud` are the expected values'
+      - The algorithm is the one you expect, never `none`
+      - The token exists in the database
+    answer: [0, 1, 2, 3]
+    explanation: |
+      Those four checks make a self-contained token safe to trust. A database lookup isn't required;
+      avoiding it is the point of a stateless JWT. (Refresh tokens, by contrast, are kept on the
+      server so they can be revoked.)
+
+  - id: jwt-logout
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: Security asks that a user's access ends soon after they log out, but the API uses stateless JWTs. What's the usual design?
+    choices:
+      - Short-lived access tokens (5–15 minutes) plus refresh tokens stored on the server, which logout revokes
+      - Access tokens that last 30 days, so users rarely log in again
+      - Encrypting the JWT payload, so a stolen token can't be read
+      - Deleting the token from the browser's `localStorage`, which invalidates it
+    answer: 0
+    explanation: |
+      A JWT stays valid until `exp`, so you limit the damage with a short expiry and control
+      renewal through refresh tokens you can revoke. Deleting the browser's copy doesn't stop a
+      stolen copy, and encryption doesn't affect validity.
+
+  - id: token-storage-browser
+    type: single
+    difficulty: apply
+    source: where-to-store-tokens-in-the-browser
+    prompt: A SPA wants to keep its token where an XSS bug can't read it. What's the trade-off of the usual answer?
+    choices:
+      - Use an `HttpOnly`, `Secure`, `SameSite` cookie; JavaScript can't read it, but you need CSRF protection again
+      - Use `localStorage`; it's safe because only your origin can read it
+      - Use `sessionStorage`; XSS can't reach it
+      - Put the token in the URL; it is never stored
+    answer: 0
+    explanation: |
+      Any script running on your page, including an injected one, can read `localStorage` and
+      `sessionStorage`. An `HttpOnly` cookie is hidden from JavaScript, but the browser sends it
+      automatically, which brings CSRF back.
+
+  - id: service-to-service-flow
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: A nightly billing job calls the invoices API. No user is involved. Which OAuth2 flow fits?
+    choices:
+      - Client Credentials, using the job's own client ID and secret
+      - Authorization Code with PKCE, logging in as an admin user
+      - Password flow, with a service account's username and password
+      - Implicit flow, since there's no browser
+    answer: 0
+    explanation: |
+      Client Credentials is for machine-to-machine calls with no user. Authorization Code needs a
+      user to log in, and the Password and Implicit flows are deprecated.
+
+  - id: resource-server-config
+    type: single
+    difficulty: apply
+    source: in-spring
+    prompt: Your Spring API must accept access tokens issued by Keycloak. What's the setup?
+    choices:
+      - Configure it as a resource server with `oauth2ResourceServer(o -> o.jwt(...))` and the issuer URL; Spring fetches the public keys and checks tokens
+      - Use `oauth2Login()`, which redirects every API call to Keycloak
+      - Store Keycloak's private key in the API so it can verify signatures
+      - Call Keycloak for every request to ask if the token is valid
+    answer: 0
+    explanation: |
+      An API that checks tokens is a resource server. It only needs the issuer's public keys, which
+      Spring downloads from the issuer URL. `oauth2Login()` is for apps that log users in, and the
+      private key must stay with the authorization server.
+
+  - id: csrf-session-app
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: A server-rendered app uses session cookies for login. A developer disables CSRF because "we have HTTPS". Is that safe?
+    choices:
+      - No; the browser sends the session cookie automatically on cross-site requests, so a malicious site can make state-changing requests as the user
+      - Yes; HTTPS stops other sites from sending requests to yours
+      - Yes; CSRF only affects APIs that use JWTs
+      - Yes, as long as CORS is configured
+    answer: 0
+    explanation: |
+      CSRF is exactly the cookie-based case: the attacker's page makes the browser send a request,
+      and your cookie goes with it. HTTPS encrypts traffic but doesn't stop that, and CORS controls
+      reading responses, not sending requests. CSRF is only safe to disable for stateless
+      bearer-token APIs.
+
+  - id: csrf-tokens-in-cookies
+    type: single
+    difficulty: apply
+    source: csrf
+    prompt: 'A stateless API had CSRF disabled because clients sent `Authorization: Bearer` headers. Now the front end moves the token into an `HttpOnly` cookie. What changes?'
+    choices:
+      - CSRF protection is needed again, because the browser now sends the credential automatically
+      - Nothing; the API is still stateless, so CSRF can't happen
+      - CSRF is now impossible, because `HttpOnly` cookies can't be sent cross-site
+      - CORS must be disabled, because cookies and CORS conflict
+    answer: 0
+    explanation: |
+      The risk comes from credentials the browser adds by itself. A bearer header is added by your
+      code; a cookie is added by the browser on every matching request. `HttpOnly` stops JavaScript
+      reading the cookie, not the browser sending it (`SameSite` helps with that).
+
+  - id: preflight-trigger
+    type: single
+    difficulty: apply
+    source: cors
+    prompt: Your SPA at `https://app.example.com` calls `https://api.example.com`. Which request makes the browser send an `OPTIONS` preflight first?
+    choices:
+      - A `PUT` with a JSON body
+      - A plain `GET` with no custom headers
+      - A request from `curl` on a server
+      - A `GET` from a page on `https://api.example.com` itself
+    answer: 0
+    explanation: |
+      Non-simple requests (methods like `PUT`, JSON bodies or custom headers) are checked with a
+      preflight first. `curl` doesn't apply CORS at all, and a page on the same origin isn't a
+      cross-origin call.
+
+  - id: preauthorize-ownership
+    type: single
+    difficulty: apply
+    source: method-level-security
+    prompt: Users may read only their own orders, while admins may read any. Which annotation goes on `getOrders(String userId)`?
+    choices:
+      - "`@PreAuthorize(\"hasRole('ADMIN') or #userId == authentication.name\")`"
+      - "`@PreAuthorize(\"hasRole('USER')\")`"
+      - "`@PostAuthorize(\"hasRole('ADMIN')\")`"
+      - "`@PreAuthorize(\"isAuthenticated()\")`"
+    answer: 0
+    explanation: |
+      The expression checks ownership against the method argument, which prevents IDOR. A role
+      check alone lets any `USER` pass any `userId`. `@EnableMethodSecurity` must be on, and the
+      call must go through the proxy.
+
+  - id: password-hash-choice
+    type: single
+    difficulty: apply
+    source: password-storage
+    prompt: How should a new service store user passwords?
+    choices:
+      - A slow, salted hash such as BCrypt or Argon2, through a `PasswordEncoder`
+      - SHA-256 of the password, because it's a strong hash
+      - AES encryption, so passwords can be recovered for users who forget them
+      - Plain text in a column only the app's database user can read
+    answer: 0
+    explanation: |
+      Password hashes must be slow and salted so stolen hashes are hard to crack. SHA-256 and MD5
+      are fast, which helps attackers. Encryption can be reversed, so a leaked key exposes every
+      password.
+
+  - id: sessions-or-tokens
+    type: single
+    difficulty: apply
+    source: sessions-vs-tokens
+    prompt: Which app is the best fit for **server sessions** rather than JWTs?
+    choices:
+      - A server-rendered admin site on one server, where admins must be logged out instantly
+      - A public REST API called by mobile apps
+      - Twenty microservices that each need to check the caller
+      - A partner API called from other companies' servers
+    answer: 0
+    explanation: |
+      Sessions are easy to revoke (delete the session) and suit server-rendered apps. The cost is
+      shared session storage once there are many servers. Mobile clients, microservices and partner
+      APIs benefit from stateless tokens that any server can check.
+
+  - id: rule-order-bug
+    type: single
+    difficulty: analyse
+    source: configuration-spring-security-6-and-7
+    prompt: Users with only the `USER` role can call `/api/admin/reports`. Why?
+    code:
+      lang: java
+      text: |
+        .authorizeHttpRequests(auth -> auth
+            .requestMatchers("/api/**").hasRole("USER")
+            .requestMatchers("/api/admin/**").hasRole("ADMIN")
+            .anyRequest().authenticated())
+    choices:
+      - Rules are checked in order and the first match wins, so `/api/**` matches first; put the more specific `/api/admin/**` rule before it
+      - '`hasRole("ADMIN")` needs the `ROLE_` prefix written out'
+      - '`anyRequest().authenticated()` overrides every earlier rule'
+      - '`requestMatchers` patterns only match one path segment'
+    answer: 0
+    explanation: |
+      `/api/admin/reports` also matches `/api/**`, which only needs `USER`, so the admin rule is
+      never reached. Specific paths go before general ones, and `anyRequest()` goes last.
+
+  - id: idor-role-only
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: What is wrong with this endpoint?
+    code:
+      lang: java
+      text: |
+        @GetMapping("/api/orders/{id}")
+        @PreAuthorize("hasRole('USER')")
+        public OrderDto get(@PathVariable Long id) {
+            return orderService.find(id);
+        }
+    choices:
+      - Any logged-in user can read anyone's order by changing the `id`; it checks the role but not ownership (IDOR)
+      - '`@PreAuthorize` doesn''t work on controller methods'
+      - It should return `401` instead of `403` for other users' orders
+      - Nothing; `hasRole('USER')` already limits users to their own data
+    answer: 0
+    explanation: |
+      A role says what kind of user you are, not which records are yours. Check that the order
+      belongs to `authentication.name` (in the query, the service or a `@PreAuthorize`/
+      `@PostAuthorize` expression), or users can walk through other people's IDs.
+
+  - id: cors-wildcard-credentials
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Why does this CORS setup fail in the browser, and why is it a bad idea anyway?
+    code:
+      lang: java
+      text: |
+        var config = new CorsConfiguration();
+        config.setAllowedOrigins(List.of("*"));
+        config.setAllowCredentials(true);
+    choices:
+      - Browsers reject `*` together with credentials, and allowing any origin to send the user's cookies would be unsafe; list the real front-end origins
+      - '`*` only allows `GET`, so credentialed `POST` requests fail'
+      - '`setAllowCredentials(true)` turns off the preflight, so CORS is skipped'
+      - It works; `*` with credentials is the recommended setup for public APIs
+    answer: 0
+    explanation: |
+      With credentials allowed, any site could call your API with the user's cookies and read the
+      response. Browsers refuse a wildcard origin in that case, so name the allowed origins
+      instead.
+
+  - id: alg-none
+    type: single
+    difficulty: analyse
+    source: what-the-server-must-check
+    prompt: 'A JWT library is configured to accept whatever algorithm the token''s header names. An attacker sends a token with `"alg": "none"`, `"role": "ADMIN"` and an empty signature. What happens?'
+    choices:
+      - The server may accept a forged admin token, because with `none` there's no signature to check; always require the expected algorithm
+      - The token is rejected automatically, because the payload isn't encrypted
+      - The token is accepted but only until `exp`, so the risk is small
+      - The server returns `403`, because `none` isn't a valid role
+    answer: 0
+    explanation: |
+      Letting the token choose its own algorithm lets an attacker choose "no signature". The server
+      must pin the algorithm it expects and reject everything else. `exp` is set by the attacker
+      too, so it limits nothing.
+
+  - id: async-loses-context
+    type: single
+    difficulty: analyse
+    source: securitycontextholder
+    prompt: Inside a request, this code finds no authenticated user in the async task. Why?
+    code:
+      lang: java
+      text: |
+        executor.submit(() -> {
+            var auth = SecurityContextHolder.getContext().getAuthentication();
+            audit.record(auth.getName(), "export");
+        });
+    choices:
+      - The context lives in a `ThreadLocal`, so the pool thread doesn't have it; wrap the executor with `DelegatingSecurityContextExecutor`
+      - Async tasks run before the authentication filter
+      - '`SecurityContextHolder` is cleared as soon as the controller returns `200`'
+      - The executor runs the task in a separate JVM
+    answer: 0
+    explanation: |
+      Each thread has its own `ThreadLocal` value, and a pool thread never had this request's user.
+      The delegating executor copies the context into the task and clears it afterwards.
