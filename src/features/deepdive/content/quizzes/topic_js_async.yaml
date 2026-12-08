@@ -1,0 +1,469 @@
+topic: topic_js_async
+status: draft
+questions:
+  - id: why-async
+    type: single
+    difficulty: recall
+    source: why-javascript-needs-async-code
+    prompt: Why does browser JavaScript hand slow work like network calls to the browser instead of waiting for it?
+    choices:
+      - Your code, input handling and drawing share one main thread, so waiting would freeze the page
+      - Network calls are not allowed on the main thread by law
+      - JavaScript runs every function on its own thread
+      - Waiting would use too much memory
+    answer: 0
+    explanation: |
+      While your code runs, the page can't respond to clicks. Async code starts the work, frees the
+      thread, and gets the result later through a callback or a promise.
+
+  - id: which-microtasks
+    type: multi
+    difficulty: recall
+    source: tasks-and-microtasks
+    prompt: Which of these run as **microtasks**? Select all that apply.
+    choices:
+      - A `.then` callback
+      - A callback passed to `queueMicrotask`
+      - The code after an `await`
+      - A `setTimeout(fn, 0)` callback
+      - A click handler
+    answer: [0, 1, 2]
+    explanation: |
+      Microtasks run right after the current code, all of them, before the next task. Timers and
+      events are tasks, one per turn of the loop.
+
+  - id: settled-promise
+    type: single
+    difficulty: recall
+    source: promises
+    prompt: A promise has been fulfilled with the value 5. Later, code calls its `resolve` again with 7. What is the promise's value?
+    choices:
+      - Still 5, because a settled promise never changes
+      - 7, because the last call wins
+      - It becomes rejected
+      - It goes back to pending
+    answer: 0
+    explanation: |
+      Once a promise is fulfilled or rejected, it is settled for good. Later calls to `resolve` or
+      `reject` are ignored.
+
+  - id: long-task-fill
+    type: fill
+    difficulty: recall
+    source: long-tasks-freeze-the-page
+    prompt: A task that runs for more than ____ ms is called a long task.
+    accept: ['50']
+    explanation: |
+      During a long task, the page can't respond to input, which hurts INP, the Core Web Vital for
+      responsiveness.
+
+  - id: promise-any
+    type: single
+    difficulty: recall
+    source: running-promises-together
+    prompt: You request the same file from three mirrors and want the first one that succeeds. Which method fits?
+    choices:
+      - '`Promise.any`'
+      - '`Promise.all`'
+      - '`Promise.race`'
+      - '`Promise.allSettled`'
+    answer: 0
+    explanation: |
+      `Promise.any` ignores failures until one succeeds, and rejects with an `AggregateError` only if
+      all fail. `Promise.race` would settle with the first one even if it fails.
+
+  - id: abort-timeout
+    type: single
+    difficulty: recall
+    source: cancellation-and-timeouts
+    prompt: What is the simplest way to give a `fetch` a 5-second timeout?
+    choices:
+      - 'Pass `{ signal: AbortSignal.timeout(5000) }`'
+      - Wrap it in `setTimeout(fetch, 5000)`
+      - 'Pass `{ timeout: 5000 }`'
+      - Call `promise.cancel()` after 5 seconds
+    answer: 0
+    explanation: |
+      `fetch` has no timeout option, and promises can't cancel themselves. A signal from
+      `AbortSignal.timeout` aborts the request, which rejects with a `TimeoutError`.
+
+  - id: backoff-meaning
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is **exponential backoff**?
+    choices:
+      - Waiting longer and longer between retries, like 1 s, 2 s, 4 s
+      - Retrying at once, as many times as possible
+      - Reducing the request size after each failure
+      - Switching to a backup server after the first failure
+    answer: 0
+    explanation: |
+      Growing delays give a struggling server room to recover. Adding random jitter stops many
+      clients from retrying at the same moment.
+
+  - id: event-loop-output
+    type: output
+    difficulty: apply
+    source: predict-the-output
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        console.log(1)
+        setTimeout(() => console.log(2))
+        Promise.resolve().then(() => {
+          console.log(3)
+          setTimeout(() => console.log(4))
+          queueMicrotask(() => console.log(5))
+        })
+        console.log(6)
+    choices:
+      - 1 6 3 5 2 4
+      - 1 6 2 3 5 4
+      - 1 3 5 6 2 4
+      - 1 6 3 2 4 5
+    answer: 0
+    explanation: |
+      Sync code first (1, 6). Then the whole microtask queue, including the microtask added during it
+      (3, 5). Then tasks in the order they were queued (2, 4).
+
+  - id: await-order-output
+    type: output
+    difficulty: apply
+    source: async-and-await
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        async function run() {
+          console.log('a')
+          await null
+          console.log('b')
+        }
+        console.log('start')
+        run()
+        console.log('end')
+    choices:
+      - start a end b
+      - start a b end
+      - start end a b
+      - a b start end
+    answer: 0
+    explanation: |
+      An async function runs normally until its first `await`. The rest continues as a microtask,
+      after the caller's sync code has finished.
+
+  - id: then-chain-output
+    type: output
+    difficulty: apply
+    source: promises
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        Promise.resolve(1)
+          .then((v) => v + 1)
+          .then((v) => {
+            throw new Error('failed at ' + v)
+          })
+          .then(() => console.log('skipped'))
+          .catch((e) => {
+            console.log(e.message)
+            return 10
+          })
+          .then((v) => console.log(v))
+    choices:
+      - failed at 2, then 10
+      - failed at 1, then 10
+      - skipped, then failed at 2
+      - failed at 2, then undefined
+    answer: 0
+    explanation: |
+      A throw rejects the next promise, so the error skips the `.then` and lands in `.catch`. The
+      value `.catch` returns becomes a fulfilled value for the next `.then`.
+
+  - id: foreach-await-output
+    type: output
+    difficulty: apply
+    source: await-inside-loops
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+        async function saveAll(items) {
+          items.forEach(async (item) => {
+            await wait(10)
+            console.log('saved', item)
+          })
+          console.log('done')
+        }
+        saveAll([1, 2])
+    choices:
+      - done, saved 1, saved 2
+      - saved 1, saved 2, done
+      - saved 1, done, saved 2
+      - done only
+    answer: 0
+    explanation: |
+      `forEach` ignores the promises its callback returns, so `done` prints before anything is saved.
+      Use `for...of` with `await`, or `await Promise.all(items.map(...))`.
+
+  - id: nexttick-output
+    type: output
+    difficulty: apply
+    source: nodejs-is-a-little-different
+    prompt: Run as a CommonJS script in Node, what does this print?
+    code:
+      lang: javascript
+      text: |
+        setTimeout(() => console.log('timeout'))
+        Promise.resolve().then(() => console.log('promise'))
+        process.nextTick(() => console.log('nextTick'))
+        console.log('sync')
+    choices:
+      - sync nextTick promise timeout
+      - sync promise nextTick timeout
+      - sync timeout nextTick promise
+      - nextTick sync promise timeout
+    answer: 0
+    explanation: |
+      `process.nextTick` callbacks run even before promise microtasks, and the timer is a task that
+      waits for the next loop phase.
+
+  - id: parallel-requests
+    type: single
+    difficulty: apply
+    source: sequential-or-parallel
+    prompt: Each call takes about 1 second, and neither needs the other's result. How do you make this faster?
+    code:
+      lang: javascript
+      text: |
+        const user = await getUser(id)
+        const orders = await getOrders(id)
+    choices:
+      - Start both at once with `await Promise.all([getUser(id), getOrders(id)])`, for about 1 second in total
+      - Remove the `await` keywords
+      - Put each call in its own `async` function
+      - Use `Promise.race` so the faster one wins
+    answer: 0
+    explanation: |
+      Awaiting one after another adds the times up to about 2 seconds. Await in sequence only when
+      the second call needs the first result.
+
+  - id: dashboard-allsettled
+    type: single
+    difficulty: apply
+    source: running-promises-together
+    prompt: A dashboard loads four independent widgets. If one API fails, the other three should still show. Which method fits?
+    choices:
+      - '`Promise.allSettled`, then show an error only for the failed widget'
+      - '`Promise.all`, so the page waits for everything'
+      - '`Promise.race`, to show the fastest widget'
+      - '`Promise.any`, to show the first success'
+    answer: 0
+    explanation: |
+      `Promise.all` rejects as soon as one fails, and you lose the other results. `allSettled` gives
+      every result with its own `status`.
+
+  - id: fetch-not-ok
+    type: single
+    difficulty: apply
+    source: error-handling
+    prompt: 'The API returns `404` with the JSON body `{"error": "User not found"}`. What happens here?'
+    code:
+      lang: javascript
+      text: |
+        try {
+          const res = await fetch(`/api/users/${id}/orders`)
+          const orders = await res.json()
+          renderOrders(orders)
+        } catch (err) {
+          showError(err)
+        }
+    choices:
+      - '`fetch` resolves, so `renderOrders` gets the error object as if it were the orders'
+      - '`fetch` rejects, and `showError` runs'
+      - '`res.json()` throws, and `showError` runs'
+      - The browser shows its own error page
+    answer: 0
+    explanation: |
+      `fetch` rejects only on network errors. Check `if (!res.ok) throw new Error(...)` before reading
+      the body.
+
+  - id: web-worker
+    type: single
+    difficulty: apply
+    source: long-tasks-freeze-the-page
+    prompt: Parsing a 50 MB CSV file in the browser freezes the page for 4 seconds. Someone suggests making the parse function `async`. What actually helps?
+    choices:
+      - Move the parsing to a Web Worker, or split it into chunks and yield between them
+      - Make the function `async`, as suggested
+      - Wrap the parsing in `Promise.resolve()`
+      - Call it with `setTimeout(parse, 0)`
+    answer: 0
+    explanation: |
+      `async` doesn't move work off the main thread; the CPU work still blocks it. A worker runs on
+      its own thread, and chunking gives the browser a chance to respond in between.
+
+  - id: search-race
+    type: single
+    difficulty: apply
+    source: race-conditions-in-the-ui
+    prompt: Typing "react" quickly sometimes shows results for "re". What is the right fix in a React component?
+    choices:
+      - Create an `AbortController` in the effect and abort it in the cleanup, so the old request is cancelled when the query changes
+      - Add a `setTimeout` before setting the results
+      - Sort the responses by length
+      - Make the search API faster
+    answer: 0
+    explanation: |
+      The older, slower response arrives last and overwrites the newer one. Cancelling it removes the
+      race. Debouncing the input also cuts the number of requests.
+
+  - id: ignore-abort-error
+    type: single
+    difficulty: apply
+    source: race-conditions-in-the-ui
+    prompt: Why does this `catch` ignore `AbortError`?
+    code:
+      lang: jsx
+      text: |
+        useEffect(() => {
+          const controller = new AbortController()
+          fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+            .then((res) => res.json())
+            .then(setResults)
+            .catch((err) => {
+              if (err.name !== 'AbortError') setError(err)
+            })
+          return () => controller.abort()
+        }, [query])
+    choices:
+      - The cleanup caused that abort on purpose, so it isn't an error to show the user
+      - AbortError can never happen with `fetch`
+      - React handles `AbortError` by itself
+      - Ignoring it makes the request finish anyway
+    answer: 0
+    explanation: |
+      Every query change aborts the previous request. Showing "request failed" for those would be
+      wrong. Real failures, and a `TimeoutError`, still reach `setError`.
+
+  - id: what-to-retry
+    type: multi
+    difficulty: apply
+    source: retries
+    prompt: Which failed requests are good candidates for an automatic retry with backoff? Select all that apply.
+    choices:
+      - A `GET` that timed out
+      - A `GET` that returned `503 Service Unavailable`
+      - A `POST` that returned `400 Bad Request`
+      - A payment `POST` that timed out, with no idempotency key
+    answer: [0, 1]
+    explanation: |
+      Retry errors that may go away, on requests that are safe to send twice. A `400` will fail the
+      same way again, and repeating a payment without an idempotency key can charge twice.
+
+  - id: interview-parallel
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you run several requests in parallel, and what if one fails?" Which answer is strongest?'
+    choices:
+      - Start them all, then `await Promise.all`, so the time is the slowest request, not the sum; it rejects on the first failure, so when I need every result I use `Promise.allSettled` and check each status
+      - Use a `for` loop with `await`, because it's easier to read
+      - Use `Promise.race`, so I get the fastest result
+      - JavaScript can't run requests in parallel, because it has one thread
+    answer: 0
+    explanation: |
+      The strong answer covers the timing benefit and the failure behaviour, which is the real point
+      of the question.
+
+  - id: missing-await
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: '`saveOrder` returns a promise that rejects when the server is down. Why does the user still see "Saved!"?'
+    code:
+      lang: javascript
+      text: |
+        async function onSubmit(order) {
+          try {
+            saveOrder(order)
+            showToast('Saved!')
+          } catch (err) {
+            showToast('Could not save')
+          }
+        }
+    choices:
+      - Without `await`, the rejection happens later, outside the `try`, so it becomes an unhandled rejection
+      - '`try`/`catch` never works inside an `async` function'
+      - '`showToast` runs before `saveOrder` starts'
+      - The server returns a success code even when it's down
+    answer: 0
+    explanation: |
+      `saveOrder(order)` returns a pending promise at once, and the code moves on. Write
+      `await saveOrder(order)` so the rejection is thrown at that line and caught.
+
+  - id: async-not-faster
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A teammate changed `function buildReport()` to `async function buildReport()`, expecting the page to stop freezing. It still freezes. Why?'
+    choices:
+      - The work is CPU-bound, and an async function still runs it on the main thread
+      - The function needs at least one `await` to become async
+      - Async functions only work in Node
+      - The browser caches the old version of the function
+    answer: 0
+    explanation: |
+      `async` helps when code waits for something, because the thread is free during the wait. A big
+      calculation never waits. Split it or move it to a Web Worker, and check for long tasks in the
+      Performance panel.
+
+  - id: swallowed-error
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Some users say their profile "never saves", but there are no errors in monitoring. The code ends with `.catch(() => {})`. What is the problem?'
+    choices:
+      - The empty catch hides the failure from users and from logs, so the bug still happens but nobody sees it
+      - '`.catch` with no argument is a syntax error'
+      - Monitoring tools can't see promise errors at all
+      - An empty catch retries the request forever
+    answer: 0
+    explanation: |
+      Catch errors where you can do something useful: show a message, retry, or report them. When you
+      rethrow, wrap with `new Error('...', { cause: err })` to keep the original.
+
+  - id: interview-event-loop
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Explain the event loop." Which answer is strongest?'
+    choices:
+      - JavaScript runs on one main thread; the loop takes one task, like a timer or click handler, runs it to the end, then runs every microtask such as promise callbacks, then the browser may draw a frame before the next task
+      - The event loop runs every callback on its own thread
+      - It checks the server for new events every few milliseconds
+      - It runs all timers first, then all promises, then all clicks
+    answer: 0
+    explanation: |
+      The strong answer covers the one thread, the order of task, all microtasks and rendering, which
+      is what "predict the output" questions test.
+
+  - id: interview-search-race
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is a race condition in a search box, and how do you fix it?" Which answer is strongest?'
+    choices:
+      - Several requests are in flight, and a slower old one can arrive last and show the wrong results; I cancel the previous request with an `AbortController` when a new search starts, and debounce the input to send fewer requests
+      - Two users search at the same time; I add a lock on the server
+      - The browser can only send one request at a time; I queue them
+      - It happens when the API is slow; I add a loading spinner
+    answer: 0
+    explanation: |
+      The strong answer explains why the order breaks and gives both the fix and the way to reduce
+      the problem in the first place.
