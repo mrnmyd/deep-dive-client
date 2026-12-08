@@ -115,14 +115,14 @@ questions:
 
 ## 4. Question types
 
-| Type        | Use it for                                  | `answer` format                     | Scoring                                                                 |
-| ----------- | ------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
-| `single`    | One correct option                          | Index of the correct choice         | Exact                                                                   |
-| `multi`     | "Select all that apply"                     | List of indices                     | All correct and no wrong ones selected; no partial credit               |
-| `truefalse` | A crisp claim, often a common misconception | `true` or `false`                   | Exact                                                                   |
-| `order`     | Steps of a process, phases, layers          | Choices listed in the correct order | Exact order. The app shuffles them for display                          |
-| `fill`      | A short term, complexity, keyword, number   | — (use `accept`)                    | Case-insensitive, whitespace-collapsed match against any `accept` entry |
-| `output`    | Predict what code prints or returns         | Index of the correct choice         | Exact                                                                   |
+| Type        | Use it for                                  | `answer` format                | Scoring                                                                 |
+| ----------- | ------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------- |
+| `single`    | One correct option                          | Index of the correct choice    | Exact                                                                   |
+| `multi`     | "Select all that apply"                     | List of indices                | All correct and no wrong ones selected; no partial credit               |
+| `truefalse` | A crisp claim, often a common misconception | `true` or `false`              | Exact                                                                   |
+| `order`     | Steps of a process, phases, layers          | None: write `choices` in order | Exact order. The app shuffles them for display                          |
+| `fill`      | A short term, complexity, keyword, number   | — (use `accept`)               | Case-insensitive, whitespace-collapsed match against any `accept` entry |
+| `output`    | Predict what code prints or returns         | Index of the correct choice    | Exact                                                                   |
 
 Rules:
 
@@ -144,15 +144,15 @@ Rules:
 
 Each bank needs:
 
-| Rule                         | Target                                                                                                    |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Total questions              | **20–25** (minimum 15)                                                                                    |
-| Mix                          | about 30% recall · 50% apply · 20% analyse, at least 4 analyse                                            |
-| Coverage                     | Every H2 section of the topic page has at least one question                                              |
-| Interview answers section    | At least 3 questions built from it                                                                        |
-| Common mistakes section      | At least 3 questions built from it (these make the best distractors)                                      |
-| Code                         | DSA and Java/JS topics: at least 4 questions with `code`                                                  |
-| Behavioural topics (Paper 6) | Scenario-style `single`/`multi`: "which answer shows ownership?", "what's missing from this STAR answer?" |
+| Rule                         | Target                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Total questions              | **20–25** (minimum 15)                                                                                                   |
+| Mix                          | about 30% recall · 50% apply · 20% analyse (checked as 20–40% · 40–60% · at least 10%), at least 4 analyse               |
+| Coverage                     | Every H2 section of the topic page has at least one question, except _In one line_ and _Why interviewers ask this_       |
+| Interview answers section    | At least 3 questions built from it                                                                                       |
+| Common mistakes section      | At least 3 questions built from it (these make the best distractors)                                                     |
+| Code                         | DSA, Java, Spring, JavaScript, React and TypeScript modules: at least 4 questions with `code`                            |
+| Behavioural topics (Paper 6) | Scenario-style `single`/`multi` (at least 60%): "which answer shows ownership?", "what's missing from this STAR answer?" |
 
 Across the syllabus that's about 1,400–1,700 questions.
 
@@ -173,14 +173,17 @@ The validation test checks every `source` against the real heading slugs of the 
 
 `npm test` runs a content test (see [Technical_Design.md](./Technical_Design.md) §9) that fails if:
 
-- a bank's YAML doesn't parse or doesn't match the schema;
+- a bank's YAML doesn't parse (including duplicate keys) or doesn't match the schema, which also rejects unknown fields, so a typo like `answers:` is caught;
 - `topic` doesn't match the file name or isn't in the syllabus;
 - a question id is duplicated within the bank;
-- `answer` indices are out of range, `multi` has fewer than 2 correct answers, or `order` has fewer than 3 items;
-- a `source` slug doesn't exist in the topic page;
+- `answer` indices are out of range, `multi` has fewer than 2 correct answers or no wrong one, or `order` has fewer than 3 items;
+- a question repeats a choice or uses "All of the above" / "None of the above";
+- a `source` slug isn't a section heading (H2 or below) in the topic page;
 - the bank breaks the composition rules in §5 (reported as warnings while `status: draft`, errors once `reviewed`).
 
-It also prints a coverage report: topics without banks, sections without questions, and counts by type and difficulty.
+It also checks that every topic has a page and that every Mermaid diagram in the pages parses. Then it prints a coverage report: topics without banks, sections without questions, and counts by type and difficulty.
+
+The code is in `src/features/deepdive/quiz/` (`schema.ts`, `bank.ts`, `validate.ts`) and `content/content.test.ts`. The example in §3 is checked against the schema by `quiz/bank.test.ts`.
 
 ---
 
