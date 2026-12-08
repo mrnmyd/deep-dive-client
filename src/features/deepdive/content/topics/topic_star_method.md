@@ -1,188 +1,195 @@
 # STAR method: Situation, Task, Action, Result; story bank construction
 
-Senior interviews are won and lost in non-coding rounds. The bar shifts from "can you do the work?" to "**can you operate autonomously, scope the right work, raise the right concerns, and influence outcomes when you do not have authority?**"
+## In one line
 
-This module is for the rounds you cannot grind on LeetCode. The good news: behavioural questions have predictable shapes, and you can prepare.
+STAR is a simple shape for answering "tell me about a time…" questions. It has four parts: the Situation, your Task, the Actions you took, and the Result. A **story bank** is a set of 6–8 prepared stories that you can use for most behavioural questions.
 
-## STAR — the universal answer structure
+## Why interviewers ask this
+
+- Behavioural rounds decide many senior offers. Interviewers want proof from your past work, not opinions about what you would do.
+- They listen for what **you** did, your judgement, and the measurable result.
+- A clear structure makes your answer easy to follow, even in a second language.
+
+## The four parts
 
 ```mermaid
 flowchart LR
-  S["Situation<br/>1-2 sentences<br/>(the context)"] --> T["Task<br/>1-2 sentences<br/>(what you owned)"]
-  T --> A["Action<br/>60-120 seconds<br/>(WHAT YOU DID)"]
-  A --> R["Result<br/>2-3 sentences<br/>(measurable outcome)"]
+  S["Situation: the context"] --> T["Task: your goal"]
+  T --> A["Action: what you did"]
+  A --> R["Result: what changed"]
 ```
 
-| Stage     | Question to answer                | Length                   |
-| --------- | --------------------------------- | ------------------------ |
-| Situation | What was the context?             | 1-2 sentences            |
-| Task      | What was the problem you owned?   | 1-2 sentences            |
-| Action    | **What did you do specifically?** | 60-120 seconds, the bulk |
-| Result    | What was the measurable outcome?  | 2-3 sentences            |
+| Part      | Question it answers                   | Share of the answer |
+| --------- | ------------------------------------- | ------------------- |
+| Situation | Where were you, and what was wrong?   | About 10%           |
+| Task      | What were you responsible for?        | About 10%           |
+| Action    | What did **you** do, step by step?    | About 60%           |
+| Result    | What changed? Use numbers if you can. | About 20%           |
 
-**The biggest mistake is drowning in Situation.** Interviewers want to hear what **you** did. Compress the setup; expand the action.
+- Keep the Situation and Task short: two or three sentences together.
+- Spend most of the time on the Action. That is where the interviewer learns how you work.
+- End with the Result, and add one line about what you learned or what changed after.
 
-A well-delivered STAR story takes **90-180 seconds**. Longer and you lose the room; shorter and the action feels thin.
+### How long
 
-## Weak vs strong STAR — side by side
+A good answer takes **about two minutes** when spoken, and at most three. People speak about 130–150 words per minute, so that is roughly 250–400 words. The interviewer will ask follow-up questions for the details you leave out.
 
-**Weak**:
+## A weak and a strong answer
 
-> "We had performance issues so we improved the queries and it got better."
+**Weak:**
 
-This is no story. No numbers. No specific action. No evidence the speaker drove it.
+> We had performance problems, so we improved the queries and it got better.
 
-**Strong**:
+There is no context, no number, no clear action and no sign of who did the work.
 
-> "Our checkout API's p99 latency had drifted from 250ms to 1.4s over six months and was causing 3-4% drop-off at payment.
+**Strong:**
+
+> **Situation:** Our checkout API had slowed down over six months. The p99 latency went from 250 ms to 1.4 seconds, and about 3% of users left at the payment step.
 >
-> _(Situation)_
+> **Task:** My manager asked me to find the cause and fix it within the sprint.
 >
-> I was asked to lead the investigation.
+> **Action:** First, I added OpenTelemetry tracing to the checkout path. The traces showed that 80% of the time was one N+1 query in the line-item loader. I replaced it with one batch query. I added an integration test with Testcontainers, so the N+1 could not come back. I also added an alert on the p99 latency SLO.
 >
-> _(Task)_
->
-> I instrumented the request path with OpenTelemetry, identified that 80% of latency came from one N+1 query in our line-item loader, replaced it with a batch fetch, and added a regression test using a Testcontainers Postgres fixture. I also added a Grafana alert tied to the p99 SLO so we'd catch a similar regression earlier next time.
->
-> _(Action)_
->
-> p99 went from 1.4s to 280ms. Drop-off recovered within two days. The alert caught a related regression six weeks later, which we fixed before customers noticed.
->
-> _(Result)_"
+> **Result:** The p99 dropped from 1.4 seconds to 280 ms, and drop-off went back to normal within two days. Six weeks later, the new alert caught a similar problem before customers noticed.
 
-The strong version contains:
+This example is about 130 words, so it takes about **one minute** to say. In a real interview, add a little more detail to the Action. For example, say how you chose between two fixes, or how you got the change reviewed and released safely.
 
-- **Specific numbers** (250ms → 1.4s → 280ms; 3-4% drop-off).
-- **Specific tools** (OpenTelemetry, Testcontainers, Grafana).
-- **Specific technical action** (N+1 → batch fetch).
-- **A second-order improvement** (alert that caught a future regression).
-- **An owned, individual contribution** (not "we").
+What makes it strong:
 
-The strong version is roughly 110 seconds spoken — perfect length.
+- **Numbers:** 250 ms, 1.4 seconds, 3%, 280 ms.
+- **Specific actions and tools:** tracing, a batch query, a test, an alert.
+- **"I", not "we",** for the work the speaker did.
+- **A lasting effect:** the alert caught the next problem.
 
 ## The story bank
 
-Maintain **6-8 stories** that together cover all common behavioural questions. Each story should map to multiple competencies so you can re-use them across questions.
-
-### Required coverage
+Prepare **6–8 real stories** before the interview. Each story should fit several types of question.
 
 ```mermaid
 flowchart TD
-  Bank[Story bank] --> S1["Hard technical problem solved"]
-  Bank --> S2["Disagreement with teammate / manager"]
-  Bank --> S3["Failure that taught you something"]
-  Bank --> S4["Initiative outside your job description"]
-  Bank --> S5["Mentored / unblocked someone"]
-  Bank --> S6["Delivered under tight constraint"]
-  Bank --> S7["Made wrong call and corrected"]
-  Bank --> S8["Designed / evolved a complex system"]
+  Bank["Story bank"] --> A["Hard technical problem"]
+  Bank --> B["Disagreement"]
+  Bank --> C["Failure or mistake"]
+  Bank --> D["Initiative beyond your role"]
+  Bank --> E["Mentoring or helping others"]
+  Bank --> F["Tight deadline or pressure"]
+  Bank --> G["Ambiguous problem"]
+  Bank --> H["System you designed"]
 ```
 
-For each, write a STAR draft:
+For each story, write short notes:
 
-- Situation: 1-2 sentences.
-- Task: 1-2 sentences.
-- Action: bulleted technical specifics.
-- Result: numbers, dates, follow-ups.
+1. Situation and Task: two or three sentences.
+2. Action: five to eight bullet points of what you did.
+3. Result: numbers, dates and what happened later.
+4. Which questions it can answer.
 
-Practise out loud. The first delivery is always rough; by the third, it flows.
+Do not write a full script. Memorise the shape and the numbers, not the exact words.
 
-## Common behavioural questions and which story to pull
+### Which story for which question
 
-| Question                                                 | Story type                             |
-| -------------------------------------------------------- | -------------------------------------- |
-| "Tell me about a time you took initiative."              | Initiative                             |
-| "Tell me about a hard technical problem."                | Hard technical                         |
-| "Tell me about a conflict with a coworker."              | Disagreement                           |
-| "Tell me about a project that failed."                   | Failure                                |
-| "How do you handle pressure?"                            | Tight constraint                       |
-| "Tell me about a time you mentored someone."             | Mentoring                              |
-| "Tell me about a time you influenced without authority." | Disagreement / Initiative              |
-| "How do you handle ambiguity?"                           | Initiative + scoping                   |
-| "Tell me about a time you made the wrong call."          | Wrong call                             |
-| "Tell me about a system you designed."                   | Complex system                         |
-| "How do you handle technical debt?"                      | Wrong call (refactor) / hard technical |
-| "What is your biggest weakness?"                         | Failure (with growth)                  |
+| Question                                       | Story type                 |
+| ---------------------------------------------- | -------------------------- |
+| "Tell me about a hard technical problem."      | Hard technical problem     |
+| "Tell me about a conflict with a colleague."   | Disagreement               |
+| "Tell me about a time you failed."             | Failure or mistake         |
+| "Tell me about a time you took initiative."    | Initiative                 |
+| "How have you helped others grow?"             | Mentoring                  |
+| "How do you work under pressure?"              | Tight deadline             |
+| "How do you deal with unclear requirements?"   | Ambiguous problem          |
+| "Tell me about a system you designed."         | System you designed        |
+| "Tell me about influencing without authority." | Disagreement or initiative |
 
-## Calibrating story difficulty to the role level
+### One story, many questions
 
-| Level           | Story scope                                                     |
-| --------------- | --------------------------------------------------------------- |
-| Mid (L4)        | One project, your direct contribution                           |
-| Senior (L5)     | Multi-feature project, technical leadership, code review impact |
-| Staff (L6)      | Cross-team initiative, system-level change, org-wide pattern    |
-| Principal (L7+) | Strategic shift, multi-quarter impact, mentorship at scale      |
+Take one story about migrating a login system. Change the focus of the Action and Result to match the question:
 
-Use stories with appropriate scope. A staff candidate telling a "I implemented a feature" story sounds junior; a mid candidate claiming "I rearchitected the company" sounds inflated.
+| Question asked         | What you stress                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| Hard technical problem | Moving 5 million users with no downtime, and how you tested it                      |
+| Disagreement           | The PM wanted one big release; you showed the risks and agreed on a gradual rollout |
+| Mentoring              | You taught two engineers the OAuth flows; one led the next migration                |
+| Initiative             | You added missing integration tests before the migration started                    |
 
-## Numbers to include if you can
+## Matching the story to the level
 
-- Latency / throughput before and after.
-- Number of users affected.
-- Dollar impact (revenue, cost saved, infra cost reduced).
-- Time saved (deploy frequency, build time, on-call pages).
-- Test coverage, error rate.
-- Team size you led or influenced.
+| Level     | Typical story scope                                            |
+| --------- | -------------------------------------------------------------- |
+| Mid-level | One feature or project, your own work                          |
+| Senior    | A larger project, technical decisions, helping others          |
+| Staff     | Work across teams, changes to how several teams build software |
 
-If you do not have exact numbers, **estimate honestly**: "around 200 customers", "approximately 30% reduction." Vague is fine; lying is fatal — interviewers ask follow-ups.
+A senior candidate with only "I built a feature" stories sounds junior. A mid-level candidate who claims to have "rebuilt the whole platform" sounds unbelievable. Pick stories that match the role.
 
-## Mapping a single story to multiple competencies
+## Numbers
 
-Take a story about migrating a legacy auth system. Same Action paragraph; tailored Result to fit different questions:
+Good results have numbers:
 
-| Question asked           | Result emphasis                                                                                                       |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| "Hard technical problem" | "Migrated 50M users with zero downtime; eliminated XSS class via cookie flag."                                        |
-| "Disagreement"           | "Initially proposed gradual rollout; PM wanted big-bang. I ran a doc with three risk scenarios; we agreed on canary." |
-| "Mentoring"              | "Onboarded two engineers to OAuth flows during the project; one led the next migration."                              |
-| "Initiative"             | "Noticed the auth code had no integration tests; spent a week adding them before the migration."                      |
+- Latency or throughput, before and after.
+- Users or customers affected.
+- Money saved or earned, or cloud cost cut.
+- Time saved: build time, deploy time, on-call pages.
+- Error rate, incident count, test coverage.
 
-One project, four answers.
-
-## Common pitfalls
-
-- **"We" instead of "I"**. Interviewers want individual contribution. "I led" or "I owned X while the team owned Y."
-- **Drowning in Situation**. 30 seconds of context, not 90.
-- **No numbers**. Vague results sound made up.
-- **Picking the same hero story for every question**. The interviewer notices and probes for breadth.
-- **Hypothetical scenarios**. "I would do X" is not a story. Use real events.
-- **No follow-up effect**. A great story includes what changed afterward — alert that caught the next regression, doc that helped onboarding, pattern adopted by other teams.
-- **Reading from notes**. STAR sounds rehearsed when read; flowing when practised. Memorise the shape, not the words.
+If you do not know the exact number, give an honest estimate: "about 200 customers", "roughly 30% less". Never invent numbers. Interviewers ask follow-up questions, and made-up numbers fall apart.
 
 ## Practising
 
 ```mermaid
 flowchart LR
-  Draft[Write STAR draft] --> Speak[Speak out loud, time it]
-  Speak --> Record[Record yourself]
-  Record --> Trim[Trim to 90-180s]
-  Trim --> Mock[Mock interview]
-  Mock --> Refine[Refine based on feedback]
+  W["Write notes"] --> S["Say it out loud"]
+  S --> T["Time it"]
+  T --> C["Cut the setup"]
+  C --> M["Mock interview"]
 ```
 
-Speak each story out loud at least 3 times before the interview. Time it. Most candidates' stories run too long; trimming is the main edit.
+- Say each story out loud at least three times before the interview. Time it.
+- Most stories are too long at first, and the setup is usually the problem. Cut it.
+- Record yourself once. You will hear filler words and unclear parts.
+- Do at least one mock interview with a friend or colleague.
 
-Mock interviews with a peer or paid service (interviewing.io, prepfully) catch what self-rehearsal misses.
+## Common mistakes
 
-## Interview answers
+- **Saying "we" for everything.** Say what you did: "I led…", "I wrote…", "the team did X, and I owned Y".
+- **A long Situation.** Context should take seconds, not minutes.
+- **No result, or no numbers.** The story feels unfinished.
+- **Hypothetical answers.** "I would…" is not a story. Use a real event.
+- **The same story for every question.** Interviewers want to see range.
+- **Reading a script.** It sounds stiff. Know the shape and speak naturally.
 
-_Q: How do you choose which story to tell for a given question?_
-A: Map each story in your bank to 2-3 competencies upfront. When the question comes, pick the story whose strongest competency matches. If multiple fit, pick the most recent — interviewers prefer current relevance.
+## How to answer in the interview
 
-_Q: How do I handle the "tell me about a failure" question without sounding bad?_
-A: Pick a real failure with a clear lesson and a follow-up where you applied the lesson. Example: shipped a feature without proper rollout monitoring → caught regression late → built dashboards for next launches → next launch caught issue at 1% rollout. The arc is failure → learning → applied → better outcome.
-
-_Q: What if my failure story makes me look incompetent?_
-A: Pick failures of judgement or process, not core skill. "I underestimated the data migration complexity" is fine. "I deleted production" is too far. The lesson must be transferable and one a senior can credibly have.
+_Q: How do you pick a story for a behavioural question?_
+A: Before the interview, I map each of my stories to two or three types of question. When a question comes, I pick the story whose strongest point matches it. If two stories fit, I choose the more recent one. If I am not sure what they want, I ask one short question, like "would you like a technical or a team example?"
 
 _Q: How long should a STAR answer be?_
-A: 90-180 seconds. Faster sounds rehearsed and thin. Longer loses attention. Most people's stories run too long because Situation drags. Compress setup, expand action.
+A: About two minutes, and at most three. I keep the Situation and Task to a few sentences and spend most of the time on my actions. Then I give the result with numbers. The interviewer can always ask for more detail, so I do not try to say everything.
 
-_Q: How do I handle "tell me about your biggest weakness"?_
-A: Real weakness + how you compensate. "I tend to prefer technical depth over breadth — I sometimes over-research a problem when a faster decision would do. I now timebox investigations: 2 days max before I write up findings and decide." Avoid humble-brag ("I work too hard") — interviewers roll their eyes.
+_Q: How do you answer "tell me about a time you failed"?_
+A: I pick a real failure of judgement or process, not something careless. I say clearly what I did wrong and what it cost, without blaming others. Then I explain what I changed, and how that change helped later. The story shows that I learn and improve, which is what the question is about.
 
-_Q: Should I tell the same story I told another interviewer at the same company?_
-A: If the story is strong and fits the new question, yes. Different interviewers usually do not compare detailed notes; they compare overall signal. Tailor the angle to the question.
+_Q: How do you answer "what is your biggest weakness"?_
+A: I give a real weakness and how I manage it. For example, I sometimes research a problem for too long when a quick decision would be enough. Then I say what I do about it: now I set a time limit of two days, write up what I found, and decide. I avoid fake weaknesses like "I work too hard", because they sound dishonest.
 
-_Q: How do I deal with an interviewer who interrupts or asks follow-ups mid-story?_
-A: Pause, answer the follow-up directly, then signal back: "to your earlier question, the result was..." Interviewers asking follow-ups means they are engaged — that's good. Stay flexible; do not insist on finishing your prepared script.
+_Q: What if the interviewer interrupts your story?_
+A: I answer the follow-up question directly, because it shows what they care about. Then I go back briefly: "To finish the earlier point, the result was…". Interruptions usually mean the interviewer is interested. I stay flexible and do not insist on my prepared order.
+
+_Q: Can you tell the same story to two interviewers at one company?_
+A: Yes, if it is a strong story and it fits the question. Different interviewers usually score different skills. I change the focus to match the question, for example the technical part for one and the teamwork part for the other. I still try to show range across the whole interview day.
+
+## Words to know
+
+| Term                 | Meaning                                                     |
+| -------------------- | ----------------------------------------------------------- |
+| Behavioural question | A question about how you acted in a real past situation.    |
+| STAR                 | Situation, Task, Action, Result: a shape for these answers. |
+| Story bank           | A prepared set of real stories for behavioural rounds.      |
+| Situation            | The background of the story.                                |
+| Task                 | What you were responsible for.                              |
+| Action               | The steps you took yourself.                                |
+| Result               | What changed because of your actions.                       |
+| Impact               | The effect of your work, ideally measured.                  |
+| Ownership            | Taking responsibility for a result, not just a task.        |
+| Follow-up question   | A question the interviewer asks to get more detail.         |
+| Range                | Showing different skills across different stories.          |
+| Trade-off            | What you give up to get something else.                     |

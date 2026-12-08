@@ -1,166 +1,177 @@
 # Scoping & clarifying questions: requirements, constraints, assumptions in interviews
 
-Senior candidates **do not start coding or designing immediately**. The first 5-10 minutes are about scoping. This is one of the cleanest signals separating juniors from seniors — and one of the easiest to fake yourself out of by jumping in too fast.
+## In one line
 
-The interviewer is not testing whether you can solve the stated problem. They're testing whether you can identify **the right problem** to solve.
+Scoping means asking a few sharp questions before you solve a problem, so you solve the right one. You agree on requirements, constraints and assumptions, and you say them out loud.
 
-## Why scoping matters
+## Why interviewers ask this
+
+- Design and coding prompts are vague on purpose. Interviewers watch whether you find the real problem before you start.
+- Good questions show judgement and experience. Bad or missing questions are one of the clearest signs of a junior candidate.
+- Real projects work the same way. Engineers who clarify first build the right thing the first time.
+
+## What scoping gives you
 
 ```mermaid
 flowchart LR
-  Vague["Vague prompt:<br/>'Design Twitter'"] --> Two{Two paths}
-  Two -->|"Junior path"| Code["Start drawing boxes immediately<br/>Solve the problem they imagined"]
-  Two -->|"Senior path"| Ask["Ask 5-10 minutes of questions<br/>Solve the problem they actually want"]
-  Code --> Risk1["Risk: solve wrong problem"]
-  Ask --> Risk2["Risk: spend too long; less likely"]
+  P["Vague prompt"] --> J{"Your first move"}
+  J -->|start drawing at once| W["You may solve the wrong problem"]
+  J -->|ask, then summarise| R["You solve the problem they mean"]
 ```
 
-Three things scoping buys:
+1. **Agreement:** you and the interviewer agree on what is in scope and what is not.
+2. **Hidden constraints:** interviewers often keep important details until you ask.
+3. **A signal of seniority:** choosing the right questions is itself part of the score.
 
-1. **Aligns the conversation** — both you and interviewer agree on what's in scope.
-2. **Demonstrates judgement** — picking the right questions is itself signal.
-3. **Surfaces constraints** — interviewer often has implicit requirements they reveal only when asked.
+## Three kinds of input
 
-## Coding round scoping
+| Kind        | Meaning                                         | Example                                  |
+| ----------- | ----------------------------------------------- | ---------------------------------------- |
+| Requirement | What the system must do, or how well            | "Users can send messages to groups"      |
+| Constraint  | A limit you cannot change                       | "It must run on our existing Postgres"   |
+| Assumption  | Something you decide yourself, and say out loud | "I'll assume text messages only for now" |
 
-Before writing code, ask:
+When the interviewer does not know or does not care, make an assumption, say it, and move on.
 
-| Question                           | Why it matters                              |
-| ---------------------------------- | ------------------------------------------- |
-| "What are the input constraints?"  | Determines algorithm choice (n=10⁹ ≠ n=10²) |
-| "Are there duplicates?"            | Affects hashmap vs set, indexes             |
-| "Empty input — return what?"       | Edge case; clarify before coding            |
-| "Negative numbers / zero allowed?" | Affects accumulators, boundary checks       |
-| "Should the result be sorted?"     | Sort cost vs natural ordering               |
-| "Is mutation allowed in place?"    | Space complexity                            |
-| "What is the expected complexity?" | Reveals what the interviewer is looking for |
-| "Single-threaded or concurrent?"   | Locks, atomic primitives                    |
-| "Streaming / unbounded input?"     | Cannot use sort or full-scan algorithms     |
+## Scoping a coding question
 
-State assumptions out loud:
+Ask only what changes your solution:
 
-> "I'm going to assume the array fits in memory. If it didn't, I'd swap to external sort or streaming approach. OK?"
+| Question                               | Why it matters                                |
+| -------------------------------------- | --------------------------------------------- |
+| How large can the input be?            | n = 100 and n = 10⁹ need different algorithms |
+| Can there be duplicates?               | Changes the data structure and edge cases     |
+| What should empty input return?        | A common edge case                            |
+| Are negative numbers or zero allowed?  | Changes sums, products and boundary checks    |
+| Can I change the input in place?       | Saves memory                                  |
+| Must the output be in a certain order? | Sorting may or may not be needed              |
+| Does the data fit in memory?           | Streaming input needs a different approach    |
 
-The interviewer either says "yes, that's fine" or "actually, what if it doesn't fit?" — both are useful signal.
+State your assumption before you code:
 
-## System design scoping
+> I'll assume the array fits in memory and has at least one element. If it could be empty, I'll return an empty list. Is that okay?
 
-For 45-60 min system design, scope for 5-10 min before drawing.
+For a clear, well-known problem, one or two questions are enough. Too many questions here look like stalling.
+
+## Scoping a system design question
+
+Spend about **5 minutes** of a 45-minute round on scoping. Work through these areas:
 
 ```mermaid
-flowchart TD
-  Q1["Users: who, how many, where, what device?"]
-  Q2["Functional: must-haves vs nice-to-haves"]
-  Q3["Non-functional: latency, throughput, consistency"]
-  Q4["Scale: now and projected"]
-  Q5["Constraints: budget, time, compliance"]
-  Q1 --> Q2 --> Q3 --> Q4 --> Q5
+flowchart LR
+  U["Users and scale"] --> F["Features in and out"]
+  F --> N["Latency, consistency, availability"]
+  N --> C["Constraints"]
+  C --> S["Summary"]
 ```
 
-### The senior scoping checklist
+| Area           | Questions                                                              |
+| -------------- | ---------------------------------------------------------------------- |
+| Users          | Who uses it? How many daily users? Which regions? Mobile or web?       |
+| Features       | What must the first version do? What can wait?                         |
+| Traffic shape  | More reads or more writes? Are there big spikes?                       |
+| Latency        | What response time do users expect, at p99?                            |
+| Consistency    | Must every read be up to date, or is a short delay fine?               |
+| Availability   | How bad is downtime? 99.9% or 99.99%?                                  |
+| Data rules     | Personal data? Payments (PCI DSS)? Data that must stay in one country? |
+| Existing parts | A new system, or one that must fit into existing services?             |
 
-| Bucket               | Questions                                                                    |
-| -------------------- | ---------------------------------------------------------------------------- |
-| **Users**            | Who uses it? How many DAU? Where in the world? What devices?                 |
-| **Functional scope** | What features in v1? What can defer to v2? Anything explicitly out of scope? |
-| **Read/write ratio** | Read-heavy (Twitter feeds), write-heavy (logging), balanced?                 |
-| **Latency**          | p50 target? p99 target? Real-time vs near-real-time?                         |
-| **Consistency**      | Strong (banking) or eventual (likes)? Read-your-writes needed?               |
-| **Geography**        | Single region or multi-region? Failover requirements?                        |
-| **Compliance**       | PII? Payment data (PCI-DSS)? Health data (HIPAA)? Regional residency (GDPR)? |
-| **Availability SLO** | 99.9%? 99.99%? Outage cost?                                                  |
-| **Existing systems** | Are we integrating with existing services? Greenfield?                       |
+You do not need every answer. Pick the five or six that change the design most.
 
-You do not need every answer. Pick 5-7 most relevant to the problem, get answers, and **proceed clearly stating your assumptions**.
+### Example: "Design a chat system"
 
-### Example scoping for "Design a chat system"
-
-```
-Me: Before designing, let me scope.
-   - Users: how many DAU? Geographic spread?
-Interviewer: 50M DAU, global.
-
-Me: Functional:
-   - 1:1 chat? Group chat? Both?
-   - Group size cap?
-   - Media (images, video) or text only for v1?
-   - Read receipts, typing indicators, presence?
-Interviewer: Both 1:1 and groups up to 200. Text only for v1. Read receipts and presence.
-
-Me: Non-functional:
-   - Latency target for send-to-receive?
-   - Messages must be ordered? Per-chat or globally?
-Interviewer: < 200 ms send-to-receive. Ordered per chat.
-
-Me: Anything specific:
-   - Encryption — E2E or server-side?
-Interviewer: Not E2E for v1.
-
-Me: Got it. So v1 is global text-only chat with 50M DAU, 1:1 + groups ≤ 200, < 200 ms latency, per-chat ordering, server-side encryption. Let me sketch...
+```text
+Me: How many daily users, and where are they?
+Interviewer: 50 million, all over the world.
+Me: One-to-one, groups, or both? Is there a group size limit?
+Interviewer: Both. Groups of up to 200.
+Me: Text only for the first version, or media too?
+Interviewer: Text only.
+Me: Do we need read receipts and online status?
+Interviewer: Yes, both.
+Me: What delivery time do you expect, and must order be kept?
+Interviewer: Under 200 ms, in order inside each chat.
 ```
 
-That summary back to the interviewer is gold. It confirms alignment and gives them one last chance to add something.
+Then **summarise** before you design:
 
-## Behavioural scoping
+> So: a global, text-only chat for 50 million daily users. It has one-to-one chats and groups up to 200, read receipts and online status. Messages arrive in under 200 ms, in order per chat. End-to-end encryption is out of scope. I'll start with the high-level design.
 
-Less obvious but equally important. When the interviewer says "tell me about a time...", clarify what they want.
+The summary is the most valuable minute of the round. It confirms you agree, and it gives the interviewer one last chance to add something.
 
-> "Are you looking for cross-team collaboration, technical depth, or something else?"
+## Scoping a behavioural question
 
-This works because:
+If a behavioural question is broad, one short question helps you pick the right story:
 
-- You pick a story that fits exactly what they're scoring.
-- You demonstrate self-awareness about what kind of competency they're testing.
-- It shows you think about your audience.
+> Would you like an example of a conflict inside my team, or with another team?
 
-Senior interviewers love this question. Juniors rarely ask.
+Ask one question at most, then tell the story. More than one sounds like you are avoiding the question.
 
-## Avoiding scoping anti-patterns
+## Scoping in real work
 
-| Anti-pattern                                                 | Better                                               |
-| ------------------------------------------------------------ | ---------------------------------------------------- |
-| 30 minutes of scoping; no design done                        | 5-10 min, then start sketching                       |
-| Asking questions you can answer yourself ("Should it work?") | Ask only when the answer changes your design         |
-| Asking yes/no questions only                                 | Open-ended where it matters ("How users access it?") |
-| Not summarising back                                         | "Let me confirm: ..." before moving on               |
-| Treating scoping as bureaucracy                              | Treat it as the first design step                    |
+The same habit matters on the job. Before you build a feature, clarify:
 
-## When to skip scoping
+- **The problem:** what user pain are we solving, and how will we measure success?
+- **The scope:** what is in the first release, and what is explicitly out?
+- **The constraints:** deadline, budget, systems we must use, rules we must follow.
+- **The risks:** what could make this fail, and what do we do then?
 
-- **Coding interviews on a clear LeetCode problem**: ask 1-2 clarifying questions, not 10. The problem is known; over-scoping wastes time.
-- **Interviewer explicitly says "skip scoping"**: do as told.
-- **Tight time**: 45-min coding round, 5 min scoping max.
+Write the answers in a short document and share it. Most project problems come from different people having different scopes in their heads.
 
-Scoping should be **proportional to ambiguity**. Crystal-clear problem: 1 question. Vague open-ended ("design Uber"): 10 minutes.
+## How much to scope
 
-## Common pitfalls
+Scope in proportion to how unclear the problem is.
 
-- **Asking too few questions**: jumping into a solution that misses key constraint.
-- **Asking too many questions**: looks like stalling, not scoping.
-- **Asking after committing**: design with assumption X, halfway through ask "is X true?", get "no it's not." Now half your design is wrong.
-- **Ignoring the interviewer's hints**: if they say "let me give you a constraint: it must work offline" — that is a giant clue. Pivot immediately.
-- **Treating scoping questions as scripted**: tailor them to the actual problem. A scope-by-rote question ("what's the read/write ratio?" on a problem with no read/write distinction) sounds canned.
-- **Not summarising back**: silence between scoping and design is a missed alignment check.
+| Prompt                             | Scoping                                  |
+| ---------------------------------- | ---------------------------------------- |
+| Clear coding problem               | One or two questions                     |
+| Machine coding problem             | 5–10 minutes: features in priority order |
+| Open system design ("Design Uber") | About 5 minutes, then a summary          |
+| Interviewer says "you decide"      | State your assumptions and move on       |
 
-## Interview answers
+## Common mistakes
 
-_Q: How long should I spend scoping in a 45-minute system design?_
-A: 5-10 minutes. After that, the interviewer will move you on. The split: ~7 min scoping, ~25 min design, ~10 min deep-dive on a specific area, ~3 min wrap-up.
+- **No questions at all.** You design for a problem the interviewer did not mean.
+- **Too many questions.** Fifteen minutes of questions and no design looks like stalling.
+- **Questions that do not change anything.** Ask only when the answer changes your solution.
+- **No summary.** You miss the chance to confirm you agree.
+- **Asking too late.** Finding a key constraint halfway through means redoing work.
+- **Ignoring hints.** When the interviewer adds a constraint, like "it must work offline", change your plan at once.
+- **The same script for every problem.** Asking about read/write ratio for a problem without reads sounds memorised.
 
-_Q: What if the interviewer is impatient with my scoping?_
-A: Pivot. They might just want to see you design. "Got it. With those assumptions, let me start..." Match their pace.
+## How to answer in the interview
 
-_Q: How do I scope for a problem I've never seen?_
-A: Apply the senior checklist (users, functional, non-functional, scale, constraints). Even unfamiliar problems fit the pattern. The first time you do "design a code review tool" you have no special knowledge, but the scoping checklist applies regardless.
+_Q: How long should you spend scoping in a 45-minute design round?_
+A: About five minutes, and never more than ten. That leaves time for the high-level design, one or two deep dives and a short wrap-up. If the interviewer seems impatient, I state my remaining assumptions and start. I can always come back to a question later if it matters.
 
-_Q: Should I take notes during scoping?_
-A: Yes — write the agreed scope at the top of the whiteboard or shared doc. You'll refer back to it often, and it's a visible artifact of your alignment with the interviewer.
+_Q: What questions do you ask first in a system design round?_
+A: I ask about users and scale first, then the must-have features for the first version. Next I ask about latency, consistency and availability, because these drive the biggest design choices. I also ask about special data, like payments or personal data. Then I summarise what we agreed and start the design.
 
-_Q: What if the interviewer's answers contradict each other?_
-A: Surface it: "You said low latency is critical and that we use multiple regions with strong consistency. Those pull in opposite directions — which one wins?" Forcing the trade-off back to them is itself a senior signal.
+_Q: What do you do if the interviewer says "you decide"?_
+A: I make a reasonable assumption, say it out loud and move on. For example, I assume ten million daily users and that a delay of a few seconds is fine for the feed. I write the assumptions down where the interviewer can see them. If one turns out to matter, I can change it later and show how the design changes.
 
-_Q: How do I scope behavioural questions without sounding evasive?_
-A: One quick clarifier, then commit: "Are you looking for cross-team or within-team conflict?" Get answer, tell story. Don't pile on multiple clarifiers — that does sound evasive.
+_Q: What if two requirements conflict?_
+A: I point out the conflict and ask which one wins. For example, very low latency and strong consistency across regions pull in opposite directions. I explain the trade-off in one or two sentences and suggest what I would choose. That turns a hidden problem into a clear decision.
 
-_Q: How do I tell scoping from stalling?_
-A: Scoping leads to a decision point ("OK, given those constraints, here's my plan..."). Stalling produces more questions but no plan. If you've asked 5 questions and still feel lost, just commit: "Given what we have, I'll start with X. We can revise as we go."
+_Q: How do you avoid looking like you are stalling?_
+A: Every question I ask should change my design or my code. After a few questions, I summarise and commit to a plan, even if some details are still open. I say that I will make assumptions for the rest and revisit them if needed. Stalling produces questions without a plan, while scoping always ends in a plan.
+
+_Q: How do you scope work in your current job?_
+A: Before I start a feature, I write a short document with the problem, the success measure, what is in and out of scope, and the main risks. I review it with the product manager and one other engineer. This usually takes an hour and often removes a week of wrong work. It also gives us something to point to when new requests arrive.
+
+## Words to know
+
+| Term                       | Meaning                                                  |
+| -------------------------- | -------------------------------------------------------- |
+| Scope                      | What is included in the work, and what is not.           |
+| Requirement                | Something the system must do, or how well it must do it. |
+| Functional requirement     | A feature: what the system does.                         |
+| Non-functional requirement | A quality: speed, uptime, security, cost.                |
+| Constraint                 | A limit you cannot change.                               |
+| Assumption                 | Something you decide and state, when it is not given.    |
+| Out of scope               | Agreed not to be part of this work.                      |
+| Edge case                  | Unusual input that can break simple code.                |
+| Stalling                   | Asking questions to avoid starting.                      |
+| Trade-off                  | What you give up to get something else.                  |
+| Latency                    | How long one request takes.                              |
+| Throughput                 | How many requests are handled per second.                |
