@@ -17,168 +17,8 @@ const topic = (
   ...(options.dsaTier ? { dsaTier: options.dsaTier } : {}),
 })
 
+// Papers are listed in path order (Game_Design §8): DSA comes last.
 export const syllabus: Paper[] = [
-  {
-    id: 'paper_1_dsa',
-    title: 'Data Structures & Algorithms',
-    subtitle: 'The Logic Layer',
-    priority: 7,
-    color: 'purple',
-    modules: [
-      {
-        id: 'module_1_1_linear',
-        title: 'Linear Data Structures',
-        topics: [
-          topic(
-            'topic_arrays_kadane',
-            'Arrays: static vs dynamic, Kadane, Boyer-Moore, Dutch National Flag',
-            ['arrays', 'kadane', 'sorting'],
-            'high',
-            4,
-            { dsaTier: 1 }
-          ),
-          topic(
-            'topic_strings_algorithms',
-            'Strings: KMP, Rabin-Karp, Z-Algorithm, Manacher',
-            ['strings', 'pattern-matching'],
-            'high',
-            4,
-            { tier: 'optional' }
-          ),
-          topic(
-            'topic_linked_lists',
-            'Linked Lists: singly, doubly, circular, Floyd cycle, LRU cache',
-            ['linked-list', 'lru'],
-            'medium',
-            3,
-            { dsaTier: 1 }
-          ),
-          topic(
-            'topic_stacks',
-            'Stacks: expression evaluation, monotonic stack, min-stack',
-            ['stack', 'monotonic'],
-            'high',
-            3,
-            { dsaTier: 1 }
-          ),
-          topic(
-            'topic_queues',
-            'Queues: priority queues, deques, sliding window maximum',
-            ['queue', 'deque', 'sliding-window'],
-            'high',
-            3,
-            { dsaTier: 1 }
-          ),
-        ],
-      },
-      {
-        id: 'module_1_2_non_linear',
-        title: 'Non-Linear Data Structures',
-        topics: [
-          topic(
-            'topic_trees',
-            'Trees: BFS/DFS, LCA, diameter, BST validation, AVL rotations, Trie',
-            ['trees', 'trie', 'bst'],
-            'high',
-            5,
-            { dsaTier: 1 }
-          ),
-          topic(
-            'topic_heaps',
-            'Heaps: binary heap, heapify, heap sort, median in a stream',
-            ['heap', 'priority-queue'],
-            'medium',
-            3,
-            { dsaTier: 2 }
-          ),
-          topic(
-            'topic_graphs',
-            'Graphs: BFS, DFS, cycles, shortest paths, MST, topological sort',
-            ['graphs', 'dijkstra', 'mst'],
-            'high',
-            6,
-            { dsaTier: 2 }
-          ),
-        ],
-      },
-      {
-        id: 'module_1_3_paradigms',
-        title: 'Algorithm Paradigms',
-        topics: [
-          topic(
-            'topic_search_sort',
-            'Searching & Sorting: binary search on answer, quick sort, merge sort',
-            ['binary-search', 'sorting'],
-            'high',
-            4,
-            { dsaTier: 1 }
-          ),
-          topic(
-            'topic_backtracking',
-            'Backtracking: N-Queens, Sudoku, subset sum, rat in a maze',
-            ['backtracking'],
-            'medium',
-            4,
-            { dsaTier: 2 }
-          ),
-          topic(
-            'topic_dynamic_programming',
-            'Dynamic Programming: knapsack, LCS, LIS, edit distance, MCM',
-            ['dp'],
-            'high',
-            6,
-            { dsaTier: 2 }
-          ),
-          topic(
-            'topic_greedy',
-            'Greedy: interval scheduling, Huffman, Jump Game, when greedy is provably correct',
-            ['greedy'],
-            'high',
-            3,
-            { dsaTier: 2 }
-          ),
-        ],
-      },
-      {
-        id: 'module_1_4_advanced',
-        title: 'Advanced DSA',
-        topics: [
-          topic(
-            'topic_union_find',
-            'Union-Find / DSU: path compression, union by rank, Kruskal, connectivity',
-            ['union-find', 'dsu'],
-            'high',
-            3,
-            { tier: 'optional' }
-          ),
-          topic(
-            'topic_segment_trees',
-            'Segment Trees & Fenwick (BIT): range queries, lazy propagation',
-            ['segment-tree', 'fenwick'],
-            'medium',
-            4,
-            { tier: 'optional' }
-          ),
-          topic(
-            'topic_bit_manipulation',
-            'Bit Manipulation: tricks, XOR patterns, bitmask DP, set operations',
-            ['bit-manipulation'],
-            'high',
-            3,
-            { tier: 'optional' }
-          ),
-          topic(
-            'topic_probabilistic_ds',
-            'Probabilistic data structures: Bloom filter, Count-Min sketch, HyperLogLog, MinHash, LSH',
-            ['bloom-filter', 'probabilistic'],
-            'medium',
-            4,
-            { tier: 'optional' }
-          ),
-        ],
-      },
-    ],
-  },
   {
     id: 'paper_2_backend_java',
     title: 'Backend & Java Mastery',
@@ -630,56 +470,6 @@ export const syllabus: Paper[] = [
     ],
   },
   {
-    id: 'paper_5_devops_cloud_ai',
-    title: 'DevOps, Cloud & AI',
-    subtitle: 'The 2026 Edge',
-    priority: 5,
-    color: 'gray',
-    modules: [
-      {
-        id: 'module_5_1_infra',
-        title: 'Infrastructure & Deployment',
-        topics: [
-          topic(
-            'topic_docker',
-            'Docker: Dockerfile, layers, multi-stage builds, networks, volumes',
-            ['docker'],
-            'high',
-            4
-          ),
-          topic(
-            'topic_kubernetes',
-            'Kubernetes: pods, ReplicaSets, deployments, services, ConfigMaps, ingress',
-            ['kubernetes'],
-            'medium',
-            5
-          ),
-          topic(
-            'topic_cicd',
-            'CI/CD: pipeline stages, GitHub Actions, blue-green and canary deployments',
-            ['ci-cd', 'github-actions'],
-            'medium',
-            3
-          ),
-        ],
-      },
-      {
-        id: 'module_5_2_ai_cloud',
-        title: 'AI & Emerging Tech',
-        topics: [
-          topic(
-            'topic_ai_engineering',
-            'AI engineering: RAG, embeddings, vector databases, LangChain basics',
-            ['ai', 'rag'],
-            'medium',
-            4
-          ),
-          topic('topic_aws', 'AWS: EC2, S3, RDS, Lambda, IAM, VPC', ['aws', 'cloud'], 'medium', 5),
-        ],
-      },
-    ],
-  },
-  {
     id: 'paper_6_senior_skills',
     title: 'Senior Skills & Behavioral',
     subtitle: 'The Communication Layer',
@@ -737,6 +527,56 @@ export const syllabus: Paper[] = [
     ],
   },
   {
+    id: 'paper_5_devops_cloud_ai',
+    title: 'DevOps, Cloud & AI',
+    subtitle: 'The 2026 Edge',
+    priority: 5,
+    color: 'gray',
+    modules: [
+      {
+        id: 'module_5_1_infra',
+        title: 'Infrastructure & Deployment',
+        topics: [
+          topic(
+            'topic_docker',
+            'Docker: Dockerfile, layers, multi-stage builds, networks, volumes',
+            ['docker'],
+            'high',
+            4
+          ),
+          topic(
+            'topic_kubernetes',
+            'Kubernetes: pods, ReplicaSets, deployments, services, ConfigMaps, ingress',
+            ['kubernetes'],
+            'medium',
+            5
+          ),
+          topic(
+            'topic_cicd',
+            'CI/CD: pipeline stages, GitHub Actions, blue-green and canary deployments',
+            ['ci-cd', 'github-actions'],
+            'medium',
+            3
+          ),
+        ],
+      },
+      {
+        id: 'module_5_2_ai_cloud',
+        title: 'AI & Emerging Tech',
+        topics: [
+          topic(
+            'topic_ai_engineering',
+            'AI engineering: RAG, embeddings, vector databases, LangChain basics',
+            ['ai', 'rag'],
+            'medium',
+            4
+          ),
+          topic('topic_aws', 'AWS: EC2, S3, RDS, Lambda, IAM, VPC', ['aws', 'cloud'], 'medium', 5),
+        ],
+      },
+    ],
+  },
+  {
     id: 'paper_7_systems_fundamentals',
     title: 'Systems Fundamentals',
     subtitle: 'The Foundations Layer',
@@ -753,6 +593,167 @@ export const syllabus: Paper[] = [
             ['os', 'operating-systems'],
             'high',
             5
+          ),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'paper_1_dsa',
+    title: 'Data Structures & Algorithms',
+    subtitle: 'The Logic Layer',
+    priority: 7,
+    color: 'purple',
+    modules: [
+      {
+        id: 'module_1_1_linear',
+        title: 'Linear Data Structures',
+        topics: [
+          topic(
+            'topic_arrays_kadane',
+            'Arrays: static vs dynamic, Kadane, Boyer-Moore, Dutch National Flag',
+            ['arrays', 'kadane', 'sorting'],
+            'high',
+            4,
+            { dsaTier: 1 }
+          ),
+          topic(
+            'topic_strings_algorithms',
+            'Strings: KMP, Rabin-Karp, Z-Algorithm, Manacher',
+            ['strings', 'pattern-matching'],
+            'high',
+            4,
+            { tier: 'optional' }
+          ),
+          topic(
+            'topic_linked_lists',
+            'Linked Lists: singly, doubly, circular, Floyd cycle, LRU cache',
+            ['linked-list', 'lru'],
+            'medium',
+            3,
+            { dsaTier: 1 }
+          ),
+          topic(
+            'topic_stacks',
+            'Stacks: expression evaluation, monotonic stack, min-stack',
+            ['stack', 'monotonic'],
+            'high',
+            3,
+            { dsaTier: 1 }
+          ),
+          topic(
+            'topic_queues',
+            'Queues: priority queues, deques, sliding window maximum',
+            ['queue', 'deque', 'sliding-window'],
+            'high',
+            3,
+            { dsaTier: 1 }
+          ),
+        ],
+      },
+      {
+        id: 'module_1_2_non_linear',
+        title: 'Non-Linear Data Structures',
+        topics: [
+          topic(
+            'topic_trees',
+            'Trees: BFS/DFS, LCA, diameter, BST validation, AVL rotations, Trie',
+            ['trees', 'trie', 'bst'],
+            'high',
+            5,
+            { dsaTier: 1 }
+          ),
+          topic(
+            'topic_heaps',
+            'Heaps: binary heap, heapify, heap sort, median in a stream',
+            ['heap', 'priority-queue'],
+            'medium',
+            3,
+            { dsaTier: 2 }
+          ),
+          topic(
+            'topic_graphs',
+            'Graphs: BFS, DFS, cycles, shortest paths, MST, topological sort',
+            ['graphs', 'dijkstra', 'mst'],
+            'high',
+            6,
+            { dsaTier: 2 }
+          ),
+        ],
+      },
+      {
+        id: 'module_1_3_paradigms',
+        title: 'Algorithm Paradigms',
+        topics: [
+          topic(
+            'topic_search_sort',
+            'Searching & Sorting: binary search on answer, quick sort, merge sort',
+            ['binary-search', 'sorting'],
+            'high',
+            4,
+            { dsaTier: 1 }
+          ),
+          topic(
+            'topic_backtracking',
+            'Backtracking: N-Queens, Sudoku, subset sum, rat in a maze',
+            ['backtracking'],
+            'medium',
+            4,
+            { dsaTier: 2 }
+          ),
+          topic(
+            'topic_dynamic_programming',
+            'Dynamic Programming: knapsack, LCS, LIS, edit distance, MCM',
+            ['dp'],
+            'high',
+            6,
+            { dsaTier: 2 }
+          ),
+          topic(
+            'topic_greedy',
+            'Greedy: interval scheduling, Huffman, Jump Game, when greedy is provably correct',
+            ['greedy'],
+            'high',
+            3,
+            { dsaTier: 2 }
+          ),
+        ],
+      },
+      {
+        id: 'module_1_4_advanced',
+        title: 'Advanced DSA',
+        topics: [
+          topic(
+            'topic_union_find',
+            'Union-Find / DSU: path compression, union by rank, Kruskal, connectivity',
+            ['union-find', 'dsu'],
+            'high',
+            3,
+            { tier: 'optional' }
+          ),
+          topic(
+            'topic_segment_trees',
+            'Segment Trees & Fenwick (BIT): range queries, lazy propagation',
+            ['segment-tree', 'fenwick'],
+            'medium',
+            4,
+            { tier: 'optional' }
+          ),
+          topic(
+            'topic_bit_manipulation',
+            'Bit Manipulation: tricks, XOR patterns, bitmask DP, set operations',
+            ['bit-manipulation'],
+            'high',
+            3,
+            { tier: 'optional' }
+          ),
+          topic(
+            'topic_probabilistic_ds',
+            'Probabilistic data structures: Bloom filter, Count-Min sketch, HyperLogLog, MinHash, LSH',
+            ['bloom-filter', 'probabilistic'],
+            'medium',
+            4,
+            { tier: 'optional' }
           ),
         ],
       },
