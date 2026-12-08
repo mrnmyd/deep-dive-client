@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { syllabus } from '@/features/deepdive/data/syllabus'
 import { buildCatalog } from './catalog'
 import { GAME_CONFIG as config } from './config'
-import { dueReviews, nextReview } from './selectors'
+import { dueReviews, nextReview, paperCompletion, quizModeFor, topicStatus } from './selectors'
 import { emptyMastery } from './srs'
 import type { Stage } from './types'
 
@@ -52,5 +52,40 @@ describe('nextReview', () => {
       dueDay: '2026-05-22',
     })
     expect(nextReview({}, '2026-05-20', catalog)).toBeNull()
+  })
+})
+
+describe('topic status for the reader', () => {
+  const today = '2026-05-20'
+
+  test('a topic never opened is new, with nothing due', () => {
+    expect(topicStatus(undefined, today, config)).toEqual({
+      state: 'new',
+      stage: 0,
+      dueDay: null,
+      due: false,
+      rusty: false,
+    })
+    expect(quizModeFor(undefined, today)).toBe('clear')
+  })
+
+  test('a due topic offers its review; a cleared one not yet due offers practice', () => {
+    expect(quizModeFor(cleared(2, '2026-05-20'), today)).toBe('review')
+    expect(quizModeFor(cleared(2, '2026-05-23'), today)).toBe('practice')
+    expect(topicStatus(cleared(1, '2026-05-10'), today, config)).toMatchObject({
+      due: true,
+      rusty: true,
+    })
+  })
+
+  test('paper completion counts cleared and mastered topics', () => {
+    const paperId = catalog.topics[first].paperId
+    const total = catalog.order.filter((id) => catalog.topics[id].paperId === paperId).length
+    const topics = {
+      [first]: cleared(1, '2026-05-21'),
+      [second]: { ...emptyMastery(), state: 'reading' as const },
+    }
+    expect(paperCompletion(topics, paperId, catalog)).toBe(Math.round(100 / total))
+    expect(paperCompletion({}, paperId, catalog)).toBe(0)
   })
 })

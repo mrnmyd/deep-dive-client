@@ -3,10 +3,13 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { syllabus } from '@/features/deepdive/data/syllabus'
 import { useLocalStorage } from '@/features/deepdive/hooks/useLocalStorage'
-import { useTopicProgress } from '@/features/deepdive/hooks/useDeepDive'
-import { StatusBadge } from '@/features/deepdive/components/ui-helpers'
+import { MasteryIcon } from '@/features/deepdive/components/game/MasteryIcon'
+import { CATALOG } from '@/features/deepdive/game/catalog'
+import { GAME_CONFIG } from '@/features/deepdive/game/config'
+import { paperCompletion, topicStatus } from '@/features/deepdive/game/selectors'
+import { useToday } from '@/features/deepdive/hooks/useNow'
+import { useGame } from '@/features/deepdive/store/game.store'
 import { paperColorTokens } from '@/features/deepdive/utils/paper-color'
-import { topicTone } from '@/features/deepdive/utils/status-styles'
 import { allTopics } from '@/features/deepdive/utils/progress'
 import { STORAGE_KEYS } from '@/features/deepdive/utils/storage'
 
@@ -23,7 +26,8 @@ export type SyllabusTreeProps = {
 }
 
 export function SyllabusTree({ currentTopicId, onSelect }: SyllabusTreeProps) {
-  const topicProgress = useTopicProgress()
+  const topics = useGame((game) => game.topics)
+  const today = useToday()
   const [tree, setTree] = useLocalStorage<TreeState>(STORAGE_KEYS.treeState, defaultTreeState)
 
   const currentPaperId = useMemo(() => {
@@ -76,7 +80,7 @@ export function SyllabusTree({ currentTopicId, onSelect }: SyllabusTreeProps) {
       <ul className="space-y-2">
         {syllabus.map((paper) => {
           const tokens = paperColorTokens[paper.color]
-          const completion = topicProgress.getPaperCompletion(paper.id)
+          const completion = paperCompletion(topics, paper.id, CATALOG)
           const open = isPaperOpen(paper.id)
           return (
             <li key={paper.id}>
@@ -121,7 +125,7 @@ export function SyllabusTree({ currentTopicId, onSelect }: SyllabusTreeProps) {
                         {moduleOpen && (
                           <ul className="mt-1 space-y-1 pl-5">
                             {module.topics.map((topic) => {
-                              const status = topicProgress.getTopicStatus(topic.id)
+                              const status = topicStatus(topics[topic.id], today, GAME_CONFIG)
                               const active = topic.id === currentTopicId
                               return (
                                 <li key={topic.id}>
@@ -135,8 +139,10 @@ export function SyllabusTree({ currentTopicId, onSelect }: SyllabusTreeProps) {
                                     <button
                                       type="button"
                                       onClick={() => onSelect(topic.id)}
-                                      className="flex flex-1 items-start gap-2 py-1.5 text-left overflow-hidden"
+                                      aria-current={active ? 'page' : undefined}
+                                      className="flex flex-1 items-center gap-2 py-1.5 text-left overflow-hidden"
                                     >
+                                      <MasteryIcon status={status} />
                                       <span
                                         className={cn(
                                           'flex-1 truncate text-sm',
@@ -145,17 +151,6 @@ export function SyllabusTree({ currentTopicId, onSelect }: SyllabusTreeProps) {
                                       >
                                         {topic.title}
                                       </span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      aria-label={`Cycle status (current: ${status.replace('_', ' ')})`}
-                                      onClick={() => topicProgress.cycleTopicStatus(topic.id)}
-                                      className="shrink-0"
-                                    >
-                                      <StatusBadge
-                                        label={status.replace('_', ' ')}
-                                        tone={topicTone[status]}
-                                      />
                                     </button>
                                   </div>
                                 </li>

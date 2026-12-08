@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ReaderTopBar } from '@/features/deepdive/components/reader/ReaderTopBar'
 import { SyllabusTree } from '@/features/deepdive/components/reader/SyllabusTree'
 import { TopicView } from '@/features/deepdive/components/reader/TopicView'
 import { RightRail } from '@/features/deepdive/components/reader/RightRail'
-import { useDailyLog, useSettings, useTopicProgress } from '@/features/deepdive/hooks/useDeepDive'
+import { useSettings } from '@/features/deepdive/hooks/useDeepDive'
 import { useSessionTimer } from '@/features/deepdive/hooks/useSessionTimer'
 import { useShortcuts } from '@/features/deepdive/hooks/useShortcuts'
 import {
@@ -13,22 +13,28 @@ import {
   findResumeTopicId,
   paperIdForTopic,
 } from '@/features/deepdive/utils/progress'
-import { markTopicDone, markTopicReview } from '@/features/deepdive/utils/topic-actions'
+import { gameDay } from '@/features/deepdive/game/day'
+import { quizModeFor } from '@/features/deepdive/game/selectors'
+import { isDue } from '@/features/deepdive/game/srs'
+import { hasBank } from '@/features/deepdive/quiz/banks'
+import { useGame, useGameStore } from '@/features/deepdive/store/game.store'
+import { quizPath } from '@/features/deepdive/utils/links'
 import { useShortcutStore, type ShortcutBinding } from '@/stores/shortcuts.store'
 
 export function ReaderPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { settings, updateSetting } = useSettings()
-  const topicProgress = useTopicProgress()
-  const dailyLog = useDailyLog()
+  const navigate = useNavigate()
+  const topics = useGame((game) => game.topics)
   const timer = useSessionTimer()
   const toggleNotes = useShortcutStore((state) => state.toggleNotes)
   const triggerNotesFocus = useShortcutStore((state) => state.triggerNotesFocus)
 
   const topicFromUrl = searchParams.get('topic') ?? undefined
   const resolvedTopicId = useMemo(() => {
-    return findResumeTopicId(topicProgress.progress, topicFromUrl ?? settings.lastReadTopicId)
-  }, [topicFromUrl, settings.lastReadTopicId, topicProgress.progress])
+    const isStarted = (topicId: string) => (topics[topicId]?.state ?? 'new') !== 'new'
+    return findResumeTopicId(isStarted, topicFromUrl ?? settings.lastReadTopicId)
+  }, [topicFromUrl, settings.lastReadTopicId, topics])
 
   useEffect(() => {
     if (!resolvedTopicId) return
@@ -64,7 +70,7 @@ export function ReaderPage() {
         return
       }
       const paperId = paperIdForTopic(resolvedTopicId) ?? null
-      const isReview = topicProgress.getTopicStatus(resolvedTopicId) === 'needs_review'
+      const isReview = isDue(topics[resolvedTopicId], gameDay())
       timer.start(paperId, resolvedTopicId, isReview)
       toast.success('Session started')
       return
@@ -76,7 +82,7 @@ export function ReaderPage() {
       timer.resume()
       toast.success('Session resumed')
     }
-  }, [timer, resolvedTopicId, topicProgress])
+  }, [timer, resolvedTopicId, topics])
 
   const stopTimer = useCallback(() => {
     if (!timer.session) {
@@ -103,26 +109,17 @@ export function ReaderPage() {
         handler: () => goNeighbour(-1),
       },
       {
-        keys: 'm',
-        description: 'Mark topic done',
+        keys: 'q',
+        description: 'Take the quiz for this topic',
         category: 'Reader',
         handler: () => {
           if (!resolvedTopicId) return
-          const status = topicProgress.getTopicStatus(resolvedTopicId)
-          if (status === 'done') {
-            topicProgress.updateTopic(resolvedTopicId, 'not_started')
-          } else {
-            markTopicDone(resolvedTopicId, topicProgress, dailyLog)
+          if (!hasBank(resolvedTopicId)) {
+            toast.info('No quiz for this topic yet.')
+            return
           }
-        },
-      },
-      {
-        keys: 'r',
-        description: 'Mark topic for review',
-        category: 'Reader',
-        handler: () => {
-          if (!resolvedTopicId) return
-          markTopicReview(resolvedTopicId, topicProgress)
+          const mastery = useGameStore.getState().game.topics[resolvedTopicId]
+          navigate(quizPath(resolvedTopicId, quizModeFor(mastery, gameDay())))
         },
       },
       {
@@ -137,16 +134,7 @@ export function ReaderPage() {
       { keys: 't', description: 'Start / pause session', category: 'Reader', handler: toggleTimer },
       { keys: 's', description: 'Stop session', category: 'Reader', handler: stopTimer },
     ],
-    [
-      goNeighbour,
-      resolvedTopicId,
-      topicProgress,
-      dailyLog,
-      toggleNotes,
-      triggerNotesFocus,
-      toggleTimer,
-      stopTimer,
-    ]
+    [goNeighbour, resolvedTopicId, navigate, toggleNotes, triggerNotesFocus, toggleTimer, stopTimer]
   )
 
   useShortcuts('reader', readerBindings)

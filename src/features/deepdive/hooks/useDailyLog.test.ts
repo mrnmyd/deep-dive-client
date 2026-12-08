@@ -1,9 +1,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { syllabus } from '@/features/deepdive/data/syllabus'
-import { useDailyLog, useTopicProgress } from '@/features/deepdive/hooks/useDeepDive'
+import { useDailyLog } from '@/features/deepdive/hooks/useDeepDive'
 import type { DailyLogMap } from '@/features/deepdive/types/deepdive.types'
-import { markTopicDone } from '@/features/deepdive/utils/topic-actions'
 import { STORAGE_KEYS } from '@/features/deepdive/utils/storage'
 
 const storedLog = (): DailyLogMap =>
@@ -24,14 +23,12 @@ describe('useDailyLog', () => {
     vi.useRealTimers()
   })
 
-  test('marking a topic done keeps the topic and the block', () => {
-    const { result } = renderHook(() => ({
-      topicProgress: useTopicProgress(),
-      dailyLog: useDailyLog(),
-    }))
+  test('logging a topic and its block in one go keeps both', () => {
+    const { result } = renderHook(() => ({ dailyLog: useDailyLog() }))
 
     act(() => {
-      markTopicDone(theoryTopicId, result.current.topicProgress, result.current.dailyLog)
+      result.current.dailyLog.addTopicStudied(theoryTopicId)
+      result.current.dailyLog.logBlock('theory', true)
     })
 
     const entry = storedLog()['2026-05-11']

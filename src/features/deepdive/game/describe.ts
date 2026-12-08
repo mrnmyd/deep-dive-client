@@ -1,9 +1,11 @@
 import { format } from 'date-fns'
 import { dayToDate, daysBetween } from '@/features/deepdive/game/day'
+import type { TopicStatus } from '@/features/deepdive/game/selectors'
 import type {
   Catalog,
   GameDay,
   GameEffect,
+  MasteryState,
   QuestSlot,
   RankId,
 } from '@/features/deepdive/game/types'
@@ -17,6 +19,22 @@ export const RANK_LABELS: Record<RankId, string> = {
   senior: 'Senior',
   staff: 'Staff',
   principal: 'Principal',
+}
+
+export const STATE_LABELS: Record<MasteryState, string> = {
+  new: 'New',
+  reading: 'Reading',
+  cleared: 'Cleared',
+  mastered: 'Mastered',
+}
+
+/** Words for a topic's status, for screen readers and tooltips. */
+export const statusText = (status: TopicStatus): string => {
+  const parts = [STATE_LABELS[status.state]]
+  if (status.stage > 0) parts.push(`stage ${status.stage}`)
+  if (status.rusty) parts.push('rusty')
+  else if (status.due) parts.push('review due')
+  return parts.join(', ')
 }
 
 const QUEST_LABELS: Record<QuestSlot, string> = {

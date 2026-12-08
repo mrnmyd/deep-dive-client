@@ -96,15 +96,16 @@ export const sortedTopicsForResume = (): TopicWithContext[] => {
   })
 }
 
+/** The preferred topic if it exists, else the first one not started yet. */
 export const findResumeTopicId = (
-  progress: TopicProgressMap,
+  isStarted: (topicId: string) => boolean,
   preferredTopicId: string | undefined
 ): string | undefined => {
   if (preferredTopicId && allTopics.some((topic) => topic.id === preferredTopicId)) {
     return preferredTopicId
   }
   const sorted = sortedTopicsForResume()
-  const unstarted = sorted.find((topic) => getTopicStatus(progress, topic.id) === 'not_started')
+  const unstarted = sorted.find((topic) => !isStarted(topic.id))
   return unstarted?.id ?? sorted[0]?.id
 }
 
