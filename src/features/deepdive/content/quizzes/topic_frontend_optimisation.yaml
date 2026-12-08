@@ -1,0 +1,405 @@
+topic: topic_frontend_optimisation
+status: draft
+questions:
+  - id: inp-target
+    type: single
+    difficulty: recall
+    source: core-web-vitals
+    prompt: What is the "good" target for INP (Interaction to Next Paint)?
+    choices:
+      - 200 ms or less
+      - 2.5 s or less
+      - 0.1 or less
+      - 50 ms or less
+    answer: 0
+    explanation: |
+      LCP's target is 2.5 s and CLS's is 0.1. A page passes when 75% of real visits meet each target.
+
+  - id: cls-meaning
+    type: single
+    difficulty: recall
+    source: core-web-vitals
+    prompt: Which Core Web Vital measures how much content jumps around while the page loads?
+    choices:
+      - CLS (Cumulative Layout Shift)
+      - LCP (Largest Contentful Paint)
+      - INP (Interaction to Next Paint)
+      - TTFB (Time to First Byte)
+    answer: 0
+    explanation: |
+      Usual causes are images without a size, ads or banners that appear late, and late web fonts.
+
+  - id: fid-replaced
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: In March 2024, INP replaced ____ (First Input Delay) as a Core Web Vital.
+    accept: ['FID']
+    explanation: |
+      FID measured only the delay before the first input was handled. INP looks at the full time to
+      the next paint, for interactions across the whole visit.
+
+  - id: lab-vs-field
+    type: single
+    difficulty: recall
+    source: measure-first
+    prompt: What is the difference between lab data and field data?
+    choices:
+      - Lab data comes from a test on one machine; field data comes from real users' devices and networks
+      - Lab data is from production; field data is from staging
+      - Lab data measures JavaScript; field data measures images
+      - There is no difference; they are two names for Lighthouse
+    answer: 0
+    explanation: |
+      Lab tests are good for finding causes, because you can repeat them. Field data shows the real
+      experience, including slow phones and networks.
+
+  - id: windowing-term
+    type: single
+    difficulty: recall
+    source: windowing
+    prompt: What does **windowing** (virtualization) do for a long list?
+    choices:
+      - Renders only the visible rows plus a few extra, and reuses them while scrolling
+      - Splits the list into pages with "Next" buttons
+      - Loads the list data in the background
+      - Opens the list in a new browser window
+    answer: 0
+    explanation: |
+      The DOM stays small, so rendering and scrolling stay fast. TanStack Virtual and react-window are
+      common libraries.
+
+  - id: hashed-files
+    type: single
+    difficulty: recall
+    source: network-and-caching
+    prompt: Why can a file like `app.3f9a1c.js` be cached for a year with `immutable`?
+    choices:
+      - The hash in the name changes whenever the content changes, so a new version always gets a new URL
+      - Browsers never update JavaScript files
+      - The CDN checks for changes every minute
+      - Hashed files are encrypted
+    answer: 0
+    explanation: |
+      Users keep the old file only while it's still the right one. The HTML points to the new name
+      after each deploy, so there's nothing to invalidate.
+
+  - id: image-formats
+    type: single
+    difficulty: recall
+    source: images-and-fonts
+    prompt: Which image formats are usually much smaller than JPEG or PNG at the same quality?
+    choices:
+      - AVIF and WebP
+      - GIF and BMP
+      - TIFF and SVG for photos
+      - PNG-24 and PNG-8
+    answer: 0
+    explanation: |
+      Smaller images download faster, which helps LCP when the main content is an image.
+
+  - id: lazy-route
+    type: single
+    difficulty: apply
+    source: code-splitting
+    prompt: A user opens `/reports` for the first time. What happens?
+    code:
+      lang: jsx
+      text: |
+        const ReportsPage = lazy(() => import('./pages/ReportsPage'))
+
+        <Suspense fallback={<PageSpinner />}>
+          <Routes>
+            <Route path="/reports" element={<ReportsPage />} />
+          </Routes>
+        </Suspense>
+    choices:
+      - The browser downloads the ReportsPage chunk, showing the spinner until it arrives
+      - ReportsPage was already in the main bundle, so it shows at once
+      - The whole app reloads
+      - React throws, because lazy components need a key
+    answer: 0
+    explanation: |
+      Dynamic `import()` puts the page in its own chunk. Users who never open reports never download
+      it, so the first load is smaller.
+
+  - id: what-to-split
+    type: single
+    difficulty: apply
+    source: code-splitting
+    prompt: Which part is the best candidate for lazy loading?
+    choices:
+      - A rich text editor that only a few users open
+      - The app's button component
+      - The header shown on every page
+      - A 2 KB date helper used on the home page
+    answer: 0
+    explanation: |
+      Split large features most users never open. Splitting small, always-used parts only adds extra
+      requests.
+
+  - id: tree-shaking-imports
+    type: single
+    difficulty: apply
+    source: other-ways-to-cut-size
+    prompt: 'The bundle analyser shows all of Lodash in the bundle, but the app uses only `debounce`. The code has `import _ from ''lodash''`. What helps most?'
+    choices:
+      - Import only what you use from an ES module build, like `import debounce from 'lodash-es/debounce'`, or write the small function yourself
+      - Turn on gzip compression
+      - Load Lodash from a CDN
+      - Wrap the import in `useMemo`
+    answer: 0
+    explanation: |
+      A default import of the whole library pulls in everything. Named or path imports from ES module
+      packages let tree-shaking drop the rest.
+
+  - id: memo-inline-object
+    type: single
+    difficulty: apply
+    source: avoid-work-react-does-not-need-to-do
+    prompt: '`Chart` is wrapped in `memo`, but it still re-renders every time `Dashboard` renders. Why? (No React Compiler.)'
+    code:
+      lang: jsx
+      text: |
+        const Chart = memo(function Chart({ options, data }) { ... })
+
+        function Dashboard({ data }) {
+          return <Chart data={data} options={{ legend: true }} />
+        }
+    choices:
+      - The `options` object is new on every render, so the props never look equal
+      - '`memo` only works on class components'
+      - '`data` is an array, which `memo` can''t compare'
+      - '`memo` needs a key to work'
+    answer: 0
+    explanation: |
+      `memo` compares props by reference. Move the constant object outside the component, or use
+      `useMemo`. The React Compiler would do this for you.
+
+  - id: react-compiler
+    type: single
+    difficulty: apply
+    source: avoid-work-react-does-not-need-to-do
+    prompt: Your project turns on the React Compiler. What changes in how you write components?
+    choices:
+      - You rarely write `memo`, `useMemo` or `useCallback` by hand, because the compiler memoizes at build time
+      - You must wrap every component in `memo`
+      - You can put side effects in the render body
+      - State updates become synchronous
+    answer: 0
+    explanation: |
+      The compiler relies on components being pure. Without it, add memoization only where the
+      Profiler shows slow re-renders.
+
+  - id: transition-filter
+    type: single
+    difficulty: apply
+    source: keep-input-responsive
+    prompt: Filtering a 5,000-row table on every key press makes typing lag. You control the code. What keeps the input fast?
+    choices:
+      - Update the input at once and put the table update in `startTransition`
+      - Wrap the input in `memo`
+      - Move the input into its own context
+      - Add `loading="lazy"` to the table
+    answer: 0
+    explanation: |
+      The input update stays urgent, and the heavy render happens in the background and restarts on
+      the next key press. Windowing the table would help too.
+
+  - id: windowing-tradeoffs
+    type: multi
+    difficulty: apply
+    source: windowing
+    prompt: What are the trade-offs of windowing a long list? Select all that apply.
+    choices:
+      - The browser's "find in page" can't see rows that aren't rendered
+      - Rows with different heights need extra work to measure
+      - The DOM gets much bigger
+      - Scrolling gets slower for short lists
+    answer: [0, 1]
+    explanation: |
+      Windowing keeps the DOM small, which is the whole point. The costs are search and accessibility
+      details, and variable row heights.
+
+  - id: csv-worker
+    type: single
+    difficulty: apply
+    source: move-heavy-work-off-the-main-thread
+    prompt: Sorting and parsing a 20 MB data file on the client freezes clicks for seconds. What is the right fix?
+    choices:
+      - Move the parsing and sorting to a Web Worker
+      - Wrap the code in an `async` function
+      - Add `memo` to the table
+      - Show a spinner during the freeze
+    answer: 0
+    explanation: |
+      Main-thread work over 50 ms blocks input. A worker runs on its own thread, so the page stays
+      responsive while it works.
+
+  - id: waterfall-output
+    type: output
+    difficulty: apply
+    source: load-data-without-waterfalls
+    prompt: What does this print (times rounded to 100 ms)?
+    code:
+      lang: javascript
+      text: |
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+        const round = (ms) => Math.round(ms / 100) * 100
+
+        let start = Date.now()
+        await wait(100) // user
+        await wait(200) // orders
+        await wait(300) // reviews
+        const sequential = round(Date.now() - start)
+
+        start = Date.now()
+        await Promise.all([wait(100), wait(200), wait(300)])
+        const parallel = round(Date.now() - start)
+
+        console.log(sequential, parallel)
+    choices:
+      - 600 300
+      - 600 600
+      - 300 300
+      - 300 100
+    answer: 0
+    explanation: |
+      In a waterfall the times add up. Started together, the total is close to the slowest request.
+
+  - id: lazy-hero
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: This is the largest image at the top of the page. What should change?
+    code:
+      lang: html
+      text: |
+        <img src="/hero.jpg" loading="lazy" alt="Team planning board" />
+    choices:
+      - Remove `loading="lazy"`, add `fetchpriority="high"`, a `width` and `height`, and a smaller AVIF or WebP version
+      - Nothing; lazy loading always helps
+      - Add `loading="lazy"` to every other image too
+      - Load it with JavaScript after the page is ready
+    answer: 0
+    explanation: |
+      Lazy loading delays the LCP image, the most important one. The size attributes reserve space
+      so nothing shifts when it arrives.
+
+  - id: srcset-phone
+    type: single
+    difficulty: apply
+    source: images-and-fonts
+    prompt: Phones download the same 1600px-wide product photo as desktops. What fixes it?
+    choices:
+      - '`srcset` with several widths and a `sizes` attribute, so each device picks a suitable file'
+      - 'CSS `max-width: 100%` on the image'
+      - '`loading="lazy"`'
+      - A lower JPEG quality for everyone
+    answer: 0
+    explanation: |
+      CSS only changes how big the image looks; the browser still downloads the large file. `srcset`
+      lets it choose the smaller one.
+
+  - id: preconnect
+    type: single
+    difficulty: apply
+    source: network-and-caching
+    prompt: The page's first API call goes to `https://api.example.com`, and setting up that connection takes 300 ms on mobile. What helps?
+    choices:
+      - '`<link rel="preconnect" href="https://api.example.com">` in the HTML head'
+      - '`<link rel="prefetch">` for every page of the site'
+      - A longer `Cache-Control` on the HTML
+      - '`loading="lazy"` on the API call'
+    answer: 0
+    explanation: |
+      Preconnect opens the DNS, TCP and TLS connection early, while the page is still loading, so the
+      first request doesn't pay for it.
+
+  - id: interview-cwv
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What are the Core Web Vitals?" Which answer is strongest?'
+    choices:
+      - 'LCP: when the main content appears, target 2.5 s; INP: how fast the page reacts to input, target 200 ms; CLS: how much the layout jumps, target 0.1; all at the 75th percentile of real visits'
+      - Page size, number of requests and Lighthouse score
+      - First Paint, FID and Time to Interactive
+      - CPU, memory and network usage
+    answer: 0
+    explanation: |
+      The strong answer names all three, what each measures, the targets, and how they're judged.
+
+  - id: cls-article
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Article pages have CLS of 0.3. Images in the text have no size, and a newsletter banner is inserted above the content after load. What fixes it?'
+    choices:
+      - Give images `width` and `height` (or an aspect ratio), and reserve space for the banner, or show it below the content
+      - Make the images smaller in KB
+      - Lazy-load every image, including the first one
+      - Lower the page's JavaScript bundle size
+    answer: 0
+    explanation: |
+      Layout shift comes from content arriving without reserved space. File size doesn't matter for
+      CLS; the missing dimensions and the late banner do.
+
+  - id: lab-green-field-red
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Lighthouse on a developer's laptop scores 98, but field data shows poor INP for many users. What is the most likely explanation?
+    choices:
+      - Real users have slower phones, where long tasks and heavy re-renders hurt much more; reproduce with CPU throttling and the Performance panel
+      - Lighthouse is wrong and should be ignored
+      - Field data is only collected from bots
+      - INP doesn't apply to single-page apps
+    answer: 0
+    explanation: |
+      A fast laptop hides main-thread problems. Field data is the real experience, and throttling
+      helps you see it in the lab.
+
+  - id: memo-everything
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A team wrapped every component in `memo` and every function in `useCallback`. The app is not faster, and the code is harder to read. What went wrong?'
+    choices:
+      - They optimised without measuring; memoization has its own cost, and it helps only where the Profiler shows slow re-renders (or let the React Compiler do it)
+      - They forgot to memoize the hooks too
+      - '`memo` slows down every app'
+      - They should have used class components
+    answer: 0
+    explanation: |
+      Memoization adds comparisons and memory. Without measuring, most of it protects components that
+      were never slow.
+
+  - id: interview-slow-page
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"A page feels slow. How do you find the cause?" Which answer is strongest?'
+    choices:
+      - Find which part is slow (loading, input, or layout jumps) from field Core Web Vitals, reproduce with the Performance panel and React Profiler, fix the biggest cause (often bundle size, a waterfall or re-renders), then measure again
+      - Wrap every component in `memo`
+      - Upgrade React and all libraries to the latest versions
+      - Run Lighthouse and fix every suggestion in order
+    answer: 0
+    explanation: |
+      The strong answer is a method: measure, find the bottleneck, fix one thing, verify. Interviewers
+      ask for the method, not a list of tricks.
+
+  - id: interview-waterfall
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is a request waterfall, and how do you avoid it?" Which answer is strongest?'
+    choices:
+      - A chain of requests where each waits for the previous, often because each component fetches after it renders; start independent requests together and start loading earlier, in a route loader or a Server Component, so the total is close to the slowest request
+      - A loading animation that flows down the page
+      - Too many requests at once; send them one by one instead
+      - A CSS problem where content loads from top to bottom
+    answer: 0
+    explanation: |
+      The strong answer explains the cause and both fixes: parallel requests and earlier loading.
