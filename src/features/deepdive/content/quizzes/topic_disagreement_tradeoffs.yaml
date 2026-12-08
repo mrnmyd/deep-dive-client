@@ -1,0 +1,352 @@
+topic: topic_disagreement_tradeoffs
+status: draft
+questions:
+  - id: disagree-commit-meaning
+    type: single
+    difficulty: recall
+    source: disagree-and-commit
+    prompt: What does **disagree and commit** mean?
+    choices:
+      - Argue your view well before the decision, then fully support the decision even if you lost
+      - Keep disagreeing until you win
+      - Agree with everything to avoid conflict
+      - Commit your code even when reviewers disagree
+    answer: 0
+    explanation: |
+      Supporting the decision means doing the chosen plan well, with no slow work and no "I told you so"
+      later.
+
+  - id: steelman-fill
+    type: fill
+    difficulty: recall
+    source: disagree-and-commit
+    prompt: Stating the other side's best argument fairly, even better than they did, is called ____.
+    accept: ['steelmanning', 'steelman', 'steel-manning']
+    explanation: |
+      It shows you listened, and sometimes it shows that their view is better than yours.
+
+  - id: one-way-door
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is a **one-way door** decision?
+    choices:
+      - A decision that is very hard or impossible to undo, like deleting data or breaking a public API
+      - A decision only one person can make
+      - A decision made without a meeting
+      - A decision that only affects one team
+    answer: 0
+    explanation: |
+      One-way doors deserve more care, and they are one of the few reasons to escalate.
+
+  - id: disagree-steps
+    type: order
+    difficulty: recall
+    source: disagree-and-commit
+    prompt: Put the steps of disagreeing well in order.
+    choices:
+      - State your case clearly, with evidence
+      - Listen, and state the other side's view fairly
+      - Change your mind if their argument is better
+      - If you still disagree, say it one more time, then accept the decision
+      - Do the chosen plan well
+    explanation: |
+      The last step is the hardest: real commitment after losing the argument.
+
+  - id: escalate-reasons
+    type: multi
+    difficulty: recall
+    source: when-to-escalate
+    prompt: Which are good reasons to escalate a decision? Select all that apply.
+    choices:
+      - Shipping code you know puts user data at risk
+      - Breaking a law like GDPR
+      - Deleting data in a way that can't be undone
+      - The team chose a framework you like less
+    answer: [0, 1, 2]
+    explanation: |
+      Escalation spends a lot of trust. Use it for correctness, security, law, ethics and one-way doors,
+      not preferences.
+
+  - id: follow-up-summary
+    type: single
+    difficulty: recall
+    source: influence-without-authority
+    prompt: Why send a short summary with owners after a decision meeting?
+    choices:
+      - It records what was decided and who does what, so the decision doesn't fade away
+      - It proves you were right
+      - It replaces the meeting next time
+      - It's required by law
+    answer: 0
+    explanation: |
+      Many decisions are made in a meeting and then quietly forgotten. A summary makes them happen.
+
+  - id: best-for-use-case
+    type: single
+    difficulty: recall
+    source: talking-about-trade-offs
+    prompt: According to good trade-off thinking, what is usually the "best" option?
+    choices:
+      - The best option for this use case, which you should name
+      - The newest technology
+      - The option with the fewest trade-offs in general
+      - The cheapest one, always
+    answer: 0
+    explanation: |
+      There's rarely a best option in general. Say which use case you mean.
+
+  - id: written-case
+    type: single
+    difficulty: apply
+    source: make-your-case-once-well
+    prompt: You think a 2-week migration plan is unsafe. Which message is most effective?
+    choices:
+      - Three concrete concerns with evidence, a proposed 4-week plan, an alternative if 2 weeks is fixed, and "I'll go with whatever we decide"
+      - '"This plan will fail."'
+      - The same objection in every stand-up until the plan changes
+      - A long chat thread debating each detail
+    answer: 0
+    explanation: |
+      Specific, with evidence, with an alternative and a promise to commit. One message like this beats
+      ten repeats.
+
+  - id: start-with-problem
+    type: single
+    difficulty: apply
+    source: influence-without-authority
+    prompt: You want another team to adopt a shared retry library. Which opening works best?
+    choices:
+      - '"I''m worried about how many incidents come from retries without backoff. Can we look at this together?"'
+      - '"You must use our library from next sprint."'
+      - '"Your retries are wrong."'
+      - '"My manager says you should use it."'
+    answer: 0
+    explanation: |
+      Starting with the problem invites help. Starting with your solution starts a fight.
+
+  - id: pre-meeting
+    type: single
+    difficulty: apply
+    source: influence-without-authority
+    prompt: An important design decision is in a meeting on Thursday. What should you do before it?
+    choices:
+      - Talk to the key people one by one, learn their concerns, and improve the proposal
+      - Nothing; surprise them in the meeting
+      - Send a 20-page document at midnight
+      - Ask your manager to decide alone
+    answer: 0
+    explanation: |
+      Concerns raised one-on-one can be fixed before the meeting, instead of derailing it.
+
+  - id: prototype
+    type: single
+    difficulty: apply
+    source: influence-without-authority
+    prompt: The team doubts that a streaming approach will be fast enough. Arguments have gone nowhere. What often convinces faster?
+    choices:
+      - A small working prototype with real measurements
+      - A longer argument
+      - Quoting a conference talk
+      - Escalating to the CTO
+    answer: 0
+    explanation: |
+      A working example settles questions that debate can't.
+
+  - id: speed-quality
+    type: single
+    difficulty: apply
+    source: talking-about-trade-offs
+    prompt: Product wants a full feature in two weeks; it needs six. Which framing of the trade-off is best?
+    choices:
+      - '"A simple version ships in 2 weeks and teaches us what users need. The full version takes 6."'
+      - '"Impossible."'
+      - '"We''ll try our best."'
+      - '"Quality always comes first."'
+    answer: 0
+    explanation: |
+      Naming what each option gives and costs lets the decider choose with real information.
+
+  - id: api-break
+    type: single
+    difficulty: apply
+    source: talking-about-trade-offs
+    prompt: Your team wants to break a public API to clean it up. Ten client teams use it. What's a good proposal?
+    choices:
+      - Keep both versions for a quarter so clients can move, then remove the old one
+      - Break it now; clients will adapt
+      - Never change the API
+      - Break it silently and fix issues as they come
+    answer: 0
+    explanation: |
+      Breaking a public API is close to a one-way door. A transition period trades some speed for the
+      other teams' safety.
+
+  - id: build-or-buy
+    type: single
+    difficulty: apply
+    source: talking-about-trade-offs
+    prompt: The team debates building its own feature-flag service or buying one. Which framing helps the decision most?
+    choices:
+      - '"Buying costs about X per month. Building costs two engineers for a quarter, plus ongoing maintenance."'
+      - '"Building is always better because we control it."'
+      - '"Buying is always better because it''s faster."'
+      - '"Let''s decide later."'
+    answer: 0
+    explanation: |
+      Putting both costs in the same terms, including maintenance, turns opinions into a comparison.
+
+  - id: criticised
+    type: single
+    difficulty: apply
+    source: when-someone-disagrees-with-you
+    prompt: A colleague says your design won't handle retries well. What is the strongest reaction?
+    choices:
+      - Ask what their real concern is, repeat it back, ask for an example, then change the design or explain your reasons
+      - Defend each part of the design at once
+      - Point out a flaw in their last design
+      - Ignore the comment
+    answer: 0
+    explanation: |
+      Treat it as feedback on the design, not on you. The goal is the right answer, not winning.
+
+  - id: ask-for-criticism
+    type: single
+    difficulty: apply
+    source: when-someone-disagrees-with-you
+    prompt: Why ask reviewers "what would break first in this design?"
+    choices:
+      - It invites criticism on purpose, so weak designs get caught early when changes are cheap
+      - It shows you aren't confident
+      - It saves review time by skipping details
+      - It makes the reviewers do your work
+    answer: 0
+    explanation: |
+      Finding problems in a doc is much cheaper than finding them in production.
+
+  - id: how-to-escalate
+    type: single
+    difficulty: apply
+    source: when-to-escalate
+    prompt: The team plans to launch without a required security review. You raised it once. How do you escalate?
+    choices:
+      - Explain the risk again in writing to the decider, make it concrete, and if unresolved go one level up while telling the decider you're doing so
+      - Go straight to the CTO without telling anyone
+      - Post about it in a public channel
+      - Quietly block the release pipeline
+    answer: 0
+    explanation: |
+      Stay open, too: the higher level may know something you don't.
+
+  - id: lost-decision
+    type: single
+    difficulty: apply
+    source: disagree-and-commit
+    prompt: Your option lost. The team chose a different queue technology, with no risk to data or safety. What do you do?
+    choices:
+      - Commit fully and help make the chosen option work well
+      - Keep raising it in every meeting
+      - Work slowly on it to prove the point
+      - Build your option in secret as a backup
+    answer: 0
+    explanation: |
+      Without a serious risk, commit. If the plan later struggles, help fix it instead of saying "I told
+      you so".
+
+  - id: always-pushes-back
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'An engineer disagrees with almost every proposal. Their concerns are often valid, but people have stopped listening. What went wrong?'
+    choices:
+      - They spent their trust on too many fights; choosing few fights keeps strong opinions weighty
+      - Their concerns weren't technical enough
+      - They should push back louder
+      - The team doesn't value quality
+    answer: 0
+    explanation: |
+      Give way on small points and save strong pushback for what really matters.
+
+  - id: chat-arguments
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A design debate has run for 140 messages in a chat thread over three days, repeating the same points. What should happen?
+    choices:
+      - Move it to a short written doc with options and trade-offs, or a short meeting with the decider
+      - Keep going until someone gives up
+      - Start a second thread
+      - Let the most senior person win without discussion
+    answer: 0
+    explanation: |
+      Long threads repeat points without deciding. A one-page doc forces clarity.
+
+  - id: critic-no-alternative
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: In reviews, a teammate says "this won't scale" but never suggests another way. Why does that weaken their influence?
+    choices:
+      - Criticism with no alternative leaves the team stuck; bringing another option makes the concern actionable
+      - Scale concerns are never valid
+      - They should say it more often
+      - Reviews shouldn't mention scale
+    answer: 0
+    explanation: |
+      Always bring another option, even a rough one.
+
+  - id: interview-disagree-manager
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Tell me about a time you disagreed with your manager." Which answer plan is strongest?'
+    choices:
+      - A STAR story with the disagreement and evidence, raised once clearly, often in writing; what was decided and how I committed even if it wasn't my option; the result and what I learned from their view
+      - A story where I proved my manager wrong
+      - Saying I've never disagreed with a manager
+      - A story about a personal conflict, not a technical one
+    answer: 0
+    explanation: |
+      The strong plan shows both halves: pushing back with evidence and committing afterwards.
+
+  - id: interview-escalate
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you escalate instead of committing?" Which answer is strongest?'
+    choices:
+      - Only for risks to correctness, security, user data, law or ethics, or one-way doors; a framework I like less isn't one; when I escalate, I tell the decider first and make the risk concrete
+      - Whenever I disagree strongly
+      - Never; escalation is disloyal
+      - Whenever my manager isn't available
+    answer: 0
+    explanation: |
+      The strong answer gives clear criteria, a counterexample and a respectful process.
+
+  - id: interview-influence
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you influence a team you have no authority over?" Which answer is strongest?'
+    choices:
+      - Start with the problem, write a short doc with options and trade-offs, talk to key people one by one before the meeting, and send a summary with owners afterwards
+      - Ask my manager to tell them what to do
+      - Keep raising it until they agree
+      - Build it myself in their codebase
+    answer: 0
+    explanation: |
+      The strong answer covers framing, writing, pre-alignment and follow-through.
+
+  - id: hardest-part
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the hardest part of disagree and commit?" Which answer is strongest?'
+    choices:
+      - The commit part; after arguing for another option, you must do the chosen plan really well with no hidden resistance, and help fix it if it fails instead of saying "I told you so"
+      - The disagree part, because speaking up is scary
+      - Remembering which option won
+      - Writing the summary email
+    answer: 0
+    explanation: |
+      The team must trust that both your disagreement and your commitment are honest.
