@@ -9,6 +9,7 @@ import {
   isOnTime,
   passReview,
 } from '@/features/deepdive/game/srs'
+import { updateRank } from '@/features/deepdive/game/ranks'
 import {
   award,
   clearFirstBonus,
@@ -361,7 +362,16 @@ const onLevel: Step = (result, _event, ctx, prev) => {
   return { ...result, effects: [...result.effects, { type: 'level-up', level: after }] }
 }
 
-const steps: Step[] = [onSimpleEvents, onQuizCompleted, onActivity, onXp, onLevel]
+/** Promotion as soon as a rank is earned; at-risk and demotion (Game_Design §7). */
+const onRank: Step = (result, event, ctx) => {
+  const ranked = updateRank(result.state, gameDay(ctx.now), ctx.catalog, ctx.config, {
+    allowDemotion: event.type === 'DAY_OPENED',
+  })
+  if (ranked.state === result.state) return result
+  return { state: ranked.state, effects: [...result.effects, ...ranked.effects] }
+}
+
+const steps: Step[] = [onSimpleEvents, onQuizCompleted, onActivity, onXp, onLevel, onRank]
 
 export function applyEvent(state: GameState, event: GameEvent, ctx: GameContext): ApplyResult {
   return steps.reduce<ApplyResult>((result, step) => step(result, event, ctx, state), {

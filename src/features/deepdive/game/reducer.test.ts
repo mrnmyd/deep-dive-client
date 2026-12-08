@@ -203,4 +203,23 @@ describe('applyEvent', () => {
       expect(state.xp.daily['2026-05-02']).toBe(6)
     })
   })
+
+  test('clearing the 8th core topic promotes to Junior on the spot', () => {
+    const core = catalog.order.filter((id) => catalog.topics[id].tier === 'core')
+    const clear = (topicId: string): GameEvent => ({
+      type: 'QUIZ_COMPLETED',
+      topicId,
+      kind: 'clear',
+      results: answers(10, 10),
+      durationMs: 60_000,
+    })
+    let state = emptyGameState()
+    core.slice(0, 7).forEach((topicId) => {
+      state = run(state, clear(topicId), at(1)).state
+    })
+    expect(state.rank.current).toBe('intern')
+    const eighth = run(state, clear(core[7]), at(1))
+    expect(eighth.state.rank.current).toBe('junior')
+    expect(eighth.effects.at(-1)).toEqual({ type: 'rank-changed', from: 'intern', to: 'junior' })
+  })
 })
