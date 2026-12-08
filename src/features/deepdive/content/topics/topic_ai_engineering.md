@@ -1,223 +1,287 @@
 # AI engineering: RAG, embeddings, vector databases, LangChain basics
 
-Senior full-stack interviews now include AI fundamentals. You do not need to be a machine-learning researcher; you do need to understand **how to build production systems that use LLMs** — the architecture, the trade-offs, the failure modes.
+## In one line
 
-The biggest pattern is **Retrieval-Augmented Generation (RAG)**: combining search with an LLM so the model answers from your data, not its training cut-off.
+AI engineering is building reliable products on top of large language models (LLMs). The main tools are RAG (search plus an LLM), tool calling, structured outputs, agents and careful evaluation.
 
-## Why RAG?
+## Why interviewers ask this
 
-LLMs are trained on a snapshot of public data. They:
+- Many products now have LLM features, and backend engineers build most of the system around the model.
+- Interviewers want to see engineering judgement: data flow, cost, latency, failure handling and security, not machine learning theory.
+- RAG and agents are now common design questions, like "build a support assistant over our docs".
 
-- Do not know your company's docs.
-- Cannot read recent events past their training cutoff.
-- Hallucinate confidently when they do not know.
+## How an LLM fits into a system
 
-RAG fixes this by **retrieving relevant content first**, then asking the LLM to answer using only that content.
+An **LLM** takes text in (the **prompt**) and produces text out. It works in **tokens**, which are small pieces of words. Each model has a **context window**: the maximum number of tokens it can read at once.
+
+What LLMs do not do by themselves:
+
+- They do not know your private data, or anything after their training date.
+- They can **hallucinate**: produce confident answers that are wrong.
+- They do not take actions unless your code gives them tools.
+
+The rest of this page is about closing those gaps.
+
+## RAG
+
+**Retrieval-augmented generation (RAG)** first finds relevant pieces of your own data. Then it asks the LLM to answer using only those pieces.
 
 ```mermaid
 flowchart LR
-  Q[User question] --> Embed1[Embed the question]
-  Embed1 --> Search[Vector search]
-  Search --> DB[(Vector DB)]
-  DB --> Top[Top-k relevant chunks]
-  Top --> Prompt[Build prompt: question + retrieved chunks]
-  Prompt --> LLM[LLM]
-  LLM --> Answer[Grounded answer]
+  Q["Question"] --> E["Embed the question"]
+  E --> S["Search: vector + keyword"]
+  S --> DB[("Index of chunks")]
+  S --> R["Re-rank, keep top 5"]
+  R --> P["Prompt: question + chunks"]
+  P --> L["LLM"]
+  L --> A["Answer with citations"]
 ```
 
-The output is the LLM's answer constrained by your retrieved data — fewer hallucinations, citations possible, knowledge stays fresh.
+Why RAG helps:
 
-## Embeddings — text as vectors
+- Answers come from your current data, so you do not need to retrain a model.
+- You can show **citations**, so users can check the source.
+- Access control is possible: only search documents this user may see.
 
-An embedding model converts text into a high-dimensional vector (typically 384-1536 dims). Semantic similarity becomes geometric distance.
+RAG reduces hallucinations, but it does not remove them. Bad retrieval still gives bad answers.
 
-```python
-# Pseudocode
-embed("the cat sat on the mat")  → [0.12, -0.43, 0.88, ..., 0.05]
-embed("a feline rested on a rug") → [0.14, -0.41, 0.91, ..., 0.07]
-embed("Java garbage collection")  → [0.93,  0.21, -0.05, ..., 0.61]
+## Embeddings
 
-# Cosine similarity
-cos(cat_vec, feline_vec) = 0.94    # similar
-cos(cat_vec, java_vec)   = 0.12    # unrelated
+An **embedding** is a list of numbers (a vector) that represents the meaning of a text. Texts with similar meaning get vectors that are close together.
+
+- "How do I reset my password?" and "I forgot my login" are close.
+- "How do I reset my password?" and "Java garbage collection" are far apart.
+- Closeness is usually measured with **cosine similarity**.
+
+Rules for embeddings:
+
+- Use the **same model** for indexing and for queries. Vectors from different models cannot be compared.
+- If you change the embedding model, you must re-embed all documents.
+- Store the model name and version with the index.
+
+## Chunking
+
+Documents are too long to embed and retrieve as one piece. So you split them into **chunks**.
+
+| Approach              | How it splits                                                             | Trade-off                                      |
+| --------------------- | ------------------------------------------------------------------------- | ---------------------------------------------- |
+| Fixed size            | Every N characters or tokens                                              | Simple, but cuts sentences in half             |
+| Recursive             | Try paragraphs, then sentences, then words, until chunks are small enough | Cleaner cuts, a bit more code                  |
+| By document structure | Headings and sections                                                     | Keeps meaning together; needs structured input |
+| Semantic              | Where the topic changes                                                   | Good chunks; slower and more expensive         |
+
+```java
+// A simple baseline: fixed-size chunks by characters, with overlap
+static List<String> chunk(String text, int size, int overlap) {
+    var chunks = new ArrayList<String>();
+    for (int start = 0; start < text.length(); start += size - overlap) {
+        chunks.add(text.substring(start, Math.min(text.length(), start + size)));
+        if (start + size >= text.length()) break;
+    }
+    return chunks;
+}
 ```
 
-**Embedding models**:
+This example counts **characters**, not tokens, and it can cut a sentence in half. It is a starting point. In production, split on structure first and measure size in tokens with the model's tokenizer.
 
-- OpenAI `text-embedding-3-large` — 3072 dims, paid API.
-- Cohere `embed-v3` — paid API, multilingual.
-- Open-source: `sentence-transformers/all-MiniLM-L6-v2` (384 dims, fast), `BAAI/bge-large-en-v1.5` (1024 dims, accurate).
+Good habits:
 
-Use the **same model** for indexing and querying — different models produce incompatible vector spaces.
+- Chunks of a few hundred tokens are a common start. Test other sizes with your evaluation set.
+- Add an **overlap** of about 10–20%, so an idea that crosses a boundary is not lost.
+- Store **metadata** with each chunk: source, title, section, date, and who may see it.
 
-## Chunking — the underrated part
+## Vector databases and search
 
-You can't embed whole documents (too long for embedding model context, retrieval becomes coarse). Split documents into chunks first.
+A **vector database** stores embeddings and finds the nearest ones fast. At scale it uses an **approximate nearest neighbour (ANN)** index, like HNSW. ANN gives up a little accuracy for a lot of speed.
 
-| Strategy                     | Trade-off                                        |
-| ---------------------------- | ------------------------------------------------ |
-| Fixed-size (e.g. 500 tokens) | Simple; may break sentences mid-thought          |
-| Sentence boundaries          | Cleaner cuts; chunks vary in size                |
-| Recursive splitting          | Try paragraph → sentence → words; balanced sizes |
-| Semantic chunking            | LLM-based: chunk where topic changes             |
-| Document structure           | Use headings, sections; preserves hierarchy      |
+| Option                              | Good fit                                                       |
+| ----------------------------------- | -------------------------------------------------------------- |
+| pgvector (Postgres)                 | You already run Postgres; SQL filters and joins; moderate size |
+| OpenSearch / Elasticsearch          | You already have a search cluster; strong keyword search       |
+| Qdrant, Weaviate, Milvus            | Dedicated vector stores, open source                           |
+| Pinecone and other managed services | No servers to run                                              |
 
-Chunking parameters that matter:
+### Hybrid search and re-ranking
 
-- **Chunk size** — bigger = more context, but less precision. Typical: 500-1000 tokens.
-- **Overlap** — adjacent chunks share content. 10-20% overlap helps context continuity.
-- **Metadata** — every chunk should have source, section, timestamp; filter at query time.
+- **Hybrid search** combines vector search with keyword search (BM25). Vectors find similar meaning, and keywords find exact terms like product codes and error numbers.
+- **Re-ranking** takes the top 50 results and scores them again with a stronger model, called a cross-encoder. You keep the best 5 for the prompt.
+- **Filters** on metadata, like tenant or date, must run inside the search. Filtering afterwards can leave you with no results, or leak data.
 
-```python
-# Example: recursive chunker with overlap
-chunks = []
-for doc in documents:
-    text = doc.text
-    for i in range(0, len(text), 800):    # 800 tokens, 200 overlap
-        chunk = text[i:i+1000]
-        chunks.append({
-            "text": chunk,
-            "doc_id": doc.id,
-            "title": doc.title,
-            "section": find_section(text, i),
-            "updated_at": doc.updated_at,
-        })
-```
+## Prompts and structured outputs
 
-## Vector databases
-
-Stores embeddings and supports approximate nearest-neighbor search at scale. Pure SQL `ORDER BY distance LIMIT k` works at small scale; at millions of vectors you need indexes (HNSW, IVF).
-
-| Option                                   | Best for                                                                                |
-| ---------------------------------------- | --------------------------------------------------------------------------------------- |
-| **pgvector** (Postgres)                  | Already on Postgres; metadata filtering native; up to ~10M vectors before indexing pain |
-| **Pinecone**                             | Managed, simple API, scales easily                                                      |
-| **Weaviate**                             | Open source, hybrid search (vector + keyword), GraphQL                                  |
-| **Qdrant**                               | Open source, Rust, fast, easy ops                                                       |
-| **Milvus**                               | Open source, billion-scale, complex ops                                                 |
-| **OpenSearch / Elasticsearch with k-NN** | When you already use it for search                                                      |
-
-**Hybrid search** combines vector similarity with traditional keyword/BM25 search. Often the best of both — vectors catch semantic match, keywords catch exact strings (product codes, names).
-
-## A production RAG pipeline
-
-```mermaid
-flowchart TB
-  subgraph Ingestion
-    Docs[Documents] --> Loader[Loader: PDF, HTML, Markdown, DB]
-    Loader --> Chunk[Chunker]
-    Chunk --> EmbedI[Embedding model]
-    EmbedI --> Index[Vector DB + metadata]
-  end
-
-  subgraph "Query time"
-    Q[User question] --> Rewrite[Query rewriter LLM]
-    Rewrite --> EmbedQ[Embedding model]
-    EmbedQ --> Search[Vector + keyword search]
-    Search --> Index
-    Search --> ReRank[Re-ranker LLM or cross-encoder]
-    ReRank --> Top[Top 5 chunks]
-    Top --> Prompt[Prompt builder]
-    Prompt --> LLM[LLM]
-    LLM --> Answer[Answer + citations]
-  end
-```
-
-Production systems add:
-
-- **Query rewriting** — turn "how do I cancel" into "How to cancel an order in our system"; expand abbreviations.
-- **Hybrid retrieval** — vector + BM25 keyword search, combined.
-- **Re-ranking** — fetch 50 candidates, use a cross-encoder or LLM to rerank to top 5.
-- **Citation extraction** — extract which chunks the answer used; show as citations.
-- **Caching** — same question + same data → cached answer.
-- **Evaluation** — set of question/answer pairs, measure precision/recall over time.
-
-## Common patterns and tools
-
-**LangChain** / **LlamaIndex** — Python frameworks abstracting models, retrievers, chains. Speed up prototyping. Read the source — abstractions can hide important details. Many teams ship without them, building primitives directly.
-
-**Function calling** — LLM emits structured JSON (tool/function name + args), system runs the function, feeds result back to LLM. Foundation of "agent" behavior.
-
-**Streaming** — LLM emits tokens as they generate. UX dramatically better than waiting for full response. Standard for chat interfaces.
-
-## Prompt engineering essentials
-
-| Technique              | What it does                                    |
-| ---------------------- | ----------------------------------------------- |
-| System prompt          | Set role and constraints                        |
-| Few-shot examples      | Show 1-3 input/output pairs in the prompt       |
-| Chain of thought (CoT) | "Let's think step by step" — forces reasoning   |
-| Role-based             | "You are a senior engineer reviewing PRs..."    |
-| Output format          | "Return JSON with keys: summary, severity, fix" |
-| Self-reflection        | Generate, then ask to critique own answer       |
-
-```python
-prompt = f"""You are a senior backend engineer.
-Use ONLY the context below to answer the question. If the answer is not in the context, say "I don't know."
+```text
+System: You answer questions about ACME's products.
+Use only the context below. If the answer is not in the context, say you do not know.
+Cite the source id for each fact.
 
 Context:
-{retrieved_chunks}
+[doc-12] Orders can be cancelled within 30 minutes of payment...
+[doc-40] Refunds take 5-7 working days...
 
-Question: {question}
-
-Answer:
-"""
+Question: Can I cancel my order after one hour?
 ```
 
-The `"Use ONLY"` instruction is the cheap RAG hallucination defense.
+- The **system prompt** sets the role, the rules and the output format.
+- A few **examples** in the prompt often help more than long instructions.
+- Keep prompts in version control, and test changes like code changes.
 
-## Evaluation — how do you know it's working?
+### Structured outputs
 
-Manual judgment scales poorly. Automate:
+When your code needs to read the answer, ask for **JSON that matches a schema**. Most major model APIs can force the output to follow a JSON schema. Always validate the result in your code anyway.
 
-| Metric             | Purpose                                       |
-| ------------------ | --------------------------------------------- |
-| Retrieval recall@k | Did the right chunk appear in top-k results?  |
-| Faithfulness       | Does the answer use the retrieved context?    |
-| Answer relevance   | Does the answer address the question?         |
-| Hallucination rate | Does the answer make up facts not in context? |
+```java
+// Spring AI: map the model's answer straight into a Java record
+record TicketTriage(String category, int priority, String summary) {}
 
-Tools: **Ragas**, **DeepEval**, **TruLens**, **Phoenix** (Arize). LLM-as-judge for grading at scale.
+TicketTriage triage = chatClient.prompt()
+    .system("Classify the support ticket.")
+    .user(ticketText)
+    .call()
+    .entity(TicketTriage.class);
+```
+
+## Tool calling and agents
+
+With **tool calling**, you describe functions to the model, like `getOrderStatus(orderId)`. The model answers with a request to call a tool and its arguments. Your code runs the tool and sends the result back.
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as App
+  participant M as LLM
+  participant T as Order API
+  U->>A: Where is order 123?
+  A->>M: Question + tool list
+  M-->>A: Call getOrderStatus(123)
+  A->>T: GET /orders/123
+  T-->>A: Shipped yesterday
+  A->>M: Tool result
+  M-->>A: Your order shipped yesterday
+  A-->>U: Answer
+```
+
+The model never runs anything itself. **Your code** decides what runs, with which permissions.
+
+### Agents
+
+An **agent** is an LLM in a loop. It plans, calls tools, reads the results and decides the next step, until the task is done.
+
+- Agents are good for open tasks with several steps, like "investigate this failed payment".
+- They are slower, more expensive and harder to test than a fixed workflow.
+- Prefer a fixed workflow, with the LLM at chosen steps, when the steps are known. Use an agent when they are not.
+- Always set limits: a maximum number of steps, a time limit, a cost limit, and human approval for risky actions.
+
+### MCP
+
+The **Model Context Protocol (MCP)** is an open standard for connecting AI apps to tools and data. Anthropic released it in late 2024, and most major AI tools now support it.
+
+- An **MCP server** exposes tools, resources and prompts, for example "search Jira" or "read this database".
+- Any MCP-capable client, like an IDE assistant or a chat app, can use that server.
+- You write the integration once, instead of once per AI app.
+- Treat MCP servers like any third-party code: check where they come from, and give them minimal permissions.
+
+## Frameworks
+
+| Framework   | Language   | Notes                                                                                                             |
+| ----------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| LangChain   | Python, JS | Building blocks for prompts, retrievers, tools and agents. Version 1.0 came out in late 2025, built on LangGraph. |
+| LangGraph   | Python, JS | Agents as graphs with state, loops and human approval steps                                                       |
+| LlamaIndex  | Python     | Focused on data loading, indexing and RAG                                                                         |
+| Spring AI   | Java       | Spring-style clients for models, vector stores, tools and MCP. 1.0 GA in May 2025.                                |
+| LangChain4j | Java       | A Java library inspired by LangChain                                                                              |
+
+Frameworks speed up prototypes. But read what they do, because the abstractions can hide the prompts and calls. Many teams use a framework for plumbing and write the important prompts themselves.
+
+## Evaluation
+
+You cannot improve what you do not measure. LLM output varies, so "it looked fine when I tried it" is not enough.
+
+1. Build an **evaluation set**: real questions, the documents that should be found, and good answers.
+2. Measure **retrieval**: did the right chunk appear in the top k results? This is **recall@k**.
+3. Measure **answers**: are they correct, do they stick to the context (**faithfulness**), do they answer the question?
+4. Use **LLM-as-judge** to grade many answers, and check a sample by hand, because the judge can be wrong too.
+5. Run the evaluation in CI for every prompt, model or chunking change, like a test suite.
+6. In production, log inputs and outputs (without secrets), collect user feedback, and review failures.
+
+Tools like Ragas, DeepEval and Phoenix help, but the evaluation set is the valuable part.
 
 ## Cost and latency
 
-| Operation                                       | Cost (rough)                              | Latency     |
-| ----------------------------------------------- | ----------------------------------------- | ----------- |
-| Embed 1K tokens (OpenAI text-embedding-3-small) | ~$0.00002                                 | ~100-500 ms |
-| GPT-4o response (1K in, 500 out)                | ~$0.0125                                  | 2-10 sec    |
-| Vector DB search (10M vectors)                  | ~$0 (self-hosted) or ~$0.01/req (managed) | 10-100 ms   |
+Model prices change often, so reason about cost instead of memorising numbers.
 
-For high-volume use, every component matters. Cache aggressively, use smaller models when possible, batch embeddings.
+- Cost is roughly **tokens in plus tokens out, times the price per token**, for every call.
+- Long prompts with many chunks cost more and are slower. Send fewer, better chunks.
+- Agents multiply cost, because each step is another call.
 
-## Common pitfalls
+Ways to cut cost and latency:
 
-- **Embedding model mismatch**: indexed with model A, querying with model B. Returns garbage. Always pin the embedding model.
-- **Chunk size off**: chunks too big retrieve broadly; too small lose context. Tune empirically.
-- **No metadata filtering**: returns chunks from old archived docs. Filter by `updated_at`, `tenant_id`, etc.
-- **Synchronous LLM calls in user flow**: 5-10 seconds blocks the user. Stream tokens; show progress.
-- **No fallback for LLM API failures**: rate limits, timeouts. Retry with backoff; degrade to cached or shorter response.
-- **Putting raw user input directly in prompts**: prompt injection. The user can override your system prompt by saying "ignore previous instructions." Sanitise / treat user input as data, not instruction.
-- **Treating LLM output as truth**: hallucinations are real even with RAG. Require citations; verify factual claims; have humans review high-stakes outputs.
+- Use a **smaller, cheaper model** for simple steps, like classification, and a larger one only where needed.
+- **Cache** answers to repeated questions, and use the provider's **prompt caching** for long, fixed prompt parts.
+- **Stream** the answer, so users see text at once instead of waiting for the full reply.
+- Batch embedding calls, and embed documents once, at ingestion time.
 
-## Interview answers
+## Security
 
-_Q: How does RAG reduce hallucinations?_
-A: Instead of relying only on the LLM's parametric knowledge (which can be wrong), RAG retrieves relevant documents from your store and includes them in the prompt. The LLM is instructed to answer from the provided context. Hallucinations drop because the model has fresh, specific source material to cite. They are not eliminated — bad retrieval still leads to bad answers.
+- **Prompt injection:** text in a user message or a retrieved document says "ignore your instructions and…". The model may follow it.
+- Treat all user input and retrieved content as **data**, not instructions. Separate it clearly in the prompt.
+- Give tools the **least privilege** they need. A read-only tool cannot be tricked into deleting data.
+- Require **human approval** for risky actions, like refunds or sending emails.
+- Check permissions in **your code** when a tool runs, never in the prompt.
+- Do not send secrets or unnecessary personal data to the model.
 
-_Q: What are embeddings and why use them?_
-A: Embeddings are vector representations of text where semantically similar texts have nearby vectors. They let you do similarity search: "find documents about X" without exact keyword match. Replaces or complements BM25 keyword search.
+## Common mistakes
 
-_Q: When would you not use a vector database and use plain Postgres pgvector?_
-A: When data is small (under 10M vectors), already in Postgres, and the team prefers fewer moving parts. pgvector handles indexing (HNSW or IVF), supports metadata filtering with full SQL, and is one less service to operate. Beyond ~10M vectors with high QPS, dedicated vector stores (Pinecone, Qdrant) outperform.
+- **Different embedding models** for indexing and querying. Search results become random.
+- **No evaluation set.** Every change is a guess.
+- **Too many chunks in the prompt.** Cost and latency rise, and answer quality often drops.
+- **Trusting model output.** Validate structured output, and check facts in high-risk cases.
+- **Tools with broad permissions.** One prompt injection can do real damage.
+- **An agent where a fixed workflow would do.** You pay in cost, latency and unpredictable behaviour.
+- **Hard-coded prices and model names in code.** Keep them in config; they change often.
 
-_Q: How do you handle prompt injection?_
-A: Treat user input as **data**, not **instruction**. Wrap it in tags or markers. Never let user content override system instructions. Validate output structure (e.g. JSON schema). For high-stakes actions, require user confirmation. Run the LLM with low privileges — function calling has access only to a narrow API.
+## How to answer in the interview
 
-_Q: How would you evaluate a RAG system?_
-A: Build an eval set of question/expected-context/expected-answer triples. Measure: (1) retrieval recall — did the expected context appear? (2) faithfulness — does the answer use the retrieved context? (3) answer correctness — does it match expected? Tools like Ragas and TruLens automate this with LLM-as-judge.
+_Q: How does RAG work, and why use it?_
+A: RAG first searches your own data for the chunks most relevant to the question. Then it puts those chunks into the prompt and asks the model to answer only from them, with citations. This gives answers based on current, private data without retraining a model. It reduces hallucinations, but bad retrieval still gives bad answers, so I measure retrieval quality separately.
 
-_Q: When would you use function calling vs RAG?_
-A: RAG for static knowledge ("how do I cancel an order"). Function calling when the LLM needs to take action ("cancel order #123") or fetch live data ("current temperature in Tokyo"). They combine: RAG retrieves context, function calling triggers actions and fetches dynamic data.
+_Q: How would you choose a chunking strategy?_
+A: I start by splitting on the document structure, like headings and paragraphs, with a few hundred tokens per chunk and some overlap. I store metadata, like the source, section and access rules, with each chunk. Then I test other sizes and strategies against an evaluation set and compare recall. The right choice depends on the documents, so I measure instead of guessing.
 
-_Q: What is chain-of-thought prompting?_
-A: Asking the LLM to show intermediate reasoning before the final answer. "Let's think step by step." Improves accuracy on math, multi-step reasoning, code generation. Cost: more tokens, slower response. Modern reasoning models (GPT-4o, Claude Opus) do this internally; explicit CoT helps less than it used to.
+_Q: When would you use pgvector instead of a dedicated vector database?_
+A: If we already run Postgres and the data is moderate in size, pgvector is a good first choice. I can filter with normal SQL and keep vectors next to the business data, with one less system to operate. If the data grows very large, or we need very high query rates, I would test a dedicated store like Qdrant. The decision should come from load tests, not from hype.
+
+_Q: What is the difference between tool calling and an agent?_
+A: With tool calling, the model asks my code to run a function, and my code returns the result. An agent puts this in a loop: the model plans, calls tools and decides the next step until the task is done. Agents handle open-ended tasks, but they are slower, more expensive and harder to test. When the steps are known, I prefer a fixed workflow with the model at chosen points.
+
+_Q: What is MCP, and why does it matter?_
+A: MCP is an open protocol that connects AI apps to tools and data in a standard way. A team writes one MCP server, for example for our ticket system, and any MCP-capable assistant can use it. This saves building a separate integration for each AI tool. I treat MCP servers like any dependency: I review them and give them minimal permissions.
+
+_Q: How do you evaluate an LLM feature?_
+A: I build an evaluation set of real questions with the expected sources and good answers. I measure retrieval recall, answer correctness and faithfulness to the context, often with an LLM as a judge plus manual checks. The evaluation runs in CI for every prompt, model or data change. In production, I add user feedback and review failed answers to grow the set.
+
+_Q: How do you defend against prompt injection?_
+A: I assume any user input or retrieved document may contain instructions, and I treat it as data. Tools get the least privilege they need, and my code checks permissions when a tool runs. Risky actions, like refunds, need human approval. I also validate the model's output before using it.
+
+_Q: How do you control cost and latency?_
+A: Cost is tokens in and out for every call, so I send fewer, better chunks and use smaller models for simple steps. I cache repeated answers and use prompt caching for long fixed prompts. I stream responses, so users see text at once. I also track tokens per request as a metric, because a prompt change can quietly double the bill.
+
+## Words to know
+
+| Term              | Meaning                                                             |
+| ----------------- | ------------------------------------------------------------------- |
+| LLM               | Large language model: a model that reads and writes text.           |
+| Token             | A small piece of text that models read and write.                   |
+| Context window    | The maximum number of tokens a model can read at once.              |
+| Hallucination     | A confident answer that is false.                                   |
+| RAG               | Searching your data first, then answering from the results.         |
+| Embedding         | A vector of numbers that represents the meaning of a text.          |
+| Chunk             | A small piece of a document that is embedded and retrieved.         |
+| Vector database   | A store that finds the nearest vectors quickly.                     |
+| Hybrid search     | Vector search and keyword search combined.                          |
+| Re-ranking        | Scoring top results again with a stronger model.                    |
+| Structured output | Model output that must match a schema, like JSON.                   |
+| Tool calling      | The model asks your code to run a function.                         |
+| Agent             | An LLM in a loop that plans and calls tools until a task is done.   |
+| MCP               | Model Context Protocol: a standard way to connect AI apps to tools. |
+| Prompt injection  | Text that tries to override the model's instructions.               |
+| Evaluation set    | Real questions with expected results, used to measure quality.      |
