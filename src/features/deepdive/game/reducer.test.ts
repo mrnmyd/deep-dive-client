@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { buildCatalog } from './catalog'
 import { GAME_CONFIG as config } from './config'
 import { applyEvent, emptyGameState, type GameContext } from './reducer'
-import type { GameEvent, GameState, QuestionResult } from './types'
+import type { GameEffect, GameEvent, GameState, QuestionResult } from './types'
 import { syllabus } from '@/features/deepdive/data/syllabus'
 
 const catalog = buildCatalog(syllabus)
@@ -47,6 +47,9 @@ describe('applyEvent', () => {
       'quiz-scored',
       'topic-cleared',
       'stage-changed',
+      'xp',
+      'xp',
+      'level-up',
     ])
 
     // 01:00 on the 12th is still game day the 11th, so the review is not due yet.
@@ -127,5 +130,77 @@ describe('applyEvent', () => {
     expect(state.flags).toEqual([
       { topicId: TOPIC, questionId: 'q1', at: at(2), note: 'wrong answer' },
     ])
+  })
+
+  describe('XP (Game_Design §6.1)', () => {
+    const xpOf = (effects: GameEffect[]) =>
+      effects.flatMap((effect) => (effect.type === 'xp' ? [effect.id] : []))
+
+    test('clear a topic then pass three reviews → mastered, with the right XP', () => {
+      let state = run(emptyGameState(), { type: 'TOPIC_READ_TO_END', topicId: TOPIC }, at(1)).state
+      state = run(state, quiz('clear', 10, 10), at(1)).state
+      for (const day of [2, 5, 12]) state = run(state, quiz('review', 5, 5), at(day)).state
+
+      // Collections is estimated at 4 hours.
+      expect(state.xp.awarded).toEqual({
+        [`read:${TOPIC}`]: 10,
+        [`clear:${TOPIC}`]: 80,
+        [`clear-first:${TOPIC}`]: 20,
+        [`review:${TOPIC}:2026-05-02`]: 20,
+        [`review:${TOPIC}:2026-05-05`]: 25,
+        [`review:${TOPIC}:2026-05-12`]: 30,
+        [`mastered:${TOPIC}`]: 100,
+      })
+      expect(state.xp.total).toBe(285)
+      expect(state.xp.daily['2026-05-01']).toBe(110)
+    })
+
+    test('the same event twice pays once', () => {
+      const read = { type: 'TOPIC_READ_TO_END', topicId: TOPIC } as const
+      let state = run(emptyGameState(), read, at(1)).state
+      state = run(state, read, at(1)).state
+      state = run(state, quiz('clear', 10, 10), at(1)).state
+      state = run(state, quiz('clear', 10, 10), at(1, 21)).state
+      state = run(state, quiz('review', 5, 5), at(2)).state
+      const replay = run(state, quiz('review', 5, 5), at(2))
+      expect(xpOf(replay.effects)).toEqual([])
+
+      const solved = {
+        type: 'PROBLEM_SOLVED',
+        problemId: 'two_sum',
+        difficulty: 'Easy',
+        topicId: null,
+      } as const
+      state = run(replay.state, solved, at(2)).state
+      expect(xpOf(run(state, solved, at(2)).effects)).toEqual([])
+      expect(state.xp.total).toBe(10 + 80 + 20 + 20 + 10)
+    })
+
+    test('a late review gets no on-time bonus; a failed one pays 2 once', () => {
+      let state = run(emptyGameState(), quiz('clear', 7, 10), at(1, 9)).state
+      state = run(state, quiz('clear', 9, 10), at(1, 10)).state
+      // Failed once first, so no first-try bonus.
+      expect(state.xp.awarded[`clear-first:${TOPIC}`]).toBeUndefined()
+
+      const failed = run(state, quiz('review', 2, 5), at(5))
+      expect(failed.state.xp.awarded[`review:${TOPIC}:2026-05-02`]).toBe(2)
+      // The failed review is due again tomorrow, under a new id.
+      const late = run(failed.state, quiz('review', 5, 5), at(9))
+      expect(late.state.xp.awarded[`review:${TOPIC}:2026-05-06`]).toBe(15)
+    })
+
+    test('focused minutes pay 1 XP per 5 minutes, at most 24 a day', () => {
+      const focus = (minutes: number, topicId: string | null = TOPIC) =>
+        ({ type: 'FOCUS_MINUTES', minutes, topicId }) as const
+      let state = run(emptyGameState(), focus(23), at(1)).state
+      expect(state.xp.total).toBe(4)
+      state = run(state, focus(30, null), at(1, 21)).state
+      expect(state.focus['2026-05-01']).toEqual({ total: 53, uncleared: 23 })
+      expect(state.xp.total).toBe(10)
+      state = run(state, focus(200), at(1, 22)).state
+      expect(state.xp.total).toBe(24)
+      state = run(state, focus(30), at(2)).state
+      expect(state.xp.daily['2026-05-02']).toBe(6)
+    })
   })
 })

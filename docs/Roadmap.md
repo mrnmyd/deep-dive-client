@@ -128,7 +128,7 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 
 ## Phase 4 — Game layer
 
-- [ ] **4.1** XP ledger and every rule in Game_Design §6.1 (`game/xp.ts`), levels, with tests including "same event twice pays once".
+- [x] **4.1** XP ledger and every rule in Game_Design §6.1 (`game/xp.ts`), levels, with tests including "same event twice pays once".
 - [ ] **4.2** Ranks, at-risk and demotion (`game/ranks.ts`) with tests.
 - [ ] **4.3** Daily quests per intensity (`game/quests.ts`) and `DAY_OPENED` handling.
 - [ ] **4.4** Streak and freezes (`game/streak.ts`).

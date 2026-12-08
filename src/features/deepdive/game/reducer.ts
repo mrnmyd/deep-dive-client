@@ -6,8 +6,20 @@ import {
   failReview,
   isCleared,
   isDue,
+  isOnTime,
   passReview,
 } from '@/features/deepdive/game/srs'
+import {
+  award,
+  clearFirstBonus,
+  clearXp,
+  levelFor,
+  minutesXp,
+  reviewXp,
+  topUp,
+  xpIds,
+  type Award,
+} from '@/features/deepdive/game/xp'
 import type {
   Catalog,
   GameEffect,
@@ -88,7 +100,13 @@ const withTopic = (state: GameState, topicId: string, mastery: TopicMastery): Ga
   topics: { ...state.topics, [topicId]: mastery },
 })
 
-type Step = (result: ApplyResult, event: GameEvent, ctx: GameContext) => ApplyResult
+/** One stage of the reducer. `prev` is the state before the event, for before/after rules. */
+type Step = (
+  result: ApplyResult,
+  event: GameEvent,
+  ctx: GameContext,
+  prev: GameState
+) => ApplyResult
 
 const markReading = (state: GameState, topicId: string): GameState => {
   const mastery = masteryOf(state, topicId)
@@ -226,10 +244,127 @@ const onSimpleEvents: Step = (result, event, ctx) => {
   }
 }
 
-const steps: Step[] = [onSimpleEvents, onQuizCompleted]
+/** Focused minutes and solved problems: recorded here, rewarded by onXp and quests. */
+const onActivity: Step = (result, event, ctx) => {
+  if (event.type !== 'FOCUS_MINUTES') return result
+  const minutes = Math.max(0, Math.round(event.minutes))
+  if (minutes === 0) return result
+  const { state } = result
+  const today = gameDay(ctx.now)
+  const day = state.focus[today] ?? { total: 0, uncleared: 0 }
+  const uncleared = event.topicId !== null && !isCleared(state.topics[event.topicId])
+  return {
+    ...result,
+    state: {
+      ...state,
+      focus: {
+        ...state.focus,
+        [today]: {
+          total: day.total + minutes,
+          uncleared: day.uncleared + (uncleared ? minutes : 0),
+        },
+      },
+    },
+  }
+}
+
+const titleOf = (ctx: GameContext, topicId: string) => ctx.catalog.topics[topicId]?.title ?? topicId
+
+/** Every XP rule in Game_Design §6.1 except quests and streaks, which pay where they complete. */
+const onXp: Step = (result, event, ctx, prev) => {
+  const { config } = ctx
+  const today = gameDay(ctx.now)
+  let { state } = result
+  const effects = [...result.effects]
+  const pay = (item: Award) => {
+    const paid = award(state, item, today)
+    state = paid.state
+    if (paid.effect) effects.push(paid.effect)
+  }
+
+  if (event.type === 'TOPIC_READ_TO_END' && ctx.catalog.topics[event.topicId]) {
+    pay({
+      id: xpIds.read(event.topicId),
+      amount: config.xp.readToEnd,
+      label: `Read ${titleOf(ctx, event.topicId)} to the end`,
+    })
+  }
+
+  if (event.type === 'QUIZ_COMPLETED') {
+    const before = masteryOf(prev, event.topicId)
+    const hours = ctx.catalog.topics[event.topicId]?.estimatedHours ?? 0
+    const scored = result.effects.find((effect) => effect.type === 'quiz-scored')
+
+    if (result.effects.some((effect) => effect.type === 'topic-cleared')) {
+      pay({
+        id: xpIds.clear(event.topicId),
+        amount: clearXp(hours, config),
+        label: 'Topic cleared',
+      })
+      if (before.clearFails === 0) {
+        pay({
+          id: xpIds.clearFirst(event.topicId),
+          amount: clearFirstBonus(hours, config),
+          label: 'First-try bonus',
+        })
+      }
+    }
+
+    if (scored?.kind === 'review' && before.dueDay) {
+      const onTime = isOnTime(before, today)
+      pay({
+        id: xpIds.review(event.topicId, before.dueDay),
+        amount: scored.passed ? reviewXp(before.stage, onTime, config) : config.xp.reviewFail,
+        label: scored.passed ? `Review passed${onTime ? ' on time' : ''}` : 'Review attempted',
+      })
+    }
+
+    if (result.effects.some((effect) => effect.type === 'topic-mastered')) {
+      pay({
+        id: xpIds.mastered(event.topicId),
+        amount: config.xp.mastered,
+        label: 'Topic mastered',
+      })
+    }
+  }
+
+  if (event.type === 'PROBLEM_SOLVED') {
+    pay({
+      id: xpIds.problem(event.problemId),
+      amount: config.xp.problem[event.difficulty],
+      label: `${event.difficulty} problem solved`,
+    })
+  }
+
+  if (event.type === 'FOCUS_MINUTES') {
+    const paid = topUp(
+      state,
+      {
+        id: xpIds.minutes(today),
+        amount: minutesXp(state.focus[today]?.total ?? 0, config),
+        label: 'Focused study',
+      },
+      today
+    )
+    state = paid.state
+    if (paid.effect) effects.push(paid.effect)
+  }
+
+  return { state, effects }
+}
+
+/** A level-up, if the event's XP crossed one or more thresholds. */
+const onLevel: Step = (result, _event, ctx, prev) => {
+  const before = levelFor(prev.xp.total, ctx.config)
+  const after = levelFor(result.state.xp.total, ctx.config)
+  if (after <= before) return result
+  return { ...result, effects: [...result.effects, { type: 'level-up', level: after }] }
+}
+
+const steps: Step[] = [onSimpleEvents, onQuizCompleted, onActivity, onXp, onLevel]
 
 export function applyEvent(state: GameState, event: GameEvent, ctx: GameContext): ApplyResult {
-  return steps.reduce<ApplyResult>((result, step) => step(result, event, ctx), {
+  return steps.reduce<ApplyResult>((result, step) => step(result, event, ctx, state), {
     state,
     effects: [],
   })
