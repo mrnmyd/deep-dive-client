@@ -111,6 +111,12 @@ questions:
 | `accept`      | `fill`   | List of accepted answers.                                                                |
 | `explanation` | yes      | Why the answer is right and the main distractor is wrong. Markdown allowed.              |
 
+### 3.2 YAML pitfalls
+
+- A plain (unquoted) value can't contain `: ` (colon and space): YAML reads it as a nested key. Use a `|` block for prompts with code or colons, and quote such choices.
+- Quote choices that start with a backtick, `[`, `{`, `"` or `'`, and numbers meant as text (`'0'`, `'-1'`). Inside single quotes, write `'` as `''`.
+- Keys must be unique; a repeated key is an error, not an override.
+
 ---
 
 ## 4. Question types
@@ -130,7 +136,9 @@ Rules:
 - Don't use "All of the above" or "None of the above".
 - Distractors must be plausible: real misconceptions, off-by-one complexities, the neighbouring concept. A distractor nobody would pick wastes the slot.
 - Keep `truefalse` to at most 15% of a bank. A coin flip is weak evidence.
-- Code in `output` questions must be runnable as written (or obviously a fragment) and its answer checked by actually running it where possible.
+- Code in `output` questions must be runnable as written (or obviously a fragment) and its answer checked by actually running it where possible. Java runs with `java File.java`; React snippets run by rendering them with Testing Library in a scratch Vitest test.
+- The answer must not depend on luck. If it relies on something only overwhelmingly likely (two objects having different identity hash codes), say so in the explanation.
+- A distractor should be something a learner would really pick: the page's _Common mistakes_ are the best source.
 
 ---
 
@@ -155,6 +163,15 @@ Each bank needs:
 | Behavioural topics (Paper 6) | Scenario-style `single`/`multi` (at least 60%): "which answer shows ownership?", "what's missing from this STAR answer?" |
 
 Across the syllabus that's about 1,400–1,700 questions.
+
+### 5.1 What the pilots looked like
+
+The four pilot banks (Collections, React hooks, Caching, STAR) settled on a shape worth copying:
+
+- 23–24 questions: about 9 recall, 11–12 apply, 4 analyse.
+- Mostly `single`, 1–2 `multi`, at most 1 `truefalse`, 1 `order`, 1–2 `fill`. Code topics add 5 `output` questions.
+- Recall questions come from definitions, tables and _Words to know_; apply questions are small scenarios ("which fits…", "what is the fix…"); analyse questions are bugs, races and trade-offs, often from the interview answers.
+- Behavioural banks were almost all scenario `single`/`multi` (about 85%).
 
 ---
 
@@ -190,7 +207,7 @@ The code is in `src/features/deepdive/quiz/` (`schema.ts`, `bank.ts`, `validate.
 ## 8. Workflow
 
 1. **Page first.** Make sure the topic page is correct and current (Roadmap phase 1).
-2. **Draft.** Claude drafts the bank from the page, following this guide, with `status: draft`.
+2. **Draft.** Claude drafts the bank from the page, following this guide, with `status: draft`. Start from the slugs the content test prints for the page, so every H2 gets a question.
 3. **Check code.** Run every `output` snippet and confirm the answer.
 4. **Validate.** `npm test` passes.
 5. **Review.** You read every question and explanation. Fix anything ambiguous, too easy or wrong. Then set `status: reviewed`.

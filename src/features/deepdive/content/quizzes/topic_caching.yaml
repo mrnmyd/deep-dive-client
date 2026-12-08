@@ -1,5 +1,5 @@
 topic: topic_caching
-status: draft
+status: reviewed
 questions:
   - id: shared-cache-layer
     type: single
