@@ -1,252 +1,237 @@
 # Probabilistic data structures: Bloom filter, Count-Min sketch, HyperLogLog, MinHash, LSH
 
-Probabilistic data structures trade exactness for **massive savings in space and time**. They give answers like "definitely not" or "approximately 1.2 billion unique users." For huge data, this is often all you need — and a deterministic answer would cost gigabytes.
+## In one line
 
-Senior interviews touch these when you talk about caches, deduplication, analytics, search, recommendation, or anything that says "at scale." Knowing **the right one for the right problem** is a strong signal.
+Probabilistic data structures give answers that are almost right, with a known error. They need a tiny fraction of the memory of an exact answer.
 
-## When probabilistic beats exact
+## Why interviewers ask this
 
-| Need                                     | Exact cost                  | Probabilistic alternative                                   |
-| ---------------------------------------- | --------------------------- | ----------------------------------------------------------- |
-| "Is this item in the set?"               | Hash set: O(N) memory       | **Bloom filter**: ~10 bits per item, 1% false positive rate |
-| "How many unique users today?"           | HashSet of all users: GB    | **HyperLogLog**: 12 KB, ~2% error                           |
-| "Top-K most frequent items in a stream?" | Hash + heap: O(N) memory    | **Count-Min sketch + heap**: KB, slight overcount           |
-| "Is this document similar to that one?"  | All-pairs comparison: O(N²) | **MinHash + LSH**: O(N) for 'find similar'                  |
+- In system design, "count unique users" or "have we seen this URL?" at large scale often needs one of these.
+- They test if you can trade a little accuracy for a lot of memory and speed, and explain when that is safe.
+- Real systems use them: Bloom filters in Cassandra and RocksDB, HyperLogLog in Redis.
+
+## Which one for which question
+
+| Question                              | Exact way, and its cost          | Probabilistic way                                               |
+| ------------------------------------- | -------------------------------- | --------------------------------------------------------------- |
+| Is this item in the set?              | Hash set: grows with every item  | **Bloom filter**: about 10 bits per item for 1% false positives |
+| How many distinct items have we seen? | Hash set of all items: gigabytes | **HyperLogLog**: about 12 KB, under 1% error                    |
+| How often has this item appeared?     | Hash map of counters             | **Count-Min sketch**: fixed size, may overcount                 |
+| Which sets are similar to this one?   | Compare every pair: O(n²)        | **MinHash + LSH**: find likely pairs only                       |
+
+The common idea: **hash** each item, and keep a small summary of the hashes instead of the items.
 
 ## Bloom filter
 
-Probabilistic membership test. Tells you "definitely not in set" or "probably in set." **No false negatives**; configurable false positive rate.
+A **Bloom filter** answers "is this item in the set?" with one of two answers:
+
+- **"Definitely not."** This is always correct.
+- **"Probably yes."** This is wrong a small, chosen share of the time. That error is a **false positive**.
+
+It never gives a **false negative**: it never says "no" for an item that was added.
 
 ```mermaid
 flowchart LR
-  Item["Item: 'apple'"] --> H1["hash1 → bit 17"]
-  Item --> H2["hash2 → bit 42"]
-  Item --> H3["hash3 → bit 88"]
-  H1 --> Bits["Bit array: set bits 17, 42, 88"]
-  H2 --> Bits
-  H3 --> Bits
-
-  Q["Query: 'apple'"] --> Q1["hash1 → 17"]
-  Q --> Q2["hash2 → 42"]
-  Q --> Q3["hash3 → 88"]
-  Q1 --> Check{All set?}
-  Q2 --> Check
-  Q3 --> Check
-  Check -->|"all yes"| Probably["Probably present"]
-  Check -->|"any no"| Definitely["Definitely absent"]
+  A["add('apple')"] --> H["k hash functions"]
+  H --> B["Set bits 17, 42 and 88"]
+  Q["contains('pear')"] --> H2["Same k hash functions"]
+  H2 --> C{"Are all k bits set?"}
+  C -->|No| N["Definitely not in the set"]
+  C -->|Yes| Y["Probably in the set"]
 ```
 
-Insert: hash item with `k` hash functions; set `k` bits in a bit array of size `m`.
-
-Query: hash same way; check those `k` bits. All set → probably present. Any unset → definitely absent.
-
 ```java
+// Bloom filter with k hashes made from two base hashes (double hashing)
 class BloomFilter {
     private final BitSet bits;
-    private final int size;
-    private final int hashCount;
+    private final int m, k;   // m bits, k hash functions
 
-    public BloomFilter(int expectedItems, double fpRate) {
-        this.size = (int) (-expectedItems * Math.log(fpRate) / Math.pow(Math.log(2), 2));
-        this.hashCount = Math.max(1, (int) (size * Math.log(2) / expectedItems));
-        this.bits = new BitSet(size);
+    BloomFilter(int m, int k) { this.m = m; this.k = k; this.bits = new BitSet(m); }
+
+    void add(String item) {
+        for (int i = 0; i < k; i++) bits.set(index(item, i));
     }
 
-    public void add(String item) {
-        for (int i = 0; i < hashCount; i++) {
-            bits.set(hash(item, i));
-        }
+    boolean mightContain(String item) {
+        for (int i = 0; i < k; i++) if (!bits.get(index(item, i))) return false;
+        return true;   // probably; confirm with the real store if it matters
     }
 
-    public boolean mightContain(String item) {
-        for (int i = 0; i < hashCount; i++) {
-            if (!bits.get(hash(item, i))) return false;
-        }
-        return true;   // probably; not certainly
-    }
-
-    private int hash(String item, int seed) {
-        return Math.abs((item.hashCode() ^ seed) % size);
+    private int index(String item, int i) {
+        int h1 = item.hashCode(), h2 = Integer.reverse(h1) * 0x9E3779B9;   // two base hashes
+        return Math.floorMod(h1 + i * h2, m);
     }
 }
 ```
 
-**Sizing**: for 1M items at 1% false-positive rate → ~10 MB bit array, 7 hash functions. **For comparison**, a `HashSet<String>` of 1M URLs (avg 50 bytes) needs ~80 MB plus collection overhead.
+In production, use a library like Guava's `BloomFilter`, which uses a stronger hash function.
 
-**Real-world uses**:
+### Sizing
 
-- **Cassandra and HBase** — every SSTable has a Bloom filter; "is this key here?" without disk read.
-- **Web crawlers** — "have I crawled this URL?" across billions.
-- **Caches** — "is it worth checking the cache?" — avoid Redis hop on definite miss.
-- **CDN routing** — "does this origin have this asset?"
-- **Spell checkers** — quick word-exists check.
+| False positive rate | Bits per item | Hash functions |
+| ------------------- | ------------- | -------------- |
+| 10%                 | about 4.8     | 3              |
+| 1%                  | about 9.6     | 7              |
+| 0.1%                | about 14.4    | 10             |
 
-**Limitations**:
+For 1 million items at 1%, that is about 9.6 million bits, or about 1.2 MB. A `HashSet` of 1 million URLs would need many tens of MB.
 
-- Cannot delete (clearing bits would create false negatives). Use **Counting Bloom Filter** (each cell is a small counter) if delete is needed.
-- Performance degrades as it fills. Resize / replace periodically.
+### Where they are used
+
+- **LSM-tree databases** like Cassandra, RocksDB and HBase keep a Bloom filter per data file. A "definitely not" skips a disk read.
+- **Web crawlers** check "have I seen this URL?" before fetching.
+- **Caches** can skip a lookup for keys that were never stored.
+
+### Limits
+
+- You cannot remove an item. Clearing its bits could clear bits that other items share. A **counting Bloom filter** stores small counters instead of bits, and supports removal at several times the memory.
+- The false positive rate rises as you add more items than planned. Size it for the expected count, and rebuild when it grows.
 
 ## Count-Min sketch
 
-Approximate frequency counter for streams. "How many times have I seen `userId=42`?" with sub-linear memory.
+A **Count-Min sketch** estimates how often each item appeared in a stream, in fixed memory.
 
-Two-dimensional array of counters; multiple hash functions. Increment all the cells the item maps to. Query: minimum across the cells (taking the min reduces overcount from collisions).
+- It is a small grid of counters with `d` rows and `w` columns, and one hash function per row.
+- **Add:** in each row, hash the item to a column and add one to that counter.
+- **Query:** read the item's counter in every row, and return the **smallest** one.
 
 ```mermaid
 flowchart LR
-  Item["Item: 'X'"] --> H1["h1(X) → row 1, col 5"]
-  Item --> H2["h2(X) → row 2, col 12"]
-  Item --> H3["h3(X) → row 3, col 8"]
-  H1 --> Inc1["Counters[1][5]++"]
-  H2 --> Inc2["Counters[2][12]++"]
-  H3 --> Inc3["Counters[3][8]++"]
-
-  Q["Query 'X' count"] --> QH["Same hashes"]
-  QH --> Min["Return min(Counters[1][5], Counters[2][12], Counters[3][8])"]
-  Min --> Result["≥ true count, never less"]
+  X["add('user42')"] --> R1["Row 1: counter[5] + 1"]
+  X --> R2["Row 2: counter[12] + 1"]
+  X --> R3["Row 3: counter[8] + 1"]
+  Q["count('user42')"] --> M["min of the three counters"]
 ```
 
-**Always overcounts; never undercounts** (because of hash collisions piling other items into the same cell; the min reduces the overcount).
+- Other items can land in the same counters, so the estimate can be **too high**. It is never too low.
+- Taking the minimum picks the row with the fewest collisions.
+- More columns lower the error. More rows lower the chance of a bad estimate.
 
-**Use cases**:
+**Uses:** finding heavy hitters, like the IPs that send the most requests, and top-k items in a stream. For top-k, keep a small min-heap of candidates next to the sketch.
 
-- **Top-K** in a stream — combine with a min-heap of K candidates; CMS gives the count, heap maintains the top.
-- **Heavy hitters** — find items above threshold.
-- **DDoS detection** — flag IPs sending more than N req/sec.
-- **Real-time analytics** — page-view counts per URL across a firehose.
+## HyperLogLog
 
-Memory: typically a few KB to MB, regardless of stream size. Twitter, Heavy Hitters apps, Cloudflare DDoS detection use variants.
+**HyperLogLog** (HLL) estimates the number of **distinct** items, also called the **cardinality**, in a fixed, small amount of memory.
 
-## HyperLogLog (HLL)
+The intuition:
 
-Approximate **cardinality** — "how many unique items have I seen?" with constant memory.
+- Hash each item to a random-looking bit string.
+- A hash that starts with 10 zeros happens about once in 2¹⁰ items. So if you have seen one, you have probably seen about 1,000 distinct items.
+- One such measurement is very noisy. HLL splits hashes into many **buckets** by their first bits. It keeps the longest run of zeros per bucket, and combines the buckets with a harmonic mean.
 
-The intuition: hash each item to a uniformly random bit string. Track the **maximum number of leading zeros** seen in any hash. If you ever saw a hash starting with 10 zeros, you've probably seen ~2¹⁰ = 1024 unique items (because P(10 zeros) = 1/1024).
+| Buckets      | Memory      | Typical error |
+| ------------ | ----------- | ------------- |
+| 2¹⁴ = 16,384 | about 12 KB | about 0.8%    |
 
-To reduce variance, use many "buckets" and average. HLL uses 2¹⁴ = 16,384 buckets in 12 KB and gives ~0.8% error for any cardinality from 0 to billions.
+The error is about 1.04 divided by the square root of the bucket count. It stays the same whether you count a thousand items or a billion.
 
-```java
-// Conceptual
-class HLL {
-    private final byte[] buckets;
-    private final int p;             // # bits for bucket index
+**Duplicates do not change the result.** The same item always gives the same hash, so it is counted once.
 
-    public HLL(int p) {
-        this.p = p;
-        this.buckets = new byte[1 << p];
-    }
+**Merging:** two HLLs with the same settings merge by taking the maximum of each bucket. So you can count per hour and combine the hours into a day.
 
-    public void add(String item) {
-        long hash = hash64(item);
-        int bucket = (int) (hash >>> (64 - p));         // top p bits → bucket
-        long remaining = hash << p;                      // bottom 64-p bits
-        int leadingZeros = Long.numberOfLeadingZeros(remaining) + 1;
-        buckets[bucket] = (byte) Math.max(buckets[bucket], leadingZeros);
-    }
+### HyperLogLog in Redis
 
-    public long estimate() {
-        // Harmonic mean of 2^bucket[i], with bias correction. Real impl is complex.
-        ...
-    }
-}
+```bash
+# Count distinct visitors per day, then combine into a week
+PFADD visitors:2026-12-07 user:1 user:2 user:3
+PFADD visitors:2026-12-08 user:2 user:4
+PFCOUNT visitors:2026-12-08
+PFMERGE visitors:week visitors:2026-12-07 visitors:2026-12-08
+PFCOUNT visitors:week
 ```
 
-**Real-world**:
+Each Redis HLL uses at most about 12 KB. Many analytics databases also offer approximate distinct counts based on HLL, like `APPROX_COUNT_DISTINCT`.
 
-- **Redis** has built-in HLL: `PFADD`, `PFCOUNT`, `PFMERGE`. 12 KB per HLL.
-- **Postgres** has `hll` extension.
-- **BigQuery and Druid** use HLL for approximate distinct counts.
-- **Reddit, GitHub, Stripe** track unique visitors with HLL.
-
-**Limitations**:
-
-- Cannot enumerate the elements — only count them.
-- Cannot remove an element. Merge two HLLs by max per bucket; intersection is harder.
+HLL cannot list the items, and it cannot remove one.
 
 ## MinHash
 
-Approximate **Jaccard similarity** between sets — "how similar are these two sets?" Useful for documents, user behaviour, recommendations.
+**MinHash** estimates how similar two sets are, without comparing them item by item.
 
-Jaccard: `|A ∩ B| / |A ∪ B|`. Computing exactly requires both full sets.
+- **Jaccard similarity** is the size of the intersection divided by the size of the union. For example, `{a, b, c}` and `{b, c, d}` share 2 of 4 items, so the similarity is 0.5.
+- MinHash applies a hash function to every item of a set and keeps the **smallest** hash value.
+- The chance that two sets have the same minimum equals their Jaccard similarity.
+- With 100 different hash functions, each set gets a **signature** of 100 numbers. The share of positions that match estimates the similarity.
 
-MinHash trick: for `k` independent hash functions, each set's "signature" is the minimum hash value across all elements. Probability that two sets share a min-hash equals their Jaccard similarity. Use `k = 100` hash functions; estimated similarity = fraction matching.
+To compare documents, first turn each one into a set of **shingles**: overlapping groups of a few words. Similar documents share many shingles.
 
-```
-set_A = {"cat", "dog", "fish"}
-hash1(A) = min(hash1("cat"), hash1("dog"), hash1("fish")) = 12
-hash2(A) = min(hash2(...)) = 47
-... 100 hashes total
+## Locality-sensitive hashing (LSH)
 
-Compare to set_B's 100-hash signature: count matches / 100 = estimated Jaccard.
-```
-
-**Used in**:
-
-- **Plagiarism detection** — convert document to set of shingles (n-grams), compute MinHash, compare.
-- **Near-duplicate detection** — Google, search engines find duplicate web pages.
-- **Recommendation systems** — find users with similar interaction sets.
-
-## Locality-Sensitive Hashing (LSH)
-
-MinHash gives pairwise similarity. But comparing all pairs is `O(N²)` — too slow for millions of documents.
-
-LSH groups items into **buckets** so similar items are likely to share a bucket. Look up similar items in `O(1)` per query. Build by hashing the MinHash signature into bands; items sharing any band → candidate similar pair.
+MinHash makes each comparison cheap, but comparing every pair of a million documents is still far too many comparisons. **LSH** finds likely pairs without checking all of them.
 
 ```mermaid
 flowchart LR
-  Doc["Document"] --> Shingle["Shingle into k-grams"]
-  Shingle --> MinH["MinHash → 100-element signature"]
-  MinH --> Bands["Split into 20 bands of 5 elements"]
-  Bands --> H["Hash each band; bucket items by band-hash"]
-  H --> Bucket["Items in same bucket = candidates for full Jaccard check"]
+  D["Document"] --> S["Shingles"]
+  S --> M["MinHash signature (100 numbers)"]
+  M --> B["Split into 20 bands of 5 numbers"]
+  B --> H["Hash each band into a bucket"]
+  H --> C["Same bucket in any band: candidate pair"]
+  C --> V["Check candidates with full similarity"]
 ```
 
-LSH reduces "find similar docs" from `O(N²)` to roughly `O(N)` for the index plus `O(1)` for queries. Adopted by recommendation systems, image similarity, deduplication pipelines.
+- Similar documents probably match in at least one whole band, so they land in a shared bucket.
+- Very different documents almost never match a whole band.
+- The number of bands and band size set the similarity threshold where pairs start to be found.
 
-## Skip lists (honourable mention)
+Uses include near-duplicate web pages, plagiarism checks and "similar items" features. For dense vectors, like text embeddings, vector databases use related approximate nearest-neighbour indexes, like HNSW.
 
-Probabilistic alternative to balanced trees. Each node has multiple "express lanes" with random heights. Expected `O(log n)` operations.
+## Skip lists
 
-Used in: Redis sorted sets, LevelDB / RocksDB write-ahead structure, in-memory databases. Often simpler to implement and concurrency-friendly compared to red-black trees.
+A **skip list** is a sorted linked list with extra "express" levels. Each node gets a random height, which gives O(log n) expected search, insert and delete.
 
-## When NOT to use probabilistic
+- Redis sorted sets use a skip list.
+- LevelDB and RocksDB use one for the in-memory table, called the **memtable**, before data is written to disk.
+- It is simpler than a balanced tree, and easier to make work well with many threads.
 
-- **You need certainty**. Banking, ID lookups, anywhere a false positive is catastrophic. Bloom says "maybe present" — confirm with the source of truth.
-- **Small data**. A `HashSet` is simpler. Probabilistic wins at scale.
-- **Need to enumerate elements**. None of these support full iteration.
-- **Cardinality is small** (under 10K). Exact set is fine.
+## When not to use them
 
-## Common pitfalls
+- **When every answer must be exact,** like account balances or access checks. A Bloom filter "yes" must be confirmed with the real data store.
+- **When the data is small.** A `HashSet` with a few thousand items is simpler and exact.
+- **When you need to list the items.** These structures only answer questions about them.
 
-- **Treating Bloom positives as truth**. Always verify with the source — Bloom only tells you the source might have it.
-- **Sizing Bloom filter wrong**. Too small → high false-positive rate. Too large → wasted memory. Calculate from expected items + target rate.
-- **Concatenating two HLLs by adding counts**. Wrong. Use `PFMERGE` (max per bucket).
-- **Using one hash function for Bloom**. Need `k` independent hashes. In practice: hash once with two distinct seeds, combine: `h1 + i * h2`.
-- **Counting unique with HashSet at scale**. 100M unique strings × 50 bytes = 5 GB. HLL: 12 KB.
-- **Underestimating Count-Min overcount**. Errors accumulate in proportion to total stream weight. Tune width and depth.
+## Common mistakes
 
-## Interview answers
+- **Treating a Bloom filter "yes" as certain.** It means "maybe". Check the real store.
+- **Sizing a Bloom filter for today's data.** Too many items raise the false positive rate. Plan for growth.
+- **Adding HLL counts together.** Two days of distinct users are not the sum of each day. Merge the HLLs instead.
+- **Removing items from a plain Bloom filter.** It is not supported; use a counting Bloom filter.
+- **Ignoring Count-Min overcounting.** Small counts can be mostly noise from collisions. Use it for heavy hitters, not rare items.
+- **Using weak or related hash functions.** Poor hashes increase collisions and error.
+
+## How to answer in the interview
 
 _Q: When would you use a Bloom filter?_
-A: When you need fast "is this in the set?" lookup at huge scale and can tolerate a small false-positive rate. Cassandra uses one per SSTable to avoid disk reads on cache miss. Web crawlers use one to avoid re-fetching billions of URLs. Always pair with a source-of-truth check after a positive — Bloom only says "maybe."
+A: When I need a fast, memory-cheap "have I seen this?" check, and an occasional false "yes" is acceptable. A "no" is always correct, so I can skip expensive work, like a disk read or a database lookup. A "yes" means I still check the real store. LSM-tree databases like Cassandra and RocksDB use Bloom filters per file for this reason.
 
-_Q: How does HyperLogLog estimate cardinality?_
-A: Hash each element to a uniformly random bit string. Track the maximum number of leading zeros across all hashes — if you've seen 10 leading zeros, you've probably seen ~2^10 unique items. Use many buckets and harmonic-mean their estimates to reduce variance. Constant memory regardless of cardinality; ~0.8% error in 12 KB.
+_Q: How does HyperLogLog count distinct items in 12 KB?_
+A: It hashes each item and looks at the number of leading zeros in the hash. Long runs of zeros are rare, so the longest run seen hints at how many distinct items there were. HLL splits hashes into thousands of buckets, keeps the longest run per bucket, and combines them with a harmonic mean. With 16,384 buckets, the error is under 1% at any scale.
 
-_Q: How does Count-Min sketch differ from a Bloom filter?_
-A: Bloom filter says "in / not in." Count-Min sketch counts frequency. Both use multiple hash functions and tolerate collisions, but with different guarantees. Bloom: no false negatives, possible false positives on membership. CMS: never undercounts, may overcount because of collisions piling up.
+_Q: How would you count daily, weekly and monthly active users?_
+A: I keep one HyperLogLog per day, for example with Redis `PFADD`. For a week or a month, I merge the daily HLLs with `PFMERGE` and call `PFCOUNT`. Merging takes the maximum of each bucket, so users seen on several days count once. Adding the daily counts would be wrong, because it counts repeat users many times.
 
-_Q: How would you find the top 10 most-active IPs in a high-volume stream?_
-A: Count-Min sketch + min-heap of size 10. Each IP increments its CMS counters. Get its current count from CMS. If count exceeds heap minimum, push into heap. Memory bounded by CMS dimensions × bits per counter, plus 10-element heap. Used in DDoS detection and real-time analytics.
+_Q: How is a Count-Min sketch different from a Bloom filter?_
+A: A Bloom filter answers membership with bits: is the item there or not. A Count-Min sketch keeps counters and answers how often an item appeared. Bloom filters can give false positives, and Count-Min sketches can overcount, both because of hash collisions. Neither one can list the items it has seen.
 
-_Q: Why is MinHash useful for finding similar documents?_
-A: It estimates Jaccard similarity in `O(k)` per pair, where `k` is the signature size (e.g. 100). Combined with LSH for indexing, you avoid `O(N²)` all-pairs comparison and find near-duplicates in roughly linear time. Powers search-engine deduplication, plagiarism detection, recommendation similarity.
+_Q: How would you find the top 10 IP addresses in a huge request stream?_
+A: I add each IP to a Count-Min sketch and read its estimated count. I keep a min-heap of the 10 IPs with the highest estimates. If a new estimate beats the heap's smallest, I replace that entry. The memory is fixed: the sketch plus 10 entries, no matter how many IPs exist.
 
-_Q: How do you delete an element from a Bloom filter?_
-A: You can't, in a standard Bloom filter — clearing bits would create false negatives. Use a **Counting Bloom Filter** where each cell is a small counter (e.g. 4 bits). Increment on add, decrement on delete. Trades 4x more memory for delete support.
+_Q: How do you find near-duplicate documents among millions?_
+A: I turn each document into a set of shingles and compute a MinHash signature, which estimates Jaccard similarity. Then I use LSH: I split each signature into bands and hash each band to a bucket. Documents that share a bucket in any band become candidate pairs, and I check only those. This avoids comparing every pair.
 
-_Q: What's the trade-off of probabilistic data structures?_
-A: Memory and speed for accuracy. They give you bounded error rates (you choose) for orders-of-magnitude less memory and faster queries. The right call when error tolerance is acceptable — analytics, caching, similarity search. The wrong call when correctness is required — banking, identity, anywhere a wrong answer harms users.
+## Words to know
 
-_Q: How does Redis use HLL in production?_
-A: `PFADD key item` adds an item; `PFCOUNT key` returns approximate cardinality. `PFMERGE dest src1 src2` combines HLLs (max-per-bucket). Used for distinct-visitor counts, unique-event tracking, daily / weekly / monthly active users. Each HLL is 12 KB regardless of how many items it has counted.
+| Term                  | Meaning                                                       |
+| --------------------- | ------------------------------------------------------------- |
+| False positive        | Saying "yes" when the true answer is "no".                    |
+| False negative        | Saying "no" when the true answer is "yes".                    |
+| Bloom filter          | A bit array that answers "definitely not" or "probably yes".  |
+| Counting Bloom filter | A Bloom filter with small counters, so items can be removed.  |
+| Count-Min sketch      | A grid of counters that estimates how often items appear.     |
+| Heavy hitter          | An item that appears very often in a stream.                  |
+| Cardinality           | The number of distinct items.                                 |
+| HyperLogLog           | A small structure that estimates cardinality.                 |
+| Jaccard similarity    | Shared items divided by all items of two sets.                |
+| MinHash               | A signature whose matches estimate Jaccard similarity.        |
+| Shingle               | A short overlapping group of words or characters.             |
+| LSH                   | Hashing that puts similar items in the same bucket.           |
+| Skip list             | A sorted list with random express levels for O(log n) search. |
