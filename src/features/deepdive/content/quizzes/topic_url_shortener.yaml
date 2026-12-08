@@ -1,0 +1,383 @@
+topic: topic_url_shortener
+status: draft
+questions:
+  - id: hot-path
+    type: single
+    difficulty: recall
+    source: requirements
+    prompt: In a URL shortener, which path is the hot path that must be fastest?
+    choices:
+      - The redirect from a short link to the long URL
+      - Creating a new short link
+      - The owner's analytics page
+      - Deleting a link
+    answer: 0
+    explanation: |
+      There are about 100 redirects for each new link. Redirects must also keep working if link
+      creation is down.
+
+  - id: base62-alphabet
+    type: single
+    difficulty: recall
+    source: base62
+    prompt: Which symbols does **base62** use?
+    choices:
+      - The digits 0–9, lowercase a–z and uppercase A–Z
+      - The digits 0–9 and lowercase a–z only
+      - Letters, digits, `+` and `/`
+      - Any printable ASCII character
+    answer: 0
+    explanation: |
+      10 + 26 + 26 = 62. Base64 adds `+` and `/`, which aren't nice in URLs.
+
+  - id: keyspace
+    type: single
+    difficulty: recall
+    source: base62
+    prompt: About how many keys do seven base62 characters give?
+    choices:
+      - About 3.5 trillion
+      - About 62 million
+      - About 3.5 billion
+      - About 434
+    answer: 0
+    explanation: |
+      62⁷ ≈ 3.5 × 10¹². At 100 million new links per day, that lasts about 95 years.
+
+  - id: conditional-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: An insert that saves a row only if the key doesn't exist yet is called a ____ insert.
+    accept: ['conditional']
+    explanation: |
+      It catches hash collisions and taken custom aliases, without a separate read first.
+
+  - id: redirect-302
+    type: single
+    difficulty: recall
+    source: redirect-301-or-302
+    prompt: What does a browser do with a **301** redirect that it doesn't do with a **302**?
+    choices:
+      - It caches the redirect, often for a long time, so repeat visits may never reach your server
+      - It shows a warning page
+      - It changes the request method to POST
+      - It refuses to follow it across domains
+    answer: 0
+    explanation: |
+      A 302 makes the browser ask your server every time, so every click can be counted.
+
+  - id: gone-410
+    type: single
+    difficulty: recall
+    source: failures-and-abuse
+    prompt: Which status should an expired or deleted short link return?
+    choices:
+      - 410 Gone
+      - 200 OK with an empty page
+      - 500 Internal Server Error
+      - 302 Found to the home page
+    answer: 0
+    explanation: |
+      410 says the resource existed but was removed on purpose. A background job cleans up expired
+      rows later.
+
+  - id: base62-output
+    type: output
+    difficulty: recall
+    source: base62
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        public class Base62 {
+            static final String ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+            static String toBase62(long id) {
+                var sb = new StringBuilder();
+                do {
+                    sb.append(ALPHABET.charAt((int) (id % 62)));
+                    id /= 62;
+                } while (id > 0);
+                return sb.reverse().toString();
+            }
+
+            public static void main(String[] args) {
+                System.out.println(toBase62(61) + " " + toBase62(62) + " " + toBase62(3843));
+            }
+        }
+    choices:
+      - Z 10 ZZ
+      - Z 01 ZZ
+      - Z Z0 ZZZ
+      - 61 62 3843
+    answer: 0
+    explanation: |
+      61 is the last symbol, `Z`. 62 is "one sixty-two and zero", like 10 in decimal. 3843 is
+      61 × 62 + 61, so `ZZ`.
+
+  - id: read-heavy
+    type: single
+    difficulty: apply
+    source: estimates
+    prompt: 'The estimate shows about 116,000 redirects per second against 1,200 creates. What is the most important design decision?'
+    choices:
+      - Caching for redirects, with a CDN, local caches and Redis in front of the store
+      - Sharding the create service
+      - Using a relational database with many joins
+      - Making creation synchronous across regions
+    answer: 0
+    explanation: |
+      Reads are about 100 times the writes, so the read path decides the design.
+
+  - id: separate-services
+    type: single
+    difficulty: apply
+    source: high-level-design
+    prompt: Why split the redirect service from the create service?
+    choices:
+      - Each scales on its own, and redirects keep working if creation fails
+      - Java can't run both in one process
+      - The create service needs a different programming language
+      - It halves the storage
+    answer: 0
+    explanation: |
+      The two paths have very different load and very different requirements for uptime.
+
+  - id: range-allocation
+    type: single
+    difficulty: apply
+    source: range-allocation
+    prompt: How do create servers get unique ids without calling a shared counter on every request?
+    choices:
+      - Each server takes a range, like 1,000 ids, from the counter store, and hands them out locally
+      - Each server uses its own counter starting at 1
+      - Each server uses the current time in milliseconds
+      - The client chooses the id
+    answer: 0
+    explanation: |
+      One database call per 1,000 links. If a server crashes, the rest of its range is lost, and gaps
+      are fine.
+
+  - id: counter-down
+    type: single
+    difficulty: apply
+    source: failures-and-abuse
+    prompt: The counter store goes down for two minutes. What happens to link creation?
+    choices:
+      - It keeps going for a while, because servers still have ids left in their ranges
+      - It stops at once
+      - Servers start creating duplicate keys
+      - All existing links stop redirecting
+    answer: 0
+    explanation: |
+      Range allocation removes the counter from the per-request path, so a short outage is absorbed.
+
+  - id: guessable
+    type: single
+    difficulty: apply
+    source: guessable-keys
+    prompt: Sequential ids make keys like `aB3x01`, `aB3x02`, `aB3x03`. Why is that a problem, and what is the fix?
+    choices:
+      - Anyone can walk through all links and count your volume; pass the id through a reversible shuffle, like a small Feistel cipher, before base62
+      - Sequential keys collide more; switch to UUIDs
+      - They're too short; use 12 characters
+      - They're fine; nobody guesses URLs
+    answer: 0
+    explanation: |
+      The shuffle is reversible and one-to-one, so there are still no collisions.
+
+  - id: hash-collision
+    type: single
+    difficulty: apply
+    source: hash-and-retry
+    prompt: Keys are the first 7 characters of `base62(sha256(url))`. What must the insert do?
+    choices:
+      - Save only if the key doesn't exist; on a collision, add a salt and try again, with a retry limit
+      - Overwrite any existing row with the same key
+      - Nothing special, because SHA-256 never collides
+      - Append the user id to every key
+    answer: 0
+    explanation: |
+      Cutting the hash to 7 characters makes collisions real. With 100 million links stored, about 1 new
+      link in 35,000 collides.
+
+  - id: no-click-column
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: 'Why not keep a `click_count` column in the `links` row and increment it on each redirect?'
+    code:
+      lang: sql
+      text: |
+        CREATE TABLE links (
+          short_key   VARCHAR(10) PRIMARY KEY,
+          long_url    TEXT        NOT NULL,
+          owner_id    UUID,
+          created_at  TIMESTAMP   NOT NULL,
+          expires_at  TIMESTAMP
+        );
+    choices:
+      - A popular link would mean thousands of writes per second to one row, a hot spot on the hot path
+      - SQL can't increment integers
+      - The column would make the row too large
+      - Counts must be stored in Redis by law
+    answer: 0
+    explanation: |
+      Send a click event to Kafka instead, and add clicks up elsewhere.
+
+  - id: kv-store
+    type: single
+    difficulty: apply
+    source: data-model
+    prompt: Why does a key-value store like DynamoDB or Cassandra fit the links table?
+    choices:
+      - Every redirect is a lookup by one key, there are no joins, and the data is large enough to need sharding by that key
+      - Key-value stores support complex joins
+      - Relational databases can't store URLs
+      - Key-value stores don't need replication
+    answer: 0
+    explanation: |
+      With `short_key` as the partition key, rows spread evenly across shards.
+
+  - id: negative-cache
+    type: single
+    difficulty: apply
+    source: caching
+    prompt: A bot requests millions of random short keys that don't exist. How do you protect the store?
+    choices:
+      - Cache "not found" results for a short time, and rate limit the bot at the gateway
+      - Create a link for every requested key
+      - Return 500 so the bot gives up
+      - Turn off caching for missing keys
+    answer: 0
+    explanation: |
+      Without negative caching, every miss reaches the database. Rate limits stop the scan itself.
+
+  - id: delete-ttl
+    type: single
+    difficulty: apply
+    source: caching
+    prompt: A phishing link is deleted, but it keeps redirecting for hours. What was missing?
+    choices:
+      - A purge from the CDN and caches on delete, or a short CDN TTL
+      - A longer TTL
+      - A second database
+      - A 301 instead of a 302
+    answer: 0
+    explanation: |
+      Links almost never change, so long TTLs are tempting. Deletes are the exception you must design
+      for.
+
+  - id: analytics-flow
+    type: order
+    difficulty: apply
+    source: analytics
+    prompt: Put the steps of click counting in order.
+    choices:
+      - The redirect service returns the 302 at once
+      - It sends a click event to Kafka, without waiting
+      - Consumers add up clicks per link, country and day in small windows
+      - Totals are written to an analytics store like ClickHouse
+    explanation: |
+      Analytics never add latency to the redirect. CDN access logs can feed the same pipeline.
+
+  - id: viral-link
+    type: multi
+    difficulty: apply
+    source: caching
+    prompt: A link goes viral. Which measures keep the database safe? Select all that apply.
+    choices:
+      - The CDN serves most of the redirects
+      - Single-flight, so only one request reloads the key when it expires
+      - A local cache on each redirect server for the hot key
+      - Writing each click to the link row
+    answer: [0, 1, 2]
+    explanation: |
+      It's one key, so caches absorb it well. Writing clicks to the row would create the hot spot you're
+      trying to avoid.
+
+  - id: custom-alias
+    type: single
+    difficulty: apply
+    source: failures-and-abuse
+    prompt: 'A user asks for the custom alias `sho.rt/admin`, and two users ask for `summer-sale` at the same moment. How do you handle both?'
+    choices:
+      - Block reserved words like `admin`, and use a conditional insert so only one user gets `summer-sale`; the other is asked to pick another
+      - Allow any alias and let the last writer win
+      - Read first to check the alias is free, then insert
+      - Add a random suffix to every custom alias
+    answer: 0
+    explanation: |
+      Read-then-insert has a race between the two steps. A conditional insert makes the check and the
+      save one step.
+
+  - id: shared-counter
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A design calls `UPDATE counter SET value = value + 1` for every new link. At 3,500 creates per second, what goes wrong?'
+    choices:
+      - That one row becomes a bottleneck and a single point of failure; hand out ranges instead
+      - Nothing; databases handle any rate on one row
+      - The counter overflows after one day
+      - Keys become guessable
+    answer: 0
+    explanation: |
+      Every create waits on the same row lock. Ranges reduce the calls by a factor of 1,000.
+
+  - id: analytics-hot-path
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Redirect p99 jumped from 20 ms to 900 ms. The redirect writes each click to an analytics database, which is under heavy reporting load. What is the design fix?'
+    choices:
+      - Move analytics off the hot path; send click events to a queue and return the redirect without waiting
+      - Add an index to the analytics table
+      - Raise the p99 target
+      - Return 301 so fewer clicks arrive
+    answer: 0
+    explanation: |
+      A slow analytics database should never slow a redirect. Async events decouple them.
+
+  - id: interview-301-302
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Would you return a 301 or a 302?" Which answer is strongest?'
+    choices:
+      - A 302 for a commercial shortener, so every click reaches us and can be counted; a 301 is faster for repeat visits but loses those clicks; it's a product decision, so I'd ask
+      - Always 301, because it's permanent
+      - Always 302, because 301 is deprecated
+      - It doesn't matter; browsers treat them the same
+    answer: 0
+    explanation: |
+      The strong answer explains the trade-off and treats it as a product choice.
+
+  - id: interview-keys
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you generate unique short keys at scale?" Which answer is strongest?'
+    choices:
+      - A numeric id in base62, so seven characters give about 3.5 trillion keys; each server takes a range of ids from a counter store and hands them out locally; I shuffle the id first so keys aren't guessable
+      - Random strings, because collisions never happen
+      - A UUID for every link
+      - An auto-increment column in one database, used directly as the key
+    answer: 0
+    explanation: |
+      The strong answer covers uniqueness, scale, coordination and guessability.
+
+  - id: interview-latency
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you keep redirects under 100 ms around the world?" Which answer is strongest?'
+    choices:
+      - Serve most from cache, CDN first, then local cache, then Redis; traffic is uneven so hit rates are high; on a miss, read one key from a replicated store in the same region; analytics are async
+      - Use one large server in the US
+      - Use 301 redirects only
+      - Store all links in the browser
+    answer: 0
+    explanation: |
+      The strong answer layers the caches and keeps the miss path and analytics off the critical path.
