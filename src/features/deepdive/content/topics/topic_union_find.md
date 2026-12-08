@@ -1,179 +1,204 @@
 # Union-Find / DSU: path compression, union by rank, Kruskal, connectivity
 
-Union-Find (also called Disjoint Set Union, DSU) is a tiny data structure that answers two questions in near-constant time:
+## In one line
 
-1. **Are these two elements in the same group?** (`find`)
-2. **Merge their groups.** (`union`)
+Union-Find, also called **DSU** (disjoint set union), keeps track of groups of items. It can merge two groups, and tell you if two items share a group. Both take almost constant time.
 
-It does not let you list a group's members or remove an element. That is the trade-off for the speed.
+## Why interviewers ask this
 
-DSU powers Kruskal's MST, dynamic connectivity, "accounts merge" problems, image segmentation, percolation, and offline graph queries. At senior level, it is the difference between an elegant `O(α(n))` solution and a clumsy BFS-based one.
+- It turns many graph connectivity problems into short, fast code.
+- Kruskal's minimum spanning tree and "redundant connection" need it.
+- Interviewers check if you know both optimisations, and why the result is "almost O(1)".
+
+## What it does
+
+| Operation         | Meaning                                               |
+| ----------------- | ----------------------------------------------------- |
+| `find(x)`         | Return the **root** (the representative) of x's group |
+| `union(x, y)`     | Merge the groups of x and y                           |
+| `connected(x, y)` | `find(x) == find(y)`                                  |
+
+It cannot list the members of a group, remove an item or split a group. Those limits are the price of its speed.
 
 ## How it works
 
-Each element points to a parent. The root of a tree represents the group. Two elements are in the same group if they share a root.
+Each item points to a **parent**. Following parents leads to the root, and the root stands for the whole group.
 
 ```mermaid
-flowchart TD
-  R1((1)) --> R1
-  A((2)) --> R1
-  B((3)) --> R1
-  C((4)) --> A
-  R2((5)) --> R2
-  D((6)) --> R2
-  E((7)) --> D
+flowchart BT
+  N2((2)) --> N1((1))
+  N3((3)) --> N1
+  N4((4)) --> N2
+  N6((6)) --> N5((5))
+  N7((7)) --> N6
 ```
 
-Two groups: `{1, 2, 3, 4}` (root 1) and `{5, 6, 7}` (root 5). To check if `4` and `7` are connected: `find(4)` walks 4 → 2 → 1, returns 1; `find(7)` walks 7 → 6 → 5, returns 5. Different roots → different groups.
+There are two groups here.
 
-## Implementation with both optimisations
+`find(4)` follows 4 → 2 → 1, so its root is 1. `find(7)` follows 7 → 6 → 5, so its root is 5. The roots differ, so 4 and 7 are not connected.
+
+## The two optimisations
+
+**Path compression:** during `find`, point every visited item directly at the root. Later calls on those items take one step.
+
+```mermaid
+flowchart BT
+  subgraph Before["Before find(4)"]
+    B4((4)) --> B2((2)) --> B1((1))
+  end
+  subgraph After["After find(4)"]
+    A4((4)) --> A1((1))
+    A2((2)) --> A1
+  end
+```
+
+**Union by rank (or size):** when you merge, attach the smaller tree under the root of the bigger one. This keeps trees shallow.
+
+| Version               | Cost per operation     |
+| --------------------- | ---------------------- |
+| No optimisation       | O(n) in the worst case |
+| Union by rank only    | O(log n)               |
+| Path compression only | O(log n) amortised     |
+| Both                  | O(α(n)) amortised      |
+
+**α(n)** is the inverse Ackermann function. It grows so slowly that it is at most 4 for any input size you will ever see. So in practice, each operation is constant time.
+
+## Implementation
 
 ```java
-class DSU {
-    int[] parent, rank;
-    int components;     // running count of groups
+// Union-Find with path compression and union by size
+class UnionFind {
+    private final int[] parent, size;
+    private int groups;
 
-    DSU(int n) {
+    UnionFind(int n) {
         parent = new int[n];
-        rank = new int[n];
-        components = n;
-        for (int i = 0; i < n; i++) parent[i] = i;     // each element is its own root
+        size = new int[n];
+        groups = n;
+        for (int i = 0; i < n; i++) { parent[i] = i; size[i] = 1; }
     }
 
     int find(int x) {
-        // Path compression — flatten the tree on the way back up
-        if (parent[x] != x) parent[x] = find(parent[x]);
-        return parent[x];
+        while (parent[x] != x) {
+            parent[x] = parent[parent[x]];   // path halving: skip a level
+            x = parent[x];
+        }
+        return x;
     }
+```
 
-    boolean union(int x, int y) {
-        int rx = find(x), ry = find(y);
-        if (rx == ry) return false;                     // already connected
-        // Union by rank — attach the shorter tree under the taller
-        if (rank[rx] < rank[ry]) parent[rx] = ry;
-        else if (rank[rx] > rank[ry]) parent[ry] = rx;
-        else { parent[ry] = rx; rank[rx]++; }
-        components--;
+```java
+    // Union-Find, part 2: merge and count
+    boolean union(int a, int b) {
+        int ra = find(a), rb = find(b);
+        if (ra == rb) return false;          // already in the same group
+        if (size[ra] < size[rb]) { int t = ra; ra = rb; rb = t; }
+        parent[rb] = ra;                     // attach the smaller tree
+        size[ra] += size[rb];
+        groups--;
         return true;
     }
 
-    boolean connected(int x, int y) { return find(x) == find(y); }
+    int groups() { return groups; }
 }
 ```
 
-## The two optimisations matter
+This `find` uses **path halving**, a loop version of path compression. It gives the same O(α(n)) bound and cannot overflow the stack.
 
-| Variant                    | `find` per call       |
-| -------------------------- | --------------------- |
-| Naive                      | `O(n)` worst case     |
-| Path compression only      | `O(log n)` amortised  |
-| Union by rank/size only    | `O(log n)` worst case |
-| Both — the modern standard | `O(α(n))` ≈ `O(1)`    |
+## Use cases
 
-`α(n)` is the inverse Ackermann function. It grows so slowly that for any practical `n` (up to `2^65536`), `α(n) ≤ 4`. For algorithm analysis purposes, treat union-find operations as constant-time.
-
-## Path compression in action
-
-After `find(4)` on the tree above with path compression:
-
-```mermaid
-flowchart TD
-  R1((1)) --> R1
-  A((2)) --> R1
-  B((3)) --> R1
-  C((4)) --> R1
-```
-
-Element 4 now points directly to root 1. Future `find(4)` calls are `O(1)`. Repeated finds amortise to constant time.
-
-## Use case 1 — Kruskal's MST
-
-Sort edges by weight, take each if it does not form a cycle (cycle ↔ both endpoints already in the same group).
+### Count connected components
 
 ```java
-int kruskal(int n, int[][] edges) {       // edges = [u, v, weight]
-    Arrays.sort(edges, (a, b) -> a[2] - b[2]);
-    DSU dsu = new DSU(n);
-    int total = 0, taken = 0;
-    for (int[] e : edges) {
-        if (dsu.union(e[0], e[1])) {
-            total += e[2];
-            if (++taken == n - 1) break;
-        }
-    }
-    return taken == n - 1 ? total : -1;   // -1 if graph is disconnected
-}
-```
-
-## Use case 2 — counting connected components in a streaming graph
-
-```java
+// Number of connected components in an undirected graph
 int countComponents(int n, int[][] edges) {
-    DSU dsu = new DSU(n);
-    for (int[] e : edges) dsu.union(e[0], e[1]);
-    return dsu.components;
+    UnionFind uf = new UnionFind(n);
+    for (int[] e : edges) uf.union(e[0], e[1]);
+    return uf.groups();
 }
 ```
 
-DSU shines here: edges arrive online, total cost is `O(E α(V))`. Rebuilding via BFS each query would be `O(V + E)` per query.
+This is O(E × α(n)). It also works when edges arrive one at a time, which BFS cannot handle without starting again.
 
-## Use case 3 — accounts merge
+### Redundant connection
 
-Each user has multiple email accounts. Merge accounts that share any email.
+**Problem:** a tree got one extra edge, which made a cycle. Find that edge.
 
 ```java
-List<List<String>> accountsMerge(List<List<String>> accounts) {
-    int n = accounts.size();
-    DSU dsu = new DSU(n);
-    Map<String, Integer> emailToIndex = new HashMap<>();
-    for (int i = 0; i < n; i++) {
-        for (int j = 1; j < accounts.get(i).size(); j++) {
-            String email = accounts.get(i).get(j);
-            if (emailToIndex.containsKey(email)) {
-                dsu.union(i, emailToIndex.get(email));
-            } else {
-                emailToIndex.put(email, i);
-            }
-        }
+// The first edge whose ends are already connected closes a cycle
+int[] findRedundantConnection(int[][] edges) {
+    UnionFind uf = new UnionFind(edges.length + 1);
+    for (int[] e : edges) {
+        if (!uf.union(e[0], e[1])) return e;
     }
-    Map<Integer, TreeSet<String>> grouped = new HashMap<>();
-    for (var entry : emailToIndex.entrySet()) {
-        int root = dsu.find(entry.getValue());
-        grouped.computeIfAbsent(root, k -> new TreeSet<>()).add(entry.getKey());
-    }
-    // ...build the result with names and sorted emails
-    return new ArrayList<>();  // shape elided for brevity
+    return new int[0];
 }
 ```
 
-The DSU lets the merging be **transitive across accounts** without explicitly traversing.
+### Kruskal's minimum spanning tree
+
+Sort the edges by weight. Take each edge unless its ends are already connected, because then it would make a cycle. The graphs page has the full code.
+
+### Accounts merge
+
+**Problem:** each account has a name and some emails. Accounts that share any email belong to the same person.
+
+1. Give each account an index, and make one group per account.
+2. Keep a map from each email to the first account that had it.
+3. When an email is seen again, union the two accounts.
+4. Finally, group all emails by the root of their account, and sort each group.
+
+The union step handles chains for you. If A shares an email with B, and B with C, then A and C end up in one group.
+
+### Grids
+
+Number each cell as `row * cols + col`. Union each land cell with its land neighbours. This helps for "number of islands II". There, land is added one cell at a time, and you report the island count each time.
 
 ## Variants
 
-- **Weighted union-find** — track a `weight[i]` representing offset from the root. Used in problems like "is `a` exactly `k` more than `b`?" (e.g. Leetcode 399 evaluate division).
-- **Rollback union-find** — store every union in a stack. Useful for offline algorithms that need to undo. Cannot use path compression in this variant; it breaks rollback.
-- **Persistent union-find** — keep snapshots so old states are queryable. Used in offline range queries.
+- **Weighted union-find:** each item also stores a value relative to its parent, like a ratio or a distance. "Evaluate division" uses this to answer `a / c` from `a / b` and `b / c`.
+- **Union-find with rollback:** keep a stack of unions so you can undo them. Path compression must be turned off, because it changes the tree in ways you cannot undo.
 
 ## Common mistakes
 
-- **Forgetting path compression**. Tree degenerates into a linked list under adversarial unions; `find` becomes `O(n)`.
-- **Forgetting union by rank**. Without it, naive union always attaches one tree to the other and re-creates the linked-list problem.
-- **Decrementing component count on already-connected pairs**. Only decrement when the union actually merged two distinct groups (return value of `union`).
-- **Modifying the parent during `find` while iterating elsewhere**. Path compression mutates state on read. If you depend on parent layout for ordering or display, take a snapshot first.
+- **Comparing items instead of roots.** `parent[a] == parent[b]` is not the same as `find(a) == find(b)`.
+- **Leaving out both optimisations.** The trees can become long chains, and `find` becomes O(n).
+- **Decreasing the group count on every union call.** Decrease it only when two different groups were merged.
+- **Recursive `find` on huge inputs.** Before compression, the chain can be deep. Use the loop version.
+- **Using union-find when you need to split groups.** It only merges. Rebuild, or use another structure.
+- **Wrong size for 1-based input.** If items are numbered from 1 to n, create `n + 1` slots.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: When would you reach for DSU instead of BFS or DFS?_
-A: When the question is "are these connected?" answered repeatedly online, or when edges arrive over time, or when you build MST. BFS each time costs `O(V + E)` per query; DSU costs `O(α(n))` per query after `O(E α(V))` setup.
+_Q: When would you use union-find instead of BFS or DFS?_
+A: I use union-find when edges arrive over time and I must answer "are these connected?" after each one. BFS would have to run again for each question. Union-find answers each one in almost constant time. I also use it for Kruskal's algorithm and for finding the edge that creates a cycle.
 
-_Q: Why is the inverse Ackermann complexity essentially constant?_
-A: For any input size that fits in the universe (up to `2^65536` and beyond), `α(n) ≤ 4`. The function grows so slowly that no practical workload distinguishes it from a constant. This is why textbooks treat DSU as `O(1)` amortised.
+_Q: What do path compression and union by rank do?_
+A: Path compression points every node on a `find` path directly at the root, so the next lookup is short. Union by rank or size attaches the smaller tree under the bigger one, so trees stay shallow. Each one alone gives O(log n). Together they give O(α(n)), which is effectively constant.
 
-_Q: Walk me through "redundant connection."_
-A: Iterate edges of an undirected graph. For each `(u, v)`, if they are already connected, this edge is the redundant one — return it. Otherwise, union them. The first edge that fails to union is your answer.
+_Q: What is the inverse Ackermann function, in simple terms?_
+A: It is a function that grows extremely slowly. For any input that could exist in a real computer, its value is at most 4. So the bound O(α(n)) means each union-find operation is constant time in practice. I mention that it is an amortised bound, averaged over many operations.
 
-_Q: How do you make union-find handle weighted edges with offsets?_
-A: Augment with a `weight[]` array. During `find`, accumulate the offset along the path. During `union`, use the existing offsets of both roots to compute the parent's new weight that satisfies the constraint. The math takes care; the structure is a 2-line addition to the standard DSU.
+_Q: How do you find the redundant edge in a graph that was a tree?_
+A: I process the edges in order and union their two ends. If an edge's ends already have the same root, they were connected before this edge, so the edge closes a cycle. I return that edge. This is O(E × α(n)) time.
 
-_Q: Can DSU support delete or split?_
-A: No, not efficiently. The data structure is one-way: merge only. For workloads that need split, use link-cut trees or segment trees with offline processing. In practice this almost never matters — most problems are merge-only.
+_Q: How would you solve accounts merge?_
+A: I create one group per account and keep a map from email to the first account index that had it. When I see an email again, I union the two accounts. At the end, I group emails by the root account and sort them. Union-find handles chains of shared emails without any graph traversal.
+
+_Q: Can union-find split a group again?_
+A: Not efficiently. It is designed for merging only. If I only need to undo recent merges, I can keep a stack of changes and turn off path compression. For general splits, I would use a different structure or process the operations in reverse order as merges.
+
+## Words to know
+
+| Term                   | Meaning                                                       |
+| ---------------------- | ------------------------------------------------------------- |
+| Union-Find (DSU)       | A structure that merges groups and finds an item's group.     |
+| Root                   | The item that represents a whole group.                       |
+| `find`                 | Follow parents to the root.                                   |
+| `union`                | Merge two groups by linking their roots.                      |
+| Path compression       | Pointing nodes straight at the root during `find`.            |
+| Path halving           | A loop form of path compression that skips every other level. |
+| Union by rank or size  | Attaching the smaller tree under the bigger one.              |
+| Inverse Ackermann α(n) | A function so slow-growing that it is at most 4 in practice.  |
+| Amortised              | Averaged over a long sequence of operations.                  |
+| Connected component    | A group of nodes that can all reach each other.               |
