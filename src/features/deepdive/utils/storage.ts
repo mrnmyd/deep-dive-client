@@ -1,4 +1,6 @@
+import { pauseSession } from '@/features/deepdive/utils/session'
 import type {
+  ActiveSession,
   BackupConfig,
   DailyLogEntry,
   Settings,
@@ -105,16 +107,35 @@ export const getDeepDiveBackup = (): DeepDiveBackup => {
   }
 }
 
+/** A running timer in a backup is stored paused, at its last activity or the export time. */
+const pausedSession = (value: unknown, exportedAt: string): unknown => {
+  const session = value as ActiveSession | null
+  if (!session || typeof session !== 'object' || session.resumedAt === null) return value
+  const exported = Date.parse(exportedAt)
+  const at = session.lastActivityAt ?? (Number.isFinite(exported) ? exported : session.resumedAt)
+  return pauseSession(session, Math.max(session.resumedAt, at))
+}
+
+/**
+ * Import replaces every DeepDive key: keys missing from the file are
+ * cleared, not kept. The backup folder settings belong to this browser
+ * and stay as they are.
+ */
 export const restoreDeepDiveBackup = (backup: DeepDiveBackup) => {
-  Object.entries(backup.data).forEach(([key, value]) => {
-    if (
-      Object.values(STORAGE_KEYS).includes(key as (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS])
-    ) {
-      writeStorage(key, value)
+  Object.values(STORAGE_KEYS).forEach((key) => {
+    if (key === STORAGE_KEYS.backupConfig || key === STORAGE_KEYS.schemaVersion) return
+    if (key in backup.data) {
+      const value =
+        key === STORAGE_KEYS.activeSession
+          ? pausedSession(backup.data[key], backup.exportedAt)
+          : backup.data[key]
+      window.localStorage.setItem(key, JSON.stringify(value))
+    } else {
+      window.localStorage.removeItem(key)
     }
   })
-
-  writeStorage(STORAGE_KEYS.schemaVersion, SCHEMA_VERSION)
+  window.localStorage.setItem(STORAGE_KEYS.schemaVersion, JSON.stringify(SCHEMA_VERSION))
+  window.dispatchEvent(new CustomEvent('deepdive-storage', { detail: { key: 'all' } }))
 }
 
 export const resetDeepDiveStorage = () => {
