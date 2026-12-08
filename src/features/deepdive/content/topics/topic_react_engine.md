@@ -1,188 +1,221 @@
 # React engine: Virtual DOM, reconciliation, Fiber, lanes, concurrency, hydration
 
-React's job is to keep the UI in sync with state. The interesting question is **how**: when does a component render, how does React decide what changed, when does the user actually see the result. Senior interviews probe these mental models because every performance bug and hydration mismatch traces back to them.
+## In one line
 
-## What "render" means in React
+This is how React turns state changes into DOM updates. It renders, compares the result with the last one, and changes only what is different. It can also pause less important work to keep the page responsive.
+
+## Why interviewers ask this
+
+- Performance problems and hydration errors make sense only when you know how React renders and commits.
+- Interviewers use questions about keys, Fiber and transitions to separate people who use React from people who understand it.
+- React 19 and Server Components changed how apps load data and HTML. Senior candidates are expected to explain the new model.
+
+## Render and commit
 
 ```mermaid
 flowchart LR
-  StateChange["State change (setState, props change)"] --> Render["Render: call component function → produce element tree"]
-  Render --> Reconcile["Reconcile: diff against previous tree"]
-  Reconcile --> Commit["Commit: apply changes to the DOM"]
+  Trigger["State or props change"] --> Render["Render: call components, get a new tree"]
+  Render --> Diff["Reconcile: compare with the previous tree"]
+  Diff --> Commit["Commit: change the real DOM"]
   Commit --> Paint["Browser paints"]
+  Paint --> Effects["Effects run"]
 ```
 
-A React render is **just calling the component function**. It does not touch the DOM. It produces a new element tree (the "Virtual DOM"). React then **reconciles** — diffs against the previous tree — and **commits** only the actual changes to the real DOM.
-
-The phases:
-
-1. **Render phase** — pure, can be paused, restarted, abandoned. Your component code runs here.
-2. **Commit phase** — synchronous, runs DOM mutations and effects. Cannot be interrupted.
-
-This separation is the foundation for concurrent rendering. The render phase is **idempotent** because React may run it many times for the same update.
+- **Render** means React calls your component functions. They return a description of the UI. Nothing on the screen changes yet.
+- **Commit** means React applies the differences to the real DOM. This step is short, and it cannot be paused.
+- The render phase can run more than once for one update, or be thrown away. So render code must be **pure**: no API calls, no timers, no changes to outside variables.
 
 ## The Virtual DOM and reconciliation
 
-The Virtual DOM is **just a tree of plain JavaScript objects** describing what the UI should look like.
+The **Virtual DOM** is a tree of plain JavaScript objects that describes the UI. Creating and comparing these objects is cheap. Changing the real DOM is expensive.
 
 ```jsx
-<div className="box">
-  <span>hi</span>
-</div>
-
-// becomes
-
-{
-  type: 'div',
-  props: { className: 'box' },
-  children: [
-    { type: 'span', props: {}, children: ['hi'] }
-  ]
-}
+// JSX is only a description of the UI, turned into plain objects
+<button className="primary">Save</button>
+// becomes roughly: { type: 'button', props: { className: 'primary', children: 'Save' } }
 ```
 
-When state changes, React calls the component again, gets a new tree, and diffs. The diffing rules are simple but important:
+**Reconciliation** is the comparison between the new tree and the previous one. React uses simple rules, so it can compare trees quickly:
 
-| Old type → New type      | What React does                               |
-| ------------------------ | --------------------------------------------- |
-| Same component type      | Update props, reuse instance, run hooks again |
-| Different component type | Unmount old, mount new (state lost)           |
-| Same DOM tag             | Update attributes, recurse on children        |
-| Different DOM tag        | Tear down subtree, rebuild                    |
+| Change between renders          | What React does                                          |
+| ------------------------------- | -------------------------------------------------------- |
+| Same component type, same place | Keeps the component and its state, updates the props     |
+| Different component type        | Removes the old one (state is lost), creates the new one |
+| Same DOM tag                    | Keeps the element, updates only changed attributes       |
+| Different DOM tag               | Removes the whole subtree and builds a new one           |
 
-## Keys — identity, not order
+## Keys
+
+In a list, React uses the **key** to match each item with its previous version.
 
 ```mermaid
 flowchart LR
-  subgraph "Without keys (or with index keys)"
-    A1["[Item 0, Item 1, Item 2]"] --> B1["Reorder to [Item 2, Item 0, Item 1]"]
-    B1 --> C1["React: 'item at position 0 still there, props changed'<br/>State stays at position, not at item"]
+  subgraph "Index as key"
+    A1["0: Anna, 1: Bob"] --> A2["add Zoe at the top"]
+    A2 --> A3["0: Zoe gets Anna's input state"]
   end
-  subgraph "With stable keys"
-    A2["[a, b, c]"] --> B2["Reorder to [c, a, b]"]
-    B2 --> C2["React: 'a moved to position 1, c moved to position 0'<br/>State follows the item"]
+  subgraph "Stable id as key"
+    B1["a: Anna, b: Bob"] --> B2["add Zoe at the top"]
+    B2 --> B3["each row keeps its own state"]
   end
 ```
 
-The lesson: **keys must be stable identifiers tied to the data, not array index**. Use `array.map((item) => <Row key={item.id} item={item} />)`, not `<Row key={index} />`.
+- Use a stable id from the data: `items.map((item) => <Row key={item.id} item={item} />)`.
+- With the array index as the key, state stays at the **position**, not with the item. When the list is sorted, filtered or gets a new first item, rows show the wrong input values.
+- A key also resets a component: change the `key`, and React creates a fresh component with fresh state.
 
-When does the bug bite? When the list **reorders** (sort, filter, drag-and-drop). With index keys, the form input state stays at index 0 even though item 0 is now a different row. Classic invisible bug — looks correct on first render, breaks on user interaction.
+## Fiber and lanes
 
-## Fiber and lanes — the engine that powers concurrency
+Before React 16, React compared the whole tree in one long, recursive call. It could not stop in the middle, so a big update froze the page.
 
-Before React 16, reconciliation was a single recursive function. Once started, it had to finish — no way to pause for a higher-priority update. The browser stalled on big trees.
+**Fiber** is the engine that replaced it. Each component in the tree is a **fiber**. A fiber is a small unit of work, with links to its parent, child and sibling.
 
-**Fiber** is a linked-list representation of the component tree where each node ("fiber") is a unit of work. React processes fibers in a loop that **yields to the browser** when needed and resumes later.
+- React works through the fibers in a loop. It can **pause** between fibers, let the browser handle input, and continue later.
+- It can also **throw away** unfinished work if a more important update arrives.
 
-```mermaid
-flowchart LR
-  Root["Root fiber"] --> A["App fiber"]
-  A --> Header["Header fiber"]
-  A --> Main["Main fiber"]
-  Main --> List["List fiber"]
-  List --> R1["Row fiber"]
-  List --> R2["Row fiber"]
-  List --> R3["Row fiber"]
-```
+**Lanes** are React's priority levels.
 
-Each fiber stores:
+| Lane (simplified) | Example update                             | Priority |
+| ----------------- | ------------------------------------------ | -------- |
+| Sync              | A click or a key press                     | Highest  |
+| Default           | Updates from a network response            | Normal   |
+| Transition        | Updates inside `startTransition`           | Low      |
+| Idle              | Work that can wait until nothing else runs | Lowest   |
 
-- The component or DOM type.
-- Current props and state.
-- Pointers to parent, child, sibling.
-- A linked list of pending hooks and updates.
+## Concurrent rendering
 
-**Lanes** are priority buckets. A click is `SyncLane`, a transition is `TransitionLane`, an idle update is `IdleLane`. When a high-priority update arrives mid-render, React abandons the in-flight low-priority work and starts the high-priority one. This is what makes `useTransition` cheap.
+With `createRoot` (React 18 and later), React **can** render in the background. It does this only for updates you mark as non-urgent. Normal updates, like typing in an input, still render right away.
 
-## Concurrent rendering — what changed
+### Transitions
 
-Modern React (18+) renders **concurrently by default** when you opt in via `createRoot`, `useTransition`, `Suspense`, etc. The key invariants this requires from your components:
-
-1. **Components must be pure**. Render can run zero, one, or many times for the same update. No side effects in the render body.
-2. **State updates batched across event boundaries**. `setState` inside `setTimeout`, promises, or async functions are also batched in React 18.
-3. **Effects run after commit**. The DOM is updated; the user sees it; then `useEffect` runs.
-
-Components must therefore avoid:
-
-- Mutating refs during render.
-- Setting state directly during render (without the special "update state during render" pattern, which itself signals refactor needed).
-- Reading the DOM during render.
-- Logging or analytics events during render.
+A **transition** marks an update as non-urgent. If the user types again, React drops the old background render and starts from the new state.
 
 ```jsx
-// BAD — side effect during render, can run many times under concurrent
-function Cart({ items }) {
-  analytics.track('cart_viewed', { count: items.length }) // ← runs every render
-  return <Total items={items} />
-}
+// Typing stays fast. The heavy list updates in the background.
+const [query, setQuery] = useState('')
+const [results, setResults] = useState(allItems)
+const [isPending, startTransition] = useTransition()
 
-// GOOD — side effect in effect, runs once per commit
-function Cart({ items }) {
-  useEffect(() => {
-    analytics.track('cart_viewed', { count: items.length })
-  }, [items.length])
-  return <Total items={items} />
+function handleChange(e) {
+  setQuery(e.target.value) // urgent: the input updates right away
+  startTransition(() => {
+    setResults(filterItems(e.target.value)) // non-urgent
+  })
 }
 ```
 
-## Hydration — bridging server-rendered HTML
+- In React 19, `startTransition` also accepts an **async** function. This is called an **Action**. React tracks the pending state for you while the request runs.
+- `useDeferredValue(value)` gives a copy of a value that can lag behind during heavy renders. Use it when you do not control the code that sets the value.
 
-Server-rendered React produces HTML. Hydration is the process where React **attaches event listeners and sets up state** without rebuilding the DOM. The HTML is already there; React just takes ownership.
+### Batching
+
+Since React 18, all state updates in the same event are **batched** into one render. This also works inside `setTimeout`, promises and native event handlers.
+
+## Server rendering and hydration
+
+With **server-side rendering (SSR)**, the server sends ready HTML. The user sees content before the JavaScript loads. Then **hydration** attaches React to that HTML: React adds event handlers and takes over, without rebuilding the DOM.
 
 ```mermaid
 sequenceDiagram
     participant Server
     participant Browser
-    Server->>Browser: 1. HTML (visually complete page)
-    Browser->>Browser: 2. Browser paints HTML — user sees content
-    Server->>Browser: 3. JS bundle
-    Browser->>Browser: 4. React hydrates: attach listeners, set up state
-    Browser->>Browser: 5. Page interactive
+    Server->>Browser: HTML for the page
+    Browser->>Browser: Shows the content
+    Server->>Browser: JavaScript bundle
+    Browser->>Browser: React hydrates and the page becomes interactive
 ```
 
-**Hydration mismatches** happen when the client renders different output than the server. Common causes:
+- **Streaming SSR** sends HTML in pieces. `<Suspense>` boundaries mark the pieces, so slow parts do not block the rest of the page.
+- **Selective hydration** hydrates the part the user clicks first.
 
-- `Date.now()` or `Math.random()` during render — different values on server and client.
-- Browser-only APIs read during render (`window.innerWidth`).
-- Locale-dependent formatting differing between server timezone and browser.
-- Conditional rendering on `typeof window !== 'undefined'`.
+### Hydration mismatches
 
-Fix: use `useEffect` for code that must run only on the client, or `useSyncExternalStore` for external stores. React 18+ recovers from mismatches by re-rendering the affected subtree but logs a warning.
+A **hydration mismatch** happens when the first client render produces different HTML than the server did.
 
-## Selective hydration and Suspense
+Common causes:
 
-React 18 hydrates eagerly but **prioritises whatever the user interacts with first**. If a user clicks before hydration finishes, React drops the in-flight work and hydrates that subtree first.
+- `Date.now()`, `Math.random()` or the user's time zone during render.
+- Reading `window` or `localStorage` during render.
+- Invalid HTML, like a `<div>` inside a `<p>`, which the browser fixes in its own way.
 
-`<Suspense>` boundaries become **hydration boundaries** — the parent can hydrate while the child is still loading data. This is the foundation of streaming SSR.
+In React 19, a mismatch is reported as **one error with a diff** of the different content. React then re-renders that part on the client, up to the nearest `<Suspense>` boundary. So you lose the SSR benefit there.
+
+Fix it by keeping the first render the same on both sides, and moving browser-only values into an effect.
+
+## Server Components
+
+**React Server Components (RSC)** are components that run **only on the server** (or at build time). They became stable in React 19. You use them through a framework, such as Next.js.
+
+| Type                              | Runs on                  | Can use                                      | Sends JavaScript to the browser? |
+| --------------------------------- | ------------------------ | -------------------------------------------- | -------------------------------- |
+| Server Component (default)        | Server                   | `async`/`await`, database, secrets, files    | No                               |
+| Client Component (`'use client'`) | Server (SSR) and browser | State, effects, event handlers, browser APIs | Yes                              |
+
+- Server Components can be `async` and load data directly, without an API layer in between.
+- Their code is never sent to the browser, so the JavaScript bundle is smaller.
+- They cannot use state, effects or event handlers. For interactive parts, you import a Client Component.
+- **Server Functions** (`'use server'`) are server functions that the client can call, for example from a form.
+- RSC is not the same as SSR. SSR turns components into HTML. RSC decides **where** a component runs.
+
+## Activity
+
+**`<Activity>`** (React 19.2) hides a part of the UI while keeping its state. When you show it again, the user finds it as they left it.
+
+```jsx
+// The hidden tab keeps its state, and its effects are cleaned up while hidden
+<Activity mode={tab === 'details' ? 'visible' : 'hidden'}>
+  <DetailsTab />
+</Activity>
+```
 
 ## Common mistakes
 
-- **Mutating state directly**. `state.items.push(x); setState(state)` — React's diffing relies on referential changes. Always create a new object/array.
-- **Using array index as key for reorderable lists**. Component state moves to wrong items.
-- **Calling `setState` during render outside the supported pattern**. Infinite render loop.
-- **Reading from refs to avoid re-render but expecting reactive behavior**. Refs are escape hatches; reading them does not subscribe to changes.
-- **Long-running synchronous work inside the render body**. Blocks the UI even with concurrent React. Move expensive computation to a worker or memoize.
-- **Effects that fight each other**. Two effects update overlapping state and trigger each other on every render. Refactor.
+- **Side effects in the render body.** Render can run many times, so logs, API calls and mutations happen more than once. Put them in event handlers or effects.
+- **Using the index as a key in lists that change order.** State moves to the wrong rows.
+- **Changing state directly**, like `items.push(x)`. React compares references, so it does not see the change.
+- **Defining a component inside another component.** It is a new type on every render, so React destroys and recreates it, and its state is lost.
+- **Expecting a transition to make slow code fast.** It keeps the page responsive, but the work still takes the same time.
+- **Browser-only values in the first render with SSR.** This causes hydration mismatches.
+- **Confusing Server Components with SSR.** They solve different problems and work together.
 
-## Interview answers
+## How to answer in the interview
 
-_Q: What does the Virtual DOM actually do?_
-A: It is a JavaScript representation of the UI that is cheap to create and diff. React compares new and previous trees, then patches only the differences to the real DOM. The win is that batching multiple state changes into one DOM update is cheaper than naive direct DOM manipulation, and the diff is in JavaScript memory.
+_Q: What happens when you call `setState`?_
+A: React schedules a new render for that component. In the render phase, it calls the component and its children to get a new tree. Then it compares the new tree with the previous one and commits only the differences to the DOM. After the browser paints, the effects run.
 
-_Q: When would you not use a list key?_
-A: Always use a key for lists. The question is what to use. For static lists that never reorder or filter, the index works (and React even allows it). For anything dynamic — sortable, filterable, draggable — you need a stable id from the data itself.
+_Q: Why do keys matter in lists?_
+A: React uses the key to match each list item with its previous version. With a stable id, an item keeps its state when the list is sorted or filtered. With the index as key, state stays at the position, so an input can show the value from a different row. I use the id from the data, and I also change a key on purpose when I want to reset a component.
 
-_Q: How does Fiber differ from the pre-Fiber reconciler?_
-A: Pre-Fiber was recursive and synchronous: once it started reconciling a tree, it could not pause. Fiber represents the tree as a linked list of work units; React processes them in a loop that yields to the browser. This enables priority-based scheduling, time-slicing, and concurrent rendering.
+_Q: What is Fiber, and what problem does it solve?_
+A: Fiber is the React engine since React 16. Each component is a unit of work, and React works through them in a loop that can pause. Before Fiber, a big update ran in one go and froze the page. With Fiber, React can stop, handle a click, and continue or drop the old work.
 
-_Q: Why must components be pure under concurrent rendering?_
-A: React may render the same component multiple times for the same update — to evaluate priorities, time-slice, or recover from concurrent state changes. Side effects in the render body (logging, mutations, network calls) can run zero, one, or many times. Putting them in `useEffect` makes them run exactly once per commit.
+_Q: How does `useTransition` help, and does it make the work faster?_
+A: `useTransition` marks a state update as non-urgent, so React renders it in the background. Urgent updates, like typing, interrupt it, so the input stays fast. It does not make the work itself faster, it only keeps the page responsive. In React 19, I can also pass an async function, and React tracks the pending state of that Action for me.
 
-_Q: What causes a hydration mismatch?_
-A: The component renders different output on the server and the client. Common culprits: time-based values, browser-only API reads, locale formatting, feature flags, or A/B test branches deciding before client-side data is available. Fix: keep the first render identical on both sides, run differences in `useEffect`, or use `useSyncExternalStore`.
+_Q: What causes a hydration mismatch, and how do you fix it?_
+A: It happens when the first client render produces different HTML than the server did. Typical causes are dates, random values, the user's time zone, or reading `window` during render. React 19 reports one error with a diff and re-renders that part on the client, so we lose the SSR benefit there. I fix it by keeping the first render the same on both sides and moving browser-only values into an effect.
 
-_Q: Why does React batch state updates?_
-A: To avoid wasted work. Three `setState` calls in one event handler should produce one render, not three. React 18 extends batching to async contexts (timeouts, promises). The result is fewer renders, fewer reconciliations, fewer DOM commits.
+_Q: What are React Server Components, and how are they different from SSR?_
+A: Server Components run only on the server, so they can read the database directly and send no JavaScript to the browser. SSR is different, because it turns components into HTML for the first load, and those components still hydrate in the browser. In an RSC app, most components are Server Components, and I mark interactive ones with `'use client'`. The trade-off is that Server Components cannot use state or effects.
 
-_Q: How does `useTransition` differ from `useDeferredValue`?_
-A: `useTransition` wraps state updates and tells React they are low priority — urgent updates (clicks, typing) can interrupt them. `useDeferredValue` wraps a value (often a prop) and returns a delayed copy that lags behind during heavy renders. Use `useTransition` when you trigger the work; use `useDeferredValue` when the work is downstream and you cannot wrap the trigger.
+_Q: Why must components be pure?_
+A: React may call a component many times for one update, or throw a render away. If the render body has side effects, like an API call or a log, they can run zero, one or many times. Pure components make concurrent rendering, Strict Mode and the React Compiler safe. So I keep side effects in event handlers and effects.
+
+## Words to know
+
+| Term               | Meaning                                                           |
+| ------------------ | ----------------------------------------------------------------- |
+| Virtual DOM        | A tree of JavaScript objects that describes the UI.               |
+| Reconciliation     | Comparing the new tree with the old one to find the changes.      |
+| Render phase       | React calls components to get the new tree. Can pause or restart. |
+| Commit phase       | React applies the changes to the real DOM. Cannot pause.          |
+| Fiber              | One unit of work for one component in React's engine.             |
+| Lane               | A priority level for an update.                                   |
+| Transition         | An update marked as non-urgent.                                   |
+| Action             | An async function run inside a transition (React 19).             |
+| Hydration          | Attaching React to HTML that the server already rendered.         |
+| Hydration mismatch | The client's first render does not match the server's HTML.       |
+| Server Component   | A component that runs only on the server and sends no JavaScript. |
+| Client Component   | A component marked `'use client'`. It can use state and effects.  |
+| Latency            | How long it takes from an action to the visible result.           |
+| Trade-off          | What you gain and what you give up with a choice.                 |
