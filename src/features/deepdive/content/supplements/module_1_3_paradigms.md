@@ -1,21 +1,23 @@
 # Algorithm Paradigms — supplement
 
-## Common pitfalls
+## Common mistakes across this module
 
-- Off-by-one in DP indices. Use `[i]` for prefix-of-length-i and shift array access by one.
-- Backtracking without pruning timing-out. Validate constraints before recursing.
-- Binary search infinite loops from `lo = mid` instead of `lo = mid + 1`. Pick a template and stick to it.
-- Quick sort worst case from sorted input. Always randomise the pivot or use median-of-three.
+- **Off-by-one errors in DP tables.** With a table of size `n + 1`, row `i` means "the first `i` items", so it reads item `i - 1`.
+- **Backtracking without pruning.** Check constraints before you recurse, not at the leaf.
+- **Infinite binary search loops.** With `lo < hi` and `hi = mid`, the other side must be `lo = mid + 1`.
+- **Quick sort on sorted input with a fixed pivot.** It becomes O(n²). Use a random pivot.
+- **Greedy without a reason.** Test it on a small tricky input first. One counterexample means DP.
 
----
+## Interview questions across this module
 
-## Interview answers
+_Q: How do you choose between backtracking, greedy and dynamic programming?_
+A: If I need all solutions, or any valid one, I use backtracking with pruning. If I need the best answer and a local choice can be proven safe, I use greedy. If the best answer depends on choices that lead to repeated sub-problems, I use DP. I often start from the plain recursion and see which of these it turns into.
 
 _Q: How do you decide between top-down and bottom-up DP?_
-A: Top-down is faster to write and natural when the state graph is sparse (you only visit reachable states). Bottom-up wins on cache locality and avoids recursion overhead — important when `n` is large or stack depth matters. Both have the same time complexity.
+A: Top-down is quick to write from the recursion, and it only computes the states it needs. Bottom-up has no recursion, so it cannot overflow the stack, and it makes it easy to keep only one row. Both have the same Big-O. I often find the recurrence top-down, then switch to bottom-up for large inputs.
 
-_Q: How would you reduce knapsack from `O(nW)` space to `O(W)`?_
-A: Iterate items in the outer loop and capacity from `W` down to `w[i]` in the inner loop. Iterating capacity in reverse means `dp[c - w[i]]` still refers to the previous row's value, which is what 0/1 knapsack requires.
+_Q: How do you reduce 0/1 knapsack from O(n × W) memory to O(W)?_
+A: I keep one row indexed by capacity, and loop over items on the outside. For each item, I loop capacity from `W` down to the item's weight. Going downward means `dp[c - w]` still holds the value from before this item. So each item is used at most once.
 
-_Q: When does greedy beat DP?_
-A: When the exchange argument holds — any optimal solution can be locally transformed into the greedy one without loss. Greedy is `O(n log n)` typically (sorting + scan); DP is at least quadratic. If you can prove the greedy choice is safe, prefer it.
+_Q: When is greedy better than DP?_
+A: When I can show, with an exchange argument, that the greedy choice is always part of some best answer. Then greedy gives the same result with much less work, usually a sort plus one scan. Interval scheduling by earliest end time is an example. If I cannot show this, I test tricky inputs or use DP.

@@ -1,24 +1,23 @@
 # Advanced Java — supplement
 
-## Common pitfalls
+## Common mistakes across this module
 
-- Catching `InterruptedException` and ignoring it. At minimum, restore the flag with `Thread.currentThread().interrupt()`.
-- Using `==` instead of `equals` on `Long`, `Integer` etc. above the cache range (-128 to 127). Always use `equals` for boxed numbers.
-- Forgetting to close resources. Use try-with-resources for `AutoCloseable`.
-- Mutating shared `HashMap` from multiple threads. Replace with `ConcurrentHashMap`.
+- **Swallowing `InterruptedException`.** At least restore the flag with `Thread.currentThread().interrupt()`.
+- **Comparing boxed numbers with `==`.** `Integer` values from -128 to 127 are cached, so `==` seems to work, then fails for larger values. Use `equals`.
+- **Not closing resources.** Use try-with-resources for anything `AutoCloseable`.
+- **Sharing a `HashMap` between threads.** Use `ConcurrentHashMap`, or do not share it.
+- **Using virtual threads for CPU-heavy work.** They help with waiting, not with computing.
 
----
+## Interview questions across this module
 
-## Interview answers
+_Q: What is the difference between `synchronized` and `ReentrantLock`?_
+A: `synchronized` is simpler, and the lock is always released when the block ends, even on an exception. `ReentrantLock` adds `tryLock` with a timeout, interruptible waiting, an optional fair mode and several `Condition` objects. It must be unlocked in a `finally` block. I use `synchronized` by default and switch to `ReentrantLock` when I need one of those features.
 
-_Q: Difference between `synchronized` and `ReentrantLock`?_
-A: `synchronized` is simpler, automatically released on exception, and supports condition variables only via `wait/notify` on the lock object. `ReentrantLock` adds try-lock with timeout, interruptible acquisition, fairness, multiple `Condition` instances, and explicit lock/unlock. Use `synchronized` by default; switch when you need its specific features.
+_Q: How does `ConcurrentHashMap` avoid a global lock?_
+A: An insert into an empty bucket uses a compare-and-swap (CAS) instead of a lock. A write to a non-empty bucket locks only that bucket's first node. Reads take no lock at all. When the table grows, several threads can help move the entries to the new table.
 
-_Q: How does `ConcurrentHashMap` work without a global lock?_
-A: It splits writes per-bucket. An empty bucket gets a CAS install. A non-empty bucket synchronises on the head node so only one writer touches that chain at a time. Resizing is collaborative — multiple threads help migrate entries to a new table.
+_Q: When should you use virtual threads?_
+A: For many concurrent tasks that mostly wait, like REST handlers that call a database and other services. A blocked virtual thread does not hold an OS thread, so tens of thousands can run at once. Since Java 24, `synchronized` blocks no longer pin them to their carrier thread. For CPU-heavy work, I still use a small pool of platform threads.
 
-_Q: When would you reach for a virtual thread?_
-A: Blocking IO at high concurrency. A REST handler that calls a database and a third-party API spends most of its time waiting. With virtual threads, the carrier pool stays small and you can run tens of thousands concurrently. Avoid for CPU-bound work — use a small fixed-size platform-thread pool.
-
-_Q: How would you debug a `ThreadLocal` leak?_
-A: Take a heap dump under load. Look for unusually large `Thread[]`-rooted retention paths into the leaking class. The culprit is almost always a thread-pool thread holding a reference set in the prior request that nobody cleared.
+_Q: How would you find a `ThreadLocal` leak?_
+A: I take a heap dump under load and look for large objects kept alive by thread-pool threads. Pool threads live for a long time, so a value set during one request stays until someone removes it. The fix is to call `remove()` in a `finally` block. With Java 25, scoped values are a safer option for passing request data down a call chain.

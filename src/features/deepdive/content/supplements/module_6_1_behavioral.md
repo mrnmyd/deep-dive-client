@@ -1,25 +1,21 @@
 # Behavioral & Communication — supplement
 
-## Closing the loop
+## Closing the interview
 
-Most candidates leave value on the table at the end of an interview by asking generic questions. Better:
+At the end, most candidates ask generic questions. Specific questions give you useful information and show ownership:
 
 - "What is the team's biggest unsolved problem right now?"
-- "If I joined, what would success look like in the first 90 days?"
-- "How do disagreements get resolved when they cross team boundaries?"
-- "What is something this team does better than other teams you've been on?"
+- "If I joined, what would success look like after 90 days?"
+- "How are disagreements resolved when they cross team boundaries?"
+- "What does this team do better than other teams you have worked with?"
 
-These questions surface useful signal for you and convey ownership.
-
----
-
-## Interview answers
+## Interview questions across this module
 
 _Q: Tell me about a time you disagreed with your manager._
-A: Use the disagree-and-commit framing above. Show that you stated your case with evidence, listened to theirs, and either changed your mind or committed to executing. Always end with what you learned about how to make the disagreement productive next time.
+A: I pick a real case where the stakes were clear. I explain how I made my case with data, and how I listened to their reasons. Then I say what was decided, and that I fully committed to it even if it was not my choice. I end with what I learned about making disagreements useful.
 
-_Q: How do you handle being on-call?_
-A: Ownership starts before the page. I instrument the service so I'm not flying blind. I keep a runbook current. When paged, I stabilise first, communicate to stakeholders second, and write the post-mortem third. The most senior thing I can do on-call is reduce the number of pages future-me has to take.
+_Q: How do you handle being on call?_
+A: I prepare before any page: good dashboards, useful alerts and an up-to-date runbook. When paged, I stabilise the service first, then keep stakeholders informed. Afterwards I help write a blameless postmortem with clear actions. My goal is fewer pages over time, not just faster fixes.
 
-_Q: What is the hardest feedback you've received?_
-A: Choose a real one — a generic answer signals you have not internalised it. Describe the feedback specifically, what surprised you about it, what you tried to change, and what is still hard about it. Honesty about ongoing growth lands better than a tidy resolution.
+_Q: What is the hardest feedback you have received?_
+A: I choose real feedback that was uncomfortable, because a vague answer sounds rehearsed. I describe exactly what was said and why it surprised me. Then I explain what I changed and how I checked that it worked. I also say honestly what I am still working on.
