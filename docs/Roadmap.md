@@ -43,7 +43,7 @@ Questions will be written from these pages, so the pages must be right first (Qu
 
 - [ ] `topic_networking_deep.md` — broken diagram (line ~51: `;` inside a message); TLS 1.3 diagram shows early data after Finished (0-RTT data travels with the ClientHello).
 - [ ] `topic_payments_deep.md` — broken diagram (line ~48: `;` inside a message).
-- [ ] `topic_multithreading.md` — `LinkedBlockingQueue` described as bounded; it is optionally bounded and unbounded by default (contradicts `topic_collections.md`).
+- [x] `topic_multithreading.md` — `LinkedBlockingQueue` described as bounded; it is optionally bounded and unbounded by default (contradicts `topic_collections.md`). _(Fixed in the Backend batch.)_
 - [ ] `topic_caching.md` — "Cache-aside (read-through)" conflates two patterns; split them and explain the difference (Caffeine's `LoadingCache` is read-through).
 - [ ] `topic_ai_engineering.md` — chunker example says "recursive" and "tokens" but slices fixed-size characters.
 - [ ] `topic_star_method.md` — the strong example is ~130 words (~50 seconds spoken), not "110 seconds".
@@ -51,18 +51,48 @@ Questions will be written from these pages, so the pages must be right first (Qu
 
 ### 1B. Out-of-date topics (as of December 2026)
 
-- [ ] **OWASP** (`topic_owasp_top10`) — move from the 2021 list to the 2025 edition.
+- [x] **OWASP** (`topic_owasp_top10`) — move from the 2021 list to the 2025 edition. _(Backend batch.)_
 - [ ] **React** (`topic_react_engine`, `topic_react_hooks`, `topic_state_management`, `topic_react_patterns`) — React 19: Actions, `useActionState`, `useOptimistic`, `use()`, the React Compiler and what it means for `useMemo`/`useCallback`, Server Components at interview depth.
-- [ ] **Java** (`topic_modern_java`, `topic_multithreading`, `topic_jvm`) — Java 25 LTS: structured concurrency, scoped values, virtual-thread pinning changes, current GC defaults.
-- [ ] **Spring** (`topic_core_spring`, `topic_spring_security`, `topic_jpa_transactions`) — Spring Boot 3/4 and Spring Framework 7, `jakarta.*`, Spring Security's current configuration style.
+- [x] **Java** (`topic_modern_java`, `topic_multithreading`, `topic_jvm`) — Java 25 LTS: structured concurrency, scoped values, virtual-thread pinning changes, current GC defaults. _(Backend batch.)_
+- [x] **Spring** (`topic_core_spring`, `topic_spring_security`, `topic_jpa_transactions`) — Spring Boot 3/4 and Spring Framework 7, `jakarta.*`, Spring Security's current configuration style. _(Backend batch.)_
 - [ ] **AI engineering** (`topic_ai_engineering`) — agents and tool use, MCP, evaluation practice, structured outputs; remove hard-coded model prices (they date quickly) in favour of how to reason about cost.
 
-### 1C. Coverage decisions (decide, then do or defer)
+### 1C. Coverage decisions
 
-- [ ] Paper 7 (Systems Fundamentals) has one topic; Papers 5 and 6 have five each, against 15–16 for Papers 1, 2 and 4. Add topics, or accept the imbalance?
-- [ ] The problem bank has 25 problems, all linked to 4 of the 16 DSA topics. Expand to cover trees, graphs, heaps, backtracking, DP, greedy and the rest (about 3–5 per topic)?
+- [x] Paper 7 (Systems Fundamentals) has one topic. **Decided:** it stays at one topic.
+- [x] The problem bank has 25 problems, all linked to 4 DSA topics. **Decided:** add about 40 problems, for DSA tier 1–2 topics only. Done with the DSA batch in 1D.
 
-**Done when:** 1A and 1B are merged, all 193 diagrams parse, and 1C is decided.
+### 1D. New pages and the Content_Style pass
+
+Every page is rewritten to [Content_Style.md](./Content_Style.md) (reference page: `topic_jvm.md`), fixing any errors found on the way. New topics are written in the same style.
+
+New topic pages (9):
+
+- [x] `topic_rest_api_design` (Backend)
+- [x] `topic_spring_boot_practice` (Backend)
+- [ ] `topic_js_core` (Frontend)
+- [ ] `topic_js_async` (Frontend)
+- [ ] `topic_html_css` (Frontend)
+- [ ] `topic_kafka_messaging` (System Design)
+- [ ] `topic_lld_method` (System Design)
+- [ ] `topic_machine_coding` (System Design)
+- [ ] `topic_project_deep_dive` (Senior Skills)
+
+Batches, in path order:
+
+| Batch                                    | Pages                             | Status |
+| ---------------------------------------- | --------------------------------- | ------ |
+| Backend & Java                           | 16 core (14 rewritten, 2 new)     | [x]    |
+| Frontend & React                         | 12 (3 new, React 19 refresh of 9) | [ ]    |
+| System Design                            | 17 core (3 new)                   | [ ]    |
+| Senior Skills                            | 6 (1 new)                         | [ ]    |
+| DevOps/Cloud/AI and Systems Fundamentals | 6                                 | [ ]    |
+| DSA, tiers 1–2                           | 11, plus about 40 new problems    | [ ]    |
+| Optional topics                          | 8                                 | [ ]    |
+
+After each batch: every diagram parses, code fences balance, every page has the five fixed sections, and lint, typecheck and build pass.
+
+**Done when:** 1A, 1B and 1D are merged, every diagram parses, and 1C is decided.
 
 The rest of the pages get an accuracy pass as their banks are drafted (phase 5): writing 20 questions from a page forces a careful read, and any error found is fixed in the page in the same change.
 
@@ -72,7 +102,7 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 
 - [ ] **2.1** Zod schema in `quiz/schema.ts` matching Quiz_Authoring §3–4.
 - [ ] **2.2** `content.test.ts`: schema, file/topic match, ids, answer ranges, `source` slugs against real headings, composition warnings, mermaid parse check, coverage report.
-- [ ] **2.3** Pilot banks (draft → check code → validate → review): `topic_arrays_kadane` (DSA with code), `topic_react_hooks` (frontend, after 1B), `topic_caching` (system design), `topic_star_method` (behavioural).
+- [ ] **2.3** Pilot banks (draft → check code → validate → review): `topic_collections` (Java with code), `topic_react_hooks` (frontend, after 1B), `topic_caching` (system design), `topic_star_method` (behavioural).
 - [ ] **2.4** Review the pilots together and adjust Quiz_Authoring.md (question types, mix, size) before writing more.
 
 **Done when:** four reviewed banks pass validation and the authoring guide reflects what was learned.
@@ -115,17 +145,21 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 
 Each wave: draft → check code → validate → fix page errors found → review → `status: reviewed`.
 
-| Wave | Paper                                                          | Topics | Status |
-| ---- | -------------------------------------------------------------- | ------ | ------ |
-| 1    | 1 · Data Structures & Algorithms                               | 16     | [ ]    |
-| 2    | 2 · Backend & Java                                             | 15     | [ ]    |
-| 3    | 3 · Frontend & React                                           | 9      | [ ]    |
-| 4    | 4 · System Design                                              | 16     | [ ]    |
-| 5    | 5, 6, 7 · DevOps/Cloud/AI, Senior Skills, Systems Fundamentals | 11     | [ ]    |
+Waves follow the path order (Game_Design §8). Optional topics come last.
+
+| Wave | Paper                                    | Topics | Status |
+| ---- | ---------------------------------------- | ------ | ------ |
+| 1    | Backend & Java                           | 16     | [ ]    |
+| 2    | Frontend & React                         | 12     | [ ]    |
+| 3    | System Design                            | 17     | [ ]    |
+| 4    | Senior Skills                            | 6      | [ ]    |
+| 5    | DevOps/Cloud/AI and Systems Fundamentals | 6      | [ ]    |
+| 6    | DSA (tier 1, then tier 2)                | 11     | [ ]    |
+| 7    | Optional topics                          | 8      | [ ]    |
 
 (Pilot topics from 2.3 count toward their waves.)
 
-**Done when:** all 67 banks are `reviewed` and the content test reports no warnings.
+**Done when:** all 76 banks (68 core, 8 optional) are `reviewed` and the content test reports no warnings.
 
 ---
 

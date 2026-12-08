@@ -1,17 +1,20 @@
-import type { Paper } from '@/features/deepdive/types/deepdive.types'
+import type { DsaTier, Paper, Topic, TopicTier } from '@/features/deepdive/types/deepdive.types'
 
 const topic = (
   id: string,
   title: string,
   tags: string[],
   priority: 'high' | 'medium' | 'low' = 'medium',
-  estimatedHours = 2
-) => ({
+  estimatedHours = 2,
+  options: { tier?: TopicTier; dsaTier?: DsaTier } = {}
+): Topic => ({
   id,
   title,
   priority,
   estimatedHours,
   tags,
+  tier: options.tier ?? 'core',
+  ...(options.dsaTier ? { dsaTier: options.dsaTier } : {}),
 })
 
 export const syllabus: Paper[] = [
@@ -19,7 +22,7 @@ export const syllabus: Paper[] = [
     id: 'paper_1_dsa',
     title: 'Data Structures & Algorithms',
     subtitle: 'The Logic Layer',
-    priority: 1,
+    priority: 7,
     color: 'purple',
     modules: [
       {
@@ -31,35 +34,40 @@ export const syllabus: Paper[] = [
             'Arrays: static vs dynamic, Kadane, Boyer-Moore, Dutch National Flag',
             ['arrays', 'kadane', 'sorting'],
             'high',
-            4
+            4,
+            { dsaTier: 1 }
           ),
           topic(
             'topic_strings_algorithms',
             'Strings: KMP, Rabin-Karp, Z-Algorithm, Manacher',
             ['strings', 'pattern-matching'],
             'high',
-            4
+            4,
+            { tier: 'optional' }
           ),
           topic(
             'topic_linked_lists',
             'Linked Lists: singly, doubly, circular, Floyd cycle, LRU cache',
             ['linked-list', 'lru'],
             'medium',
-            3
+            3,
+            { dsaTier: 1 }
           ),
           topic(
             'topic_stacks',
             'Stacks: expression evaluation, monotonic stack, min-stack',
             ['stack', 'monotonic'],
             'high',
-            3
+            3,
+            { dsaTier: 1 }
           ),
           topic(
             'topic_queues',
             'Queues: priority queues, deques, sliding window maximum',
             ['queue', 'deque', 'sliding-window'],
             'high',
-            3
+            3,
+            { dsaTier: 1 }
           ),
         ],
       },
@@ -72,21 +80,24 @@ export const syllabus: Paper[] = [
             'Trees: BFS/DFS, LCA, diameter, BST validation, AVL rotations, Trie',
             ['trees', 'trie', 'bst'],
             'high',
-            5
+            5,
+            { dsaTier: 1 }
           ),
           topic(
             'topic_heaps',
             'Heaps: binary heap, heapify, heap sort, median in a stream',
             ['heap', 'priority-queue'],
             'medium',
-            3
+            3,
+            { dsaTier: 2 }
           ),
           topic(
             'topic_graphs',
             'Graphs: BFS, DFS, cycles, shortest paths, MST, topological sort',
             ['graphs', 'dijkstra', 'mst'],
             'high',
-            6
+            6,
+            { dsaTier: 2 }
           ),
         ],
       },
@@ -99,28 +110,32 @@ export const syllabus: Paper[] = [
             'Searching & Sorting: binary search on answer, quick sort, merge sort',
             ['binary-search', 'sorting'],
             'high',
-            4
+            4,
+            { dsaTier: 1 }
           ),
           topic(
             'topic_backtracking',
             'Backtracking: N-Queens, Sudoku, subset sum, rat in a maze',
             ['backtracking'],
             'medium',
-            4
+            4,
+            { dsaTier: 2 }
           ),
           topic(
             'topic_dynamic_programming',
             'Dynamic Programming: knapsack, LCS, LIS, edit distance, MCM',
             ['dp'],
             'high',
-            6
+            6,
+            { dsaTier: 2 }
           ),
           topic(
             'topic_greedy',
             'Greedy: interval scheduling, Huffman, Jump Game, when greedy is provably correct',
             ['greedy'],
             'high',
-            3
+            3,
+            { dsaTier: 2 }
           ),
         ],
       },
@@ -133,28 +148,32 @@ export const syllabus: Paper[] = [
             'Union-Find / DSU: path compression, union by rank, Kruskal, connectivity',
             ['union-find', 'dsu'],
             'high',
-            3
+            3,
+            { tier: 'optional' }
           ),
           topic(
             'topic_segment_trees',
             'Segment Trees & Fenwick (BIT): range queries, lazy propagation',
             ['segment-tree', 'fenwick'],
             'medium',
-            4
+            4,
+            { tier: 'optional' }
           ),
           topic(
             'topic_bit_manipulation',
             'Bit Manipulation: tricks, XOR patterns, bitmask DP, set operations',
             ['bit-manipulation'],
             'high',
-            3
+            3,
+            { tier: 'optional' }
           ),
           topic(
             'topic_probabilistic_ds',
             'Probabilistic data structures: Bloom filter, Count-Min sketch, HyperLogLog, MinHash, LSH',
             ['bloom-filter', 'probabilistic'],
             'medium',
-            4
+            4,
+            { tier: 'optional' }
           ),
         ],
       },
@@ -164,7 +183,7 @@ export const syllabus: Paper[] = [
     id: 'paper_2_backend_java',
     title: 'Backend & Java Mastery',
     subtitle: 'The Core Layer',
-    priority: 2,
+    priority: 1,
     color: 'teal',
     modules: [
       {
@@ -278,7 +297,8 @@ export const syllabus: Paper[] = [
             'Test doubles, property-based testing, mutation testing',
             ['testing', 'property-based'],
             'medium',
-            3
+            3,
+            { tier: 'optional' }
           ),
           topic(
             'topic_e2e_load',
@@ -322,9 +342,36 @@ export const syllabus: Paper[] = [
     id: 'paper_3_frontend_react',
     title: 'Frontend & React Mastery',
     subtitle: 'The Interface Layer',
-    priority: 3,
+    priority: 2,
     color: 'blue',
     modules: [
+      {
+        id: 'module_3_0_js_web',
+        title: 'JavaScript & Web Fundamentals',
+        topics: [
+          topic(
+            'topic_js_core',
+            'JavaScript core: types, scope, closures, this, prototypes, modules',
+            ['javascript', 'closures', 'prototypes'],
+            'high',
+            4
+          ),
+          topic(
+            'topic_js_async',
+            'Async JavaScript: event loop, promises, async/await, errors, cancellation',
+            ['javascript', 'async', 'event-loop'],
+            'high',
+            3
+          ),
+          topic(
+            'topic_html_css',
+            'HTML & CSS: semantic HTML, box model, flexbox, grid, responsive design',
+            ['html', 'css', 'layout'],
+            'high',
+            3
+          ),
+        ],
+      },
       {
         id: 'module_3_1_react_internals',
         title: 'React Internals',
@@ -418,7 +465,7 @@ export const syllabus: Paper[] = [
     id: 'paper_4_system_design',
     title: 'System Design & Architecture',
     subtitle: 'The Senior Layer',
-    priority: 4,
+    priority: 3,
     color: 'amber',
     modules: [
       {
@@ -451,6 +498,14 @@ export const syllabus: Paper[] = [
             'Networking deep dive: TLS handshake, HTTP/3 + QUIC, TCP slow-start, BGP routing',
             ['networking', 'tls', 'http3'],
             'medium',
+            4,
+            { tier: 'optional' }
+          ),
+          topic(
+            'topic_kafka_messaging',
+            'Kafka and messaging: topics, partitions, consumer groups, delivery guarantees',
+            ['kafka', 'messaging', 'event-driven'],
+            'high',
             4
           ),
         ],
@@ -492,7 +547,8 @@ export const syllabus: Paper[] = [
             'Consensus, leader election, Raft / Paxos intuition, idempotency, exactly-once',
             ['consensus', 'raft'],
             'high',
-            4
+            4,
+            { tier: 'optional' }
           ),
           topic(
             'topic_observability',
@@ -546,6 +602,26 @@ export const syllabus: Paper[] = [
             'topic_payments_deep',
             'Walkthrough: payments system (idempotency, double-charge, saga, refund, reconciliation)',
             ['system-design', 'payments', 'idempotency'],
+            'high',
+            4
+          ),
+        ],
+      },
+      {
+        id: 'module_4_5_lld',
+        title: 'Low-Level Design',
+        topics: [
+          topic(
+            'topic_lld_method',
+            'Low-level design method: requirements, entities, classes, APIs, extensibility',
+            ['lld', 'oop', 'design'],
+            'high',
+            3
+          ),
+          topic(
+            'topic_machine_coding',
+            'Machine coding round: a working, extensible solution in 60-90 minutes',
+            ['lld', 'machine-coding', 'java'],
             'high',
             4
           ),
@@ -607,7 +683,7 @@ export const syllabus: Paper[] = [
     id: 'paper_6_senior_skills',
     title: 'Senior Skills & Behavioral',
     subtitle: 'The Communication Layer',
-    priority: 3,
+    priority: 4,
     color: 'blue',
     modules: [
       {
@@ -649,6 +725,13 @@ export const syllabus: Paper[] = [
             'medium',
             2
           ),
+          topic(
+            'topic_project_deep_dive',
+            'Project deep dive: presenting your project, architecture, decisions, impact',
+            ['behavioral', 'project', 'architecture'],
+            'high',
+            3
+          ),
         ],
       },
     ],
@@ -657,7 +740,7 @@ export const syllabus: Paper[] = [
     id: 'paper_7_systems_fundamentals',
     title: 'Systems Fundamentals',
     subtitle: 'The Foundations Layer',
-    priority: 4,
+    priority: 6,
     color: 'gray',
     modules: [
       {

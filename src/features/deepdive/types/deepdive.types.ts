@@ -8,12 +8,20 @@ export type PaperColor = 'purple' | 'teal' | 'blue' | 'amber' | 'gray'
 
 export type TopicPriority = 'high' | 'medium' | 'low'
 
+/** core topics count toward ranks and paper %; optional topics are extra study. */
+export type TopicTier = 'core' | 'optional'
+
+/** DSA study order: tier 1 is the must-know base, tier 2 builds on it. */
+export type DsaTier = 1 | 2
+
 export type Topic = {
   id: string
   title: string
   priority: TopicPriority
   estimatedHours: number
   tags: string[]
+  tier: TopicTier
+  dsaTier?: DsaTier
 }
 
 export type Module = {

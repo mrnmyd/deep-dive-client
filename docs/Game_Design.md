@@ -151,7 +151,7 @@ So **Mastered** means you passed the topic four times (clear + three reviews) ov
 
 "Once per …" is enforced by the XP ledger: each award has a unique id (for example `clear:topic_trees`), so the same achievement can never pay twice (Technical_Design §5).
 
-**Rough totals:** mastering all 67 topics is worth about 22,000 XP; daily quests over six months add about 13,000.
+**Rough totals:** mastering all 68 core topics is worth about 22,000 XP (the 8 optional topics add about 2,500 more); daily quests over six months add about 13,000.
 
 ### 6.2 Levels
 
@@ -165,16 +165,16 @@ Levels measure **effort**. They only go up.
 
 ## 7. Ranks
 
-Ranks measure **what you know right now**. They are based on topics that are Mastered and not Rusty ("counting mastered"), plus spread across papers so you can't reach Senior on DSA alone.
+Ranks measure **what you know right now**. They count **core topics only** (§8): topics that are Mastered and not Rusty ("counting mastered"). They also need a spread across papers, so you can't reach Senior on one paper alone.
 
-| Rank          | Requirements                                                                                     |
-| ------------- | ------------------------------------------------------------------------------------------------ |
-| **Intern**    | Starting rank.                                                                                   |
-| **Junior**    | 8 topics Cleared or better.                                                                      |
-| **Mid-level** | 15 topics counting mastered, with at least 1 in each of Papers 1–4.                              |
-| **Senior**    | 50% of all topics counting mastered, and every paper at least 40%.                               |
-| **Staff**     | 80% counting mastered, every paper at least 70%, and every high-priority topic at least Cleared. |
-| **Principal** | 100% mastered and nothing Rusty.                                                                 |
+| Rank          | Requirements                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Intern**    | Starting rank.                                                                                                                                    |
+| **Junior**    | 8 core topics Cleared or better.                                                                                                                  |
+| **Mid-level** | 15 core topics counting mastered, with at least 1 in each of the first four papers on the path (Backend, Frontend, System Design, Senior Skills). |
+| **Senior**    | 50% of core topics counting mastered, and every paper at least 40% of its core topics.                                                            |
+| **Staff**     | 80% of core topics counting mastered, every paper at least 70%, and every high-priority core topic at least Cleared.                              |
+| **Principal** | Every core topic mastered and none Rusty.                                                                                                         |
 
 **Keeping a rank:** if you fall below your rank's requirements (usually because topics went rusty), the Today screen shows **"Rank at risk"** with the topics to review. After **7 days** still below, the rank drops one step. Ranks are re-earned the same way they were first earned.
 
@@ -187,15 +187,31 @@ Nothing is locked. Soft gates mean:
 - Rewards (XP, rank, module and paper completion) come only from passing checks, never from reading or clicking.
 - The app recommends what to do next; going off-path is allowed and is still rewarded.
 
+### Core and optional topics
+
+- Every topic is **core** or **optional** (the `tier` field in `syllabus.ts`). 68 topics are core and 8 are optional extras, such as segment trees and consensus algorithms.
+- Optional topics can be read and quizzed like any other topic, and they earn XP.
+- They never count toward ranks, paper percentages or module completion, and Next up never suggests them.
+- The syllabus tree shows them with an "Optional" label.
+
+### Next up
+
 **Next up** (shown on Today and in the reader's top bar) is chosen in this order:
 
 1. Due reviews, oldest due first (rusty ones first of all).
-2. A topic you are already Reading but haven't cleared.
-3. The next New topic on the **path**: papers in priority order, then modules and topics in syllabus order, high-priority topics first within a module.
+2. A core topic you are already Reading but haven't cleared.
+3. The next New core topic on the **path**:
+   - Papers in priority order: Backend & Java, Frontend & React, System Design, Senior Skills, DevOps/Cloud/AI, Systems Fundamentals, and **DSA last**.
+   - Inside a paper: modules and topics in syllabus order, high-priority topics first within a module.
+   - Inside DSA: all tier-1 topics (arrays, linked lists, stacks, queues, searching and sorting, trees) before tier-2 topics (heaps, graphs, dynamic programming, greedy, backtracking).
+
+Optional topics are never suggested.
 
 Opening a topic far from the path shows a small "Off path" label. There is no penalty.
 
-**Module complete:** every topic in it is Cleared. **Paper complete:** every module complete. Both show a badge on the syllabus tree. Mastery percentages per paper appear on the Profile page.
+### Completion
+
+**Module complete:** every core topic in it is Cleared. **Paper complete:** every module complete. Both show a badge on the syllabus tree. Mastery percentages per paper appear on the Profile page and count core topics only.
 
 ---
 
@@ -225,7 +241,7 @@ Chosen in Settings; changes quest sizes, not rules.
 | **Standard** | 8                | 30 minutes  | On            |
 | Intense      | 12               | 60 minutes  | On            |
 
-The syllabus is estimated at 264 hours of study. At about 1.5 hours a day that is roughly 6 months to clear every topic, with reviews continuing after.
+The core syllabus is estimated at 266 hours of study (optional topics add about 29). At about 1.5 hours a day that is roughly 6 months to clear every core topic, with reviews continuing after.
 
 ---
 
