@@ -1,221 +1,251 @@
 # Docker: Dockerfile, layers, multi-stage builds, networks, volumes
 
-Docker packages an application with everything it needs to run — code, runtime, system libraries, config — into an **image**. The image runs the same way on a developer laptop, CI, staging, and production. "Works on my machine" stops being a debugging problem.
+## In one line
 
-## What Docker actually is
+Docker packages your app and everything it needs to run into an **image**. The same image then runs the same way on a laptop, in CI and in production.
+
+## Why interviewers ask this
+
+- Almost every backend service ships as a container. Interviewers expect you to write a good Dockerfile.
+- Slow builds, huge images and containers running as root are common problems. They want to see that you know the fixes.
+- Docker is the base for Kubernetes. If you understand images and containers, the next topic is much easier.
+
+## Images and containers
 
 ```mermaid
 flowchart LR
-  Code["Source + Dockerfile"] --> Build["docker build"] --> Image["Image (immutable layers)"]
-  Image --> Push["docker push"] --> Registry["Registry (Docker Hub, ECR, GHCR)"]
-  Registry --> Pull["docker pull"] --> Run["docker run"] --> Container["Container (running instance)"]
+  D["Dockerfile + code"] --> B["docker build"]
+  B --> I["Image"]
+  I --> P["docker push"]
+  P --> R["Registry"]
+  R --> Run["docker run"]
+  Run --> C["Container"]
 ```
 
-Key concepts:
+- An **image** is a read-only package: your app, a runtime and system files.
+- A **container** is a running copy of an image. You can start many containers from one image.
+- A **layer** is one step of the image. Each Dockerfile instruction that changes files adds a layer.
+- A **registry** stores images, for example Docker Hub, Amazon ECR or GitHub Container Registry.
 
-- **Image** — read-only template, built from a Dockerfile.
-- **Container** — a running instance of an image. Many containers from one image.
-- **Layer** — each Dockerfile instruction creates a layer. Layers are cached and shared between images.
-- **Registry** — where images are stored and shared (Docker Hub, AWS ECR, GitHub Container Registry).
+### Containers are not virtual machines
 
-Containers are **not VMs**. They share the host kernel; only the userspace is isolated (via Linux namespaces and cgroups). Much lighter than VMs — start in seconds, run thousands per host.
+| Point      | Container                               | Virtual machine (VM)           |
+| ---------- | --------------------------------------- | ------------------------------ |
+| Kernel     | Shares the host's Linux kernel          | Has its own kernel and full OS |
+| Start time | Usually under a second to a few seconds | Tens of seconds or more        |
+| Size       | Megabytes                               | Gigabytes                      |
+| Isolation  | Good, but weaker than a VM              | Strong                         |
 
-## The Dockerfile
+Containers are isolated with Linux features:
+
+- **Namespaces** give each container its own view of processes, network and files.
+- **cgroups** limit how much CPU and memory a container can use.
+
+## A good Dockerfile for Java
 
 ```dockerfile
-FROM eclipse-temurin:21-jre-alpine
-WORKDIR /app
+# Multi-stage build: compile with a JDK, run with a small JRE
+FROM eclipse-temurin:25-jdk AS build
+WORKDIR /src
+COPY gradlew settings.gradle build.gradle ./
+COPY gradle ./gradle
+RUN ./gradlew dependencies --no-daemon        # cached until build files change
+COPY src ./src
+RUN ./gradlew bootJar --no-daemon
 
-COPY build/libs/app.jar app.jar
+FROM eclipse-temurin:25-jre
+WORKDIR /app
+COPY --from=build /src/build/libs/app.jar app.jar
+USER 10001
 EXPOSE 8080
-
-USER 1000:1000
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
 ```
 
-Each instruction creates a layer. Layers are cached — if a layer's input does not change, the cached version is reused.
+What each part does:
 
-## Layer caching — order matters
+- **Two stages.** The first stage has the JDK and Gradle. The final image only has the JRE and the jar, so it is much smaller.
+- **Dependencies before source code.** Code changes do not throw away the dependency layer, so builds stay fast.
+- **`USER 10001`** runs the app as a normal user, not root.
+- **`MaxRAMPercentage`** sizes the heap from the container's memory limit. Modern JVMs read the cgroup limit by themselves.
+
+Spring Boot can also build an image with no Dockerfile: `./gradlew bootBuildImage` uses Cloud Native Buildpacks.
+
+## Layer caching
+
+Docker reuses a layer if the instruction and its inputs have not changed. Once one layer changes, every layer after it is rebuilt.
 
 ```dockerfile
-# BAD — every code change invalidates dependency cache
-FROM node:20
+# Slow: any code change reinstalls all packages
+FROM node:24-alpine
 WORKDIR /app
-COPY . .                # all source copied first
-RUN npm install         # cache invalidates whenever ANY file changes
+COPY . .
+RUN npm ci
 
-# GOOD — dependencies cached separately
-FROM node:20
+# Fast: packages are reinstalled only when the lock file changes
+FROM node:24-alpine
 WORKDIR /app
-COPY package*.json ./   # only manifest first
-RUN npm install         # cached unless package.json changes
-COPY . .                # source last; npm install cache survives code changes
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
 CMD ["node", "server.js"]
 ```
 
-The principle: **put rarely-changing steps before frequently-changing steps**.
+The rule: put steps that **rarely change** first, and steps that **often change** last.
 
 ```mermaid
 flowchart TD
-  L1["L1: FROM node:20<br/>(cached forever)"] --> L2["L2: WORKDIR /app<br/>(cached forever)"]
-  L2 --> L3["L3: COPY package.json<br/>(cached unless package.json changes)"]
-  L3 --> L4["L4: RUN npm install<br/>(cached if L3 cached)"]
-  L4 --> L5["L5: COPY . .<br/>(invalidates on any source change)"]
-  L5 --> L6["L6: CMD<br/>(cheap, always after L5)"]
+  A["FROM base image: rarely changes"] --> B["COPY lock file"]
+  B --> C["RUN npm ci: cached if lock file is the same"]
+  C --> D["COPY source: changes on every commit"]
+  D --> E["CMD"]
 ```
 
-If you swap layers L3 and L5, every code change invalidates layer L4 — `npm install` runs every build. Builds slow from 10s to 2 minutes.
+### Other build tips
 
-## Multi-stage builds — small final images
+- Add a **`.dockerignore`** file. Leave out `.git`, `node_modules` and build output, so the build context stays small.
+- **BuildKit** is the default builder. It supports **cache mounts** that keep package caches between builds: `RUN --mount=type=cache,target=/root/.m2 ./mvnw package`.
+- In CI, reuse the layer cache from the registry or the CI cache. Otherwise every build starts from zero.
 
-Build tools (Maven, npm, JDK) are huge. Don't ship them.
+## Image size
 
-```dockerfile
-# Stage 1: build — has Gradle and JDK
-FROM eclipse-temurin:21-jdk-alpine AS build
-WORKDIR /src
-COPY build.gradle settings.gradle ./
-COPY gradle ./gradle
-COPY gradlew ./
-RUN ./gradlew dependencies --no-daemon
+| Base image                           | Rough size       | Notes                             |
+| ------------------------------------ | ---------------- | --------------------------------- |
+| Full JDK image                       | 300–450 MB       | Only for the build stage          |
+| JRE image (`eclipse-temurin:25-jre`) | About 100–200 MB | Good default for Java apps        |
+| Distroless Java                      | About 100–200 MB | No shell, fewer packages to patch |
+| `scratch` + static binary (Go)       | 10–20 MB         | Nothing but your binary           |
 
-COPY src ./src
-RUN ./gradlew build --no-daemon
-
-# Stage 2: runtime — only JRE + jar
-FROM eclipse-temurin:21-jre-alpine
-WORKDIR /app
-COPY --from=build /src/build/libs/app.jar app.jar
-EXPOSE 8080
-USER 1000:1000
-ENTRYPOINT ["java", "-jar", "app.jar"]
-```
-
-The final image contains only the JRE and the jar — typically 10x smaller than a build-tool image. Faster pulls, smaller attack surface, less storage.
-
-| Image type                            | Approx. size       |
-| ------------------------------------- | ------------------ |
-| `openjdk:21`                          | ~430 MB (full JDK) |
-| `eclipse-temurin:21-jre`              | ~190 MB            |
-| `eclipse-temurin:21-jre-alpine`       | ~75 MB             |
-| Distroless or scratch + static binary | ~15 MB             |
-
-For Go services, `FROM scratch` and copying a static binary gives ~10 MB images.
+Smaller images pull faster, start faster and contain fewer packages that can have security holes.
 
 ## Networks
 
 ```bash
-# Default bridge network — containers talk by IP
-docker run -d --name redis redis:7
-docker run -d --name app --link redis my-app
-
-# Custom network — DNS-based discovery
-docker network create my-net
-docker run -d --name redis --network my-net redis:7
-docker run -d --name app --network my-net my-app
-# my-app can resolve "redis" via DNS within my-net
+# Containers on the same user-defined network find each other by name
+docker network create app-net
+docker run -d --name redis --network app-net redis:8
+docker run -d --name api --network app-net -p 8080:8080 my-api:1.4.2
+# Inside "api", the host name "redis" resolves to the Redis container
 ```
 
-| Driver  | Use                                                   |
-| ------- | ----------------------------------------------------- |
-| bridge  | Default; containers on one host                       |
-| host    | Container shares host network (no isolation, fast)    |
-| overlay | Multi-host networking (Swarm, integrate with K8s CNI) |
-| none    | No networking; isolated container                     |
+| Driver  | Use                                            |
+| ------- | ---------------------------------------------- |
+| bridge  | The default. Containers on one host.           |
+| host    | The container uses the host's network directly |
+| overlay | Networks across several hosts (Docker Swarm)   |
+| none    | No network at all                              |
 
-In Kubernetes, networking is handled by the CNI (Calico, Cilium, Flannel). The Docker network model rarely matters in production — you do K8s.
+- Use a user-defined network, so containers can find each other by name. The old `--link` flag is a legacy feature.
+- `-p 8080:8080` publishes a container port on the host.
+- In Kubernetes, a network plugin (CNI), like Cilium or Calico, handles networking instead.
 
-## Volumes — persistent data
+## Volumes
 
-Container filesystems are ephemeral. Stop the container, the data is gone (unless saved elsewhere).
+A container's own file system is temporary. When you remove the container, its files are gone.
 
 ```bash
-# Named volume — managed by Docker
-docker run -d -v pgdata:/var/lib/postgresql/data postgres:16
+# Named volume: Docker manages where the data lives
+docker run -d -v pgdata:/var/lib/postgresql/data postgres:17
 
-# Bind mount — host directory
-docker run -d -v /host/data:/var/lib/postgresql/data postgres:16
-
-# tmpfs — RAM-only, ephemeral
-docker run --tmpfs /tmp my-app
+# Bind mount: a folder from your machine, useful in development
+docker run -d -v "$PWD/config:/app/config:ro" my-api:1.4.2
 ```
 
-| Type         | Best for                                              |
-| ------------ | ----------------------------------------------------- |
-| Named volume | Production data; managed lifecycle                    |
-| Bind mount   | Dev (live source mounting), simple host-managed paths |
-| tmpfs        | Sensitive scratch data, fast I/O, ephemeral           |
+| Type         | Good for                                   |
+| ------------ | ------------------------------------------ |
+| Named volume | Database data and other data you must keep |
+| Bind mount   | Local development, config files            |
+| tmpfs        | Temporary files kept only in memory        |
 
-In Kubernetes, the equivalent is **PersistentVolumeClaim** (PVC) backed by cloud disks (EBS, GCE PD, Azure Disk).
+In Kubernetes, the same idea is a **PersistentVolumeClaim** backed by a cloud disk.
 
-## Image security
+## Docker Compose
 
-- **Run as non-root**. Use `USER 1000:1000`. Containers running as root are a security risk if escaped.
-- **Pin base image versions**. `FROM node:20.10.0-alpine` not `FROM node:latest`. Reproducible builds.
-- **Scan images** with Trivy, Snyk, Grype, or registry-built-in scanners. Fix CVEs before deploy.
-- **Drop capabilities**. `--cap-drop=ALL` removes Linux capabilities; add back only what is needed.
-- **Read-only root filesystem**. `--read-only` prevents writes outside mounted volumes.
-- **Don't bake secrets into images**. Use environment variables (with care) or secret stores. Layers are immutable; if a secret leaks into a layer, deleting it later doesn't actually remove it from the image.
-
-## docker-compose — local multi-container
+Compose starts several containers together. It is the usual tool for local development.
 
 ```yaml
-# docker-compose.yml
-version: '3.9'
+# compose.yaml: the app with Postgres and Redis for local development
 services:
-  app:
+  api:
     build: .
     ports: ['8080:8080']
-    depends_on: [db, redis]
     environment:
-      DB_URL: jdbc:postgresql://db:5432/app
-      REDIS_URL: redis://redis:6379
-
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/app
+    depends_on:
+      db: { condition: service_healthy }
   db:
-    image: postgres:16
-    volumes: [pgdata:/var/lib/postgresql/data]
-    environment:
-      POSTGRES_PASSWORD: secret
-
+    image: postgres:17
+    environment: { POSTGRES_PASSWORD: dev-only }
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'postgres']
   redis:
-    image: redis:7
-
+    image: redis:8
 volumes:
   pgdata:
 ```
 
-`docker-compose up` brings up the whole stack. Great for local dev, less common for production (Kubernetes won).
+- Run it with `docker compose up`. The old `docker-compose` command and the top-level `version:` key are no longer needed.
+- `depends_on` with `service_healthy` waits until the database is really ready, not just started.
+- Spring Boot can start Compose services for you in development with `spring-boot-docker-compose`.
 
-## Common pitfalls
+## Security
 
-- **`COPY . .` followed by `RUN npm install`**. Cache invalidated by every code change. Always copy package manifests first, install, then copy source.
-- **Running as root**. Default `USER` is root. Add a non-root user explicitly.
-- **Massive images with build tools in production**. Use multi-stage builds.
-- **Storing secrets in environment variables visible via `docker inspect`**. Use Docker secrets or external secret managers.
-- **Forgetting volumes for stateful services**. Container restart loses all data.
-- **Pulling `latest` tag in production**. Pin a specific version. `latest` is whatever was pushed most recently — non-reproducible.
-- **Logging to a file inside the container**. Logs disappear on restart. Log to stdout/stderr; the orchestrator forwards them.
-- **Bloated `.dockerignore`**. Without it, `node_modules`, `.git`, build artifacts get copied into the build context, slowing builds. Add a proper `.dockerignore`.
+- **Do not run as root.** Add a `USER` line. A root process that escapes the container is root on the host.
+- **Pin versions.** Use `postgres:17.6` or an image digest, not `latest`. `latest` changes without warning.
+- **Scan images** in CI with a tool like Trivy or Grype, and fix serious findings before release.
+- **Never put secrets in the image.** Every layer is kept, so a deleted secret is still inside an earlier layer. Use BuildKit secret mounts at build time, and a secret store at runtime.
+- **Limit what the container can do.** Drop Linux capabilities with `--cap-drop=ALL`, and use a read-only file system where you can.
+- **Set resource limits.** `--memory` and `--cpus` stop one container from starving the others.
 
-## Interview answers
+## Logging
 
-_Q: What is the difference between a container and a VM?_
-A: A VM has its own kernel, full OS, virtual hardware — heavy, slow to start, lots of memory. A container shares the host kernel; only userspace is isolated via Linux namespaces and cgroups. Lighter, faster, lower overhead. Trade-off: containers must run on a compatible kernel; VMs can run any OS.
+Write logs to **stdout and stderr**, not to files inside the container. Docker and Kubernetes collect stdout, and files disappear with the container.
+
+## Common mistakes
+
+- **Copying all source code before installing dependencies.** Every code change reinstalls everything.
+- **Shipping the build tools.** Use a multi-stage build.
+- **Running as root.** Add a non-root `USER`.
+- **Using `latest` in production.** You cannot tell which version is running.
+- **Secrets in the Dockerfile or in a layer.** They stay in the image history.
+- **No `.dockerignore`.** Huge build contexts and slow builds.
+- **No volume for a database.** The data is lost when the container is removed.
+
+## How to answer in the interview
+
+_Q: What is the difference between a container and a virtual machine?_
+A: A VM has its own kernel and a full operating system, so it is heavy and slow to start. A container shares the host's kernel and isolates processes with namespaces and cgroups. So containers are small and start in seconds. The trade-off is weaker isolation, which is why some platforms run containers inside small VMs.
 
 _Q: How does Docker layer caching work?_
-A: Each Dockerfile instruction creates a layer keyed by its inputs (the instruction text + previous layer + COPY contents). On rebuild, Docker checks if a layer's inputs match; if yes, the cached layer is reused. Order instructions so frequently-changing ones come last.
+A: Each instruction creates a layer, and Docker reuses it if the instruction and its input files have not changed. When one layer changes, every layer after it is rebuilt. So I copy the dependency files and install dependencies before I copy the source code. Then a normal code change only rebuilds the last few layers.
 
-_Q: Why use multi-stage builds?_
-A: To keep the final image small. The build stage has compilers, package managers, build tools. The runtime stage only has the runtime and the artifact. The smaller image means faster pulls, less storage, smaller attack surface — all wins.
+_Q: Why use a multi-stage build?_
+A: The build needs a JDK, Gradle and many tools, but the running app only needs a JRE and the jar. The first stage builds the jar, and the final stage copies only the jar into a small runtime image. The image becomes several times smaller. It pulls faster and has fewer packages that can contain security problems.
 
-_Q: How would you debug a container that crashes immediately?_
-A: `docker run` with `--rm -it --entrypoint sh image` to enter a shell instead of running the entrypoint. Inspect: is the binary present, are env vars correct, can it write to expected paths. Or `docker logs <container>` to see the crash output. Or override `ENTRYPOINT` in `docker run` for debugging.
+_Q: How do you keep secrets out of Docker images?_
+A: I never use `COPY` or `ENV` for secrets, because every layer stays in the image history. If the build needs a secret, like a private package token, I use a BuildKit secret mount. At runtime, the platform injects secrets from a secret store, like Kubernetes secrets or AWS Secrets Manager. I also scan images in CI for secrets by mistake.
 
-_Q: How do containers persist data?_
-A: Volumes. Named volumes managed by Docker, bind mounts to host directories, or tmpfs for ephemeral RAM. Without a volume, the container's filesystem is gone on stop. Stateful services (databases, queues) always need volumes.
+_Q: A container crashes right after it starts. How do you debug it?_
+A: First I read `docker logs` for the error. If that is not enough, I start the image with a shell as the entry point and check the files, the environment variables and the user. Common causes are a missing variable, a wrong file path or a permission problem from running as a non-root user. For Java, I also check that the memory limit is not too small for the heap.
 
-_Q: How would you reduce a 1 GB image to 100 MB?_
-A: Multi-stage build to drop build tools. Alpine base image instead of full Ubuntu. `--no-cache` on package installs to skip apt cache. `USER` non-root to avoid pulling extra root utilities. For static binaries, `FROM scratch` for minimum size.
+_Q: How does a Java app behave with container memory limits?_
+A: Modern JVMs read the container's cgroup limit and size the heap from it. By default the heap is only a quarter of the limit, so I usually set `-XX:MaxRAMPercentage` to around 75. The rest is for metaspace, threads and direct memory. If total memory goes over the limit, the kernel kills the container with an out-of-memory error.
 
-_Q: How does Docker handle resource limits?_
-A: `--cpus`, `--memory`, `--memory-swap` flags. Backed by Linux cgroups. Without limits, one runaway container can starve the host. In Kubernetes, this is `resources.requests` and `resources.limits` on the pod spec.
+## Words to know
+
+| Term              | Meaning                                                          |
+| ----------------- | ---------------------------------------------------------------- |
+| Image             | A read-only package with the app and everything it needs.        |
+| Container         | A running copy of an image.                                      |
+| Layer             | One cached step of an image.                                     |
+| Registry          | A server that stores images.                                     |
+| Dockerfile        | The file with the steps to build an image.                       |
+| Multi-stage build | A Dockerfile with a build stage and a smaller final stage.       |
+| Build context     | The files sent to Docker when you build.                         |
+| Namespace         | A Linux feature that gives a process its own view of the system. |
+| cgroup            | A Linux feature that limits CPU and memory.                      |
+| Volume            | Storage that lives outside the container.                        |
+| BuildKit          | Docker's current build engine.                                   |
+| Image digest      | A fixed hash that names one exact image version.                 |
+| Attack surface    | All the places where an attacker could get in.                   |
+| Overhead          | The extra cost (CPU, memory, time) that something adds.          |
