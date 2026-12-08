@@ -1,303 +1,179 @@
 # Accessibility: WCAG, ARIA, semantic HTML, keyboard navigation, screen readers
 
-Accessibility (a11y) means people with disabilities can use your app. Senior frontend interviews probe this seriously — at large companies it's a legal requirement (ADA, EAA, EN 301 549), and at any company it's a quality signal. **Most a11y bugs are easy to fix once you can recognise them.**
+## In one line
 
-The biggest a11y mindset shift: **the page is not just for sighted users with a mouse**. Screen reader users, keyboard-only users, users with low vision, motor impairments, cognitive disabilities, and those on slow networks or small screens all interact differently.
+Accessibility (often written **a11y**) means everyone can use your app. That includes keyboard-only users, screen reader users, and people with low vision or other disabilities. Most of it comes from correct HTML, and you check it with tools **and** by hand.
 
-## WCAG — the standard
+## Why interviewers ask this
 
-The Web Content Accessibility Guidelines (WCAG) 2.1 (and 2.2) are the global standard. Three conformance levels: **A** (minimum), **AA** (legal default), **AAA** (aspirational).
+- In many countries accessibility is a legal requirement. In the EU, the European Accessibility Act has applied to many digital products since June 2025.
+- Inaccessible components are a common and expensive bug: a modal that traps no focus, or a custom dropdown nobody can use with a keyboard.
+- Interviewers check that you build accessible components by default, not as a fix at the end.
 
-WCAG organises around four principles — **POUR**:
+## WCAG: the standard
 
-| Principle          | Meaning                                                   |
-| ------------------ | --------------------------------------------------------- |
-| **P**erceivable    | User can detect the content (text alternatives, contrast) |
-| **O**perable       | User can navigate and use (keyboard, no time traps)       |
-| **U**nderstandable | Content is readable; UI is predictable                    |
-| **R**obust         | Works with assistive tech (valid HTML, ARIA)              |
+**WCAG** (Web Content Accessibility Guidelines) is the standard that most laws refer to. The current version is **WCAG 2.2**, from October 2023.
 
-**Aim for AA** by default. Most companies and laws use this as the baseline.
+It has four principles, often remembered as **POUR**:
 
-## Semantic HTML — the foundation
+| Principle          | Meaning                                       | Example                                |
+| ------------------ | --------------------------------------------- | -------------------------------------- |
+| **Perceivable**    | Users can see or hear the content             | Alt text, captions, enough contrast    |
+| **Operable**       | Users can use every control                   | Keyboard access, enough time, no traps |
+| **Understandable** | Users understand the content and the controls | Clear labels, helpful error messages   |
+| **Robust**         | It works with assistive technology            | Valid HTML, correct names and roles    |
 
-The single biggest a11y win is using the right HTML element for the job.
+- Each rule has a level: **A** (minimum), **AA** (the usual legal target) and **AAA** (highest).
+- Some newer AA rules in WCAG 2.2: focused elements must not be hidden behind sticky headers, click targets must be at least 24 × 24 CSS pixels, and dragging must have a non-drag alternative.
 
-```html
-<!-- BAD — no semantics, requires manual ARIA + JS -->
-<div onclick="submit()">Submit</div>
+## Semantic HTML first
 
-<!-- GOOD — button gets keyboard, focus, aria role for free -->
-<button onclick="submit()">Submit</button>
-```
+Native HTML elements already have a **role**, a **name** and **keyboard support**. Screen readers understand them.
 
-```mermaid
-flowchart LR
-  Div["<div>"] --> NoFocus["Not focusable"]
-  Div --> NoEnter["Doesn't trigger on Enter / Space"]
-  Div --> NoRole["No semantic role"]
-  Div --> Manual["Need: tabindex, keydown handler, role, aria-pressed..."]
+- Use `<button>` for actions and `<a href>` for navigation. They work with Tab, Enter and Space.
+- Use real headings in order (`<h1>` then `<h2>`). Screen reader users jump between headings to scan a page.
+- Use landmarks: `<header>`, `<nav>`, `<main>`, `<footer>`. Users jump between them too.
+- Every form field needs a `<label>`. A placeholder is not a label, because it disappears when the user types.
 
-  Btn["<button>"] --> AutoFocus["Focusable"]
-  Btn --> AutoEnter["Triggers on Enter / Space"]
-  Btn --> AutoRole["role=button"]
-  Btn --> Done["Just works"]
-```
+## ARIA: only when HTML is not enough
 
-| Element                                  | Use                                                |
-| ---------------------------------------- | -------------------------------------------------- |
-| `<button>`                               | Anything that triggers an action                   |
-| `<a href>`                               | Anything that navigates                            |
-| `<input>`, `<select>`, `<textarea>`      | Form controls                                      |
-| `<label>`                                | Associate text with a form control                 |
-| `<nav>`, `<main>`, `<aside>`, `<footer>` | Page landmarks (screen reader navigates by region) |
-| `<h1>` to `<h6>`                         | Document outline; screen readers jump by heading   |
-| `<ul>`, `<ol>`, `<li>`                   | Lists; readers say "list, 5 items"                 |
-| `<table>`, `<th scope>`                  | Tabular data with header relationships             |
-| `<dialog>`                               | Modal dialogs (with browser support for backdrop)  |
+**ARIA** (Accessible Rich Internet Applications) is a set of HTML attributes. They tell assistive technology what a custom element is and what state it is in.
 
-**Anti-pattern**: `<div role="button" tabindex="0">` everywhere. Each requires manual keyboard handling and risks being wrong. Use `<button>`.
+The first rule of ARIA: **do not use ARIA if a native element does the job.** ARIA changes only what screen readers announce. It does not add keyboard support.
 
-## ARIA — only when semantic HTML can't
-
-ARIA (Accessible Rich Internet Applications) attributes describe what an element is, what it does, and what state it's in.
-
-**First rule of ARIA**: don't use ARIA. Use semantic HTML. ARIA fills in only where HTML doesn't have a native element (custom widgets like combobox, tree, slider).
-
-**Second rule**: when you must use ARIA, use it correctly. Wrong ARIA is worse than no ARIA — it lies to assistive tech.
-
-| Attribute                      | Use                                                          |
-| ------------------------------ | ------------------------------------------------------------ |
-| `role="..."`                   | What the element is (button, dialog, alert, navigation)      |
-| `aria-label="..."`             | Accessible name when visible label not present (icon button) |
-| `aria-labelledby="id"`         | Reference visible text as label                              |
-| `aria-describedby="id"`        | Additional description                                       |
-| `aria-expanded="true/false"`   | For collapsible sections                                     |
-| `aria-controls="id"`           | Element controls another                                     |
-| `aria-pressed="true/false"`    | Toggle button state                                          |
-| `aria-current="page"`          | Current item in a set                                        |
-| `aria-live="polite/assertive"` | Announce dynamic changes (toasts, errors)                    |
-| `aria-hidden="true"`           | Hide from assistive tech (decorative icons)                  |
+| Attribute             | What it does                                                       |
+| --------------------- | ------------------------------------------------------------------ |
+| `role`                | Says what the element is, like `role="tab"` or `role="dialog"`     |
+| `aria-label`          | Gives a name directly, like `aria-label="Close"` on an icon button |
+| `aria-labelledby`     | Uses the text of another element as the name                       |
+| `aria-describedby`    | Adds extra description, like a hint or an error message            |
+| `aria-expanded`       | Says if a menu or section is open                                  |
+| `aria-current="page"` | Marks the current link in a navigation                             |
+| `aria-live`           | Announces changes in a region, like a toast or a result count      |
+| `aria-hidden="true"`  | Hides an element from screen readers only                          |
 
 ```html
-<!-- Icon-only button — needs accessible name -->
-<button aria-label="Close dialog">
+<!-- An icon button needs a name; the error is linked to its field -->
+<button type="button" aria-label="Close dialog">
   <svg aria-hidden="true">...</svg>
 </button>
 
-<!-- Collapsible section -->
-<button aria-expanded="false" aria-controls="panel-1">Show details</button>
-<div id="panel-1" hidden>...</div>
-
-<!-- Live region — toasts -->
-<div role="status" aria-live="polite">Saved successfully</div>
+<label for="email">Email</label>
+<input id="email" type="email" aria-invalid="true" aria-describedby="email-error" />
+<p id="email-error">Enter an email like name@example.com</p>
 ```
 
 ## Keyboard navigation
 
-Some users only use a keyboard. Tab moves forward; Shift+Tab moves back; Enter activates buttons and links; arrow keys navigate within composites (menus, tabs, listboxes); Esc closes overlays.
+Everything you can do with a mouse must also work with a keyboard.
 
-**Required behaviours**:
+- **Tab** and **Shift+Tab** move between controls. Enter and Space activate them. Arrow keys move inside a widget, like tabs or a menu.
+- The **focus** must always be visible. Never remove the outline without a clear replacement. `:focus-visible` shows it for keyboard users only.
+- The Tab order should follow the visual order. Avoid positive `tabindex` values.
+- Add a **skip link** at the top of the page: "Skip to main content".
+
+### Focus in modals
 
 ```mermaid
 flowchart LR
-  Tab["Tab key"] --> Visible["Visible focus indicator"]
-  Visible --> NoTrap["No focus traps (except modals)"]
-  NoTrap --> SkipLink["'Skip to main content' link"]
-  SkipLink --> ModalTrap["Modal: focus trapped inside; Esc closes; focus restored on close"]
+  Open["User opens the modal"] --> Move["Focus moves into the modal"]
+  Move --> Trap["Tab stays inside the modal"]
+  Trap --> Close["Escape or Close button"]
+  Close --> Back["Focus returns to the button that opened it"]
 ```
 
-| Component          | Keyboard behaviour                                                 |
-| ------------------ | ------------------------------------------------------------------ |
-| Button             | Enter / Space activates                                            |
-| Link               | Enter follows                                                      |
-| Form input         | Type to fill; Tab moves on                                         |
-| Menu               | Arrow Up/Down moves; Enter selects; Esc closes; first letter jumps |
-| Tabs               | Arrow Left/Right switches; Home/End jump to first/last             |
-| Listbox / Combobox | Arrow keys; Enter selects; type-ahead                              |
-| Modal              | Tab cycles within modal; Esc closes; focus restores                |
-
-**Focus indicators**: never `outline: none` without a replacement. Tailwind's default `focus-visible:ring` is fine. The ring must be at least 3:1 contrast against the background.
-
-**Skip links**: at the top of every page, a hidden link that becomes visible on focus and jumps past the navigation:
-
-```html
-<a href="#main" class="sr-only focus:not-sr-only">Skip to main content</a>
-...
-<main id="main">...</main>
-```
+- The native `<dialog>` element with `showModal()` does most of this for you. The rest of the page becomes **inert**, which means it cannot be focused or clicked.
+- For your own components, the `inert` attribute makes a part of the page unreachable, for example the page behind a drawer.
 
 ## Screen readers
 
-Screen readers (NVDA on Windows, VoiceOver on Mac/iOS, TalkBack on Android, JAWS) read the page aloud. They navigate by:
+A **screen reader** reads the page out loud, or shows it on a braille display. Common ones are NVDA and JAWS on Windows, and VoiceOver on Mac and iPhone.
 
-- **Headings** (`H` key on most readers) — page outline matters.
-- **Landmarks** (`<nav>`, `<main>`) — jump to regions.
-- **Lists** (`L` key) — readers announce "list, 5 items, 1 of 5: ...".
-- **Form controls** — labels are essential.
-- **Tables** — header cells are read with each data cell.
+- It reads the **accessibility tree**: the browser's view of the page, with each element's role, name and state.
+- Every image needs `alt` text. Decorative images get `alt=""`, so the screen reader skips them.
+- Announce dynamic changes with a **live region**. `role="status"` waits until the user is idle, and `role="alert"` interrupts.
+- The live region must already be in the page before its text changes. A new element that appears with text inside is often not announced.
 
-**Test with one**. NVDA is free; VoiceOver is built into Mac (Cmd+F5). Even 30 minutes navigating your own app with a screen reader exposes obvious bugs.
+### Hiding content
 
-```html
-<!-- Form input without label — reader says "edit text, blank" -->
-<input type="email" placeholder="Email" />
+| Technique                  | Visible on screen | Read by screen readers |
+| -------------------------- | ----------------- | ---------------------- |
+| `display: none` / `hidden` | No                | No                     |
+| `aria-hidden="true"`       | Yes               | No                     |
+| Visually hidden CSS class  | No                | Yes                    |
 
-<!-- With label — reader says "Email, edit text, blank" -->
-<label for="email">Email</label>
-<input id="email" type="email" />
+The visually hidden class is used for text like "(opens in a new tab)" that only screen reader users need.
 
-<!-- Or visually-hidden label for icon-style design -->
-<label for="search" class="sr-only">Search</label>
-<input id="search" type="search" placeholder="Search" />
-```
+## Colour and contrast
 
-`placeholder` is **not** a label. It disappears on focus and has poor contrast. Always pair with a real label.
+- Normal text needs a contrast ratio of at least **4.5:1** with its background. Large text needs **3:1**.
+- Controls, icons and focus outlines need at least **3:1** against what is next to them.
+- Do not use colour alone to show meaning. A red border for an error also needs a text message or an icon.
 
-## Color contrast
+## Motion
 
-WCAG AA requires:
+- Respect `prefers-reduced-motion`. Turn off large movements, parallax and auto-playing animations for those users.
+- Content that moves or updates by itself, like a carousel, needs a way to pause it.
 
-- **Normal text**: contrast ratio ≥ 4.5:1.
-- **Large text** (18pt+ regular, 14pt+ bold): ≥ 3:1.
-- **UI components** (focus rings, form borders, icons): ≥ 3:1.
+## Testing accessibility
 
-Tools:
+| Method                         | Finds                                                     |
+| ------------------------------ | --------------------------------------------------------- |
+| `eslint-plugin-jsx-a11y`       | Missing alt text, wrong ARIA, click handlers on divs      |
+| axe (DevTools, Playwright, CI) | Contrast, missing names, invalid ARIA, duplicate ids      |
+| Testing Library `getByRole`    | Tests fail if an element has no correct role and name     |
+| Keyboard-only walk-through     | Focus order, traps, invisible focus, unreachable controls |
+| A real screen reader           | Confusing announcements, missing context, live regions    |
 
-- Browser DevTools' contrast checker (in the colour picker).
-- WebAIM Contrast Checker.
-- Axe DevTools extension.
+Automated tools find only part of the problems, often quoted as about a third to a half. Keyboard and screen reader checks by a person are still needed.
 
-**Do not** use colour alone to convey information. A red error icon needs an "error" label or icon shape. Colour-blind users miss colour-only signals.
+## Common mistakes
 
-## Forms
+- **A `<div>` with a click handler instead of a `<button>`.** No keyboard access and no role.
+- **Removing the focus outline.** Keyboard users cannot see where they are.
+- **Icon buttons with no name.** The screen reader says only "button".
+- **Placeholder text instead of a label.** It disappears and often has low contrast.
+- **Too much ARIA.** A wrong role is worse than no role. Use native elements first.
+- **Modals that do not manage focus.** Focus stays behind the modal, or is lost when it closes.
+- **Testing only with automated tools.** They miss many real problems.
 
-```html
-<!-- Labelled, with error and instructions -->
-<label for="password">Password</label>
-<input
-  id="password"
-  type="password"
-  aria-describedby="password-help password-error"
-  aria-invalid="true"
-  required
-/>
-<small id="password-help">Minimum 12 characters; at least one number.</small>
-<span id="password-error" role="alert">Password must include at least one number.</span>
-```
+## How to answer in the interview
 
-Patterns:
+_Q: How do you make sure a new feature is accessible?_
+A: I start with semantic HTML, because native elements already have roles, names and keyboard support. For custom widgets, I follow the ARIA patterns for that widget, or I use a library like Radix that already does. In CI, I run axe and the jsx-a11y lint rules, and my tests find elements with `getByRole`. Before release, I do a keyboard-only check and a quick screen reader check.
 
-- Always `<label for>` (or `aria-label` for icon-only).
-- Group related fields with `<fieldset>` + `<legend>` (e.g. radio group).
-- Use `aria-invalid="true"` on errored fields.
-- Errors announced via `role="alert"` or `aria-live="assertive"`.
-- Required fields: native `required` attribute is read by screen readers.
-- Don't reset focus on every keystroke; let the user finish typing.
+_Q: When should you use ARIA?_
+A: Only when a native HTML element cannot do the job, for example for a tab list or a combobox. The first rule of ARIA is to prefer native elements, because ARIA only changes what is announced. It does not add keyboard support, so I must add that myself. A wrong ARIA role is worse than none, because it gives screen reader users false information.
 
-## Images and media
+_Q: How do you build an accessible modal?_
+A: I use the native `<dialog>` element with `showModal()`, because it handles most of the work. Focus moves into the dialog, Tab stays inside, Escape closes it, and the page behind becomes inert. The dialog needs a name, usually with `aria-labelledby` pointing to its heading. When it closes, focus must go back to the button that opened it.
 
-```html
-<!-- Decorative image — empty alt skips reader -->
-<img src="background-pattern.svg" alt="" />
+_Q: What is the difference between `aria-label`, `aria-labelledby` and `aria-describedby`?_
+A: `aria-label` gives an element a name directly as a string, which is useful for icon buttons. `aria-labelledby` uses the text of another element as the name, so the visible text and the name stay the same. `aria-describedby` adds extra information that is read after the name, like a hint or an error message. If a visible label exists, I prefer `aria-labelledby` or a real `<label>`.
 
-<!-- Informational image -->
-<img src="chart.png" alt="Sales increased 30% from Q1 to Q4 2024" />
+_Q: How do you announce a toast message to screen reader users?_
+A: I use a live region that is already in the page, with `role="status"` for normal messages. When the toast text appears inside it, the screen reader reads it when the user is idle. For urgent errors, I use `role="alert"`, which interrupts. I also make sure the toast does not disappear too fast, and that it does not take the focus away.
 
-<!-- Complex image with detailed description elsewhere -->
-<img src="diagram.png" alt="System architecture" aria-describedby="arch-desc" />
-<p id="arch-desc">[Detailed description]</p>
+_Q: What are the contrast requirements in WCAG?_
+A: For level AA, normal text needs a contrast ratio of at least 4.5 to 1 with its background, and large text needs 3 to 1. Controls, icons and focus indicators need at least 3 to 1. I check colours in the design system once, so every component uses safe pairs. I also never use colour alone to show meaning, like errors.
 
-<!-- Icon as button content -->
-<button aria-label="Delete">
-  <svg aria-hidden="true">...</svg>
-</button>
-```
+_Q: What changed in WCAG 2.2?_
+A: WCAG 2.2 became the current version in October 2023, and it added several rules. Focused elements must not be fully hidden, for example behind a sticky header. Click targets must be at least 24 by 24 CSS pixels, and actions that need dragging must have another way to do them. It also made login easier, for example by allowing password managers and copy-paste.
 
-Video and audio:
+## Words to know
 
-- Captions for video (WebVTT subtitles).
-- Transcripts for audio.
-- Don't autoplay sound.
-- Respect `prefers-reduced-motion` for animations.
-
-## Motion and animations
-
-```css
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-```
-
-Some users get motion sickness from parallax, autoplay, and large transitions. Honour the OS-level setting.
-
-## Mobile and touch
-
-- Tap targets at least 44×44 CSS pixels (WCAG AAA; AA is 24×24).
-- Don't trap horizontal scroll.
-- Test at 200-400% zoom — content should reflow, not require horizontal scroll.
-
-## Testing
-
-```mermaid
-flowchart LR
-  Auto["Automated:<br/>axe-core, Lighthouse, WAVE"] --> Catch["Catches ~30% of issues"]
-  Catch --> Manual["Manual:<br/>keyboard test, screen reader test"]
-  Manual --> Catch2["Catches the other 70%"]
-  Catch2 --> Real["Real user testing<br/>(when stakes are high)"]
-```
-
-| Test                | What it catches                                     |
-| ------------------- | --------------------------------------------------- |
-| axe-core / jest-axe | Missing labels, contrast, ARIA misuse               |
-| Lighthouse          | Audit a page; suggests fixes                        |
-| Keyboard test       | Tab through page; can you reach and use everything? |
-| Screen reader test  | Does what's announced match the page?               |
-| Browser zoom 200%   | Does layout break?                                  |
-| Color blindness sim | Are signals colour-only?                            |
-
-**Automated tools find ~30%** of issues. Keyboard + screen reader spot-check is essential.
-
-## Common pitfalls
-
-- **`<div>` instead of `<button>`**. Loses keyboard, focus, semantics.
-- **`outline: none`** without a replacement focus ring.
-- **Placeholder as label**. Disappears on focus; poor contrast.
-- **Modal without focus management**. Open modal → focus stays at trigger; user is lost. Trap focus inside; restore on close.
-- **`aria-hidden` on a focusable element**. Confuses screen readers.
-- **Click handlers on non-button elements** without keyboard equivalents.
-- **Live regions for everything**. Constant announcement noise. Only for genuinely important updates.
-- **Color-only feedback**. Red border without "error" text fails for colour-blind users.
-- **Carousels with no pause** for users who can't keep up.
-- **Auto-advancing content** without user control.
-
-## Interview answers
-
-_Q: What's the difference between `aria-label` and `aria-labelledby`?_
-A: `aria-label` provides a string accessible name directly. `aria-labelledby` references the IDs of one or more elements whose visible text becomes the name. Prefer `aria-labelledby` when the label exists visibly on the page; use `aria-label` for icon-only buttons or when the visible text would be redundant.
-
-_Q: When should you use ARIA roles vs semantic HTML?_
-A: First rule of ARIA: don't. `<button>` beats `<div role="button" tabindex="0" onkeydown="...">` every time. Use ARIA only for custom widgets HTML doesn't have natively (combobox, tree, slider). When you do use ARIA, follow ARIA Authoring Practices Guide patterns exactly.
-
-_Q: How do you make a custom dropdown accessible?_
-A: Either use `<select>` (best). Or build a `role="combobox"` with `aria-expanded`, `aria-controls`, `aria-activedescendant`, full arrow-key navigation, type-ahead, Escape to close, focus restoration. Considerable work — use a vetted library (Radix, Reach, Headless UI) instead of building from scratch.
-
-_Q: How do you announce a toast notification?_
-A: Wrap it in `role="status"` (polite) for success/info, or `role="alert"` (assertive) for errors. The screen reader announces the content when it appears. Don't put toasts inside `aria-hidden` containers; they won't announce.
-
-_Q: What's a focus trap and when do you need one?_
-A: A focus trap keeps Tab key navigation inside a region. Required for modals — when open, focus must not escape into the page behind. Implement: on open, move focus to first focusable element; on Tab, wrap from last to first; on Escape, close and restore focus to the trigger. Libraries: focus-trap, Reach UI dialog.
-
-_Q: How would you test a complex page for accessibility?_
-A: Run axe in CI and on the page. Manually keyboard-navigate the entire flow — can you reach and use every interactive thing without a mouse? Test with a screen reader on the critical paths. Zoom to 200%; layout should reflow. Disable styles temporarily — does the document still make semantic sense?
-
-_Q: How do you handle a page with thousands of dynamically-added items for screen readers?_
-A: Don't announce every addition. Use `aria-live="polite"` only for status messages. For lists that grow, screen reader users navigate by item; they don't need each new item announced. If announcement matters (chat messages), throttle and summarise: "3 new messages."
-
-_Q: What's the difference between `aria-hidden` and `display: none`?_
-A: `display: none` removes from layout AND assistive tech. `aria-hidden="true"` removes from assistive tech but element still occupies layout. `visibility: hidden` removes from layout but reader still sees. Use the right one: hide visually but keep for readers (`sr-only` class), hide from readers but keep visually (`aria-hidden`), hide both (`display: none`).
+| Term                 | Meaning                                                       |
+| -------------------- | ------------------------------------------------------------- |
+| a11y                 | Short for accessibility (11 letters between "a" and "y").     |
+| WCAG                 | The Web Content Accessibility Guidelines, the main standard.  |
+| Assistive technology | Tools like screen readers, magnifiers and switch controls.    |
+| Screen reader        | Software that reads the page out loud or shows it in braille. |
+| Accessibility tree   | The browser's view of the page for assistive technology.      |
+| Accessible name      | The name a screen reader announces for an element.            |
+| ARIA                 | Attributes that describe roles and states of custom elements. |
+| Landmark             | A main region of the page, like navigation or main content.   |
+| Focus                | The element that receives keyboard input right now.           |
+| Focus trap           | Keeping Tab inside a modal while it is open.                  |
+| Inert                | Content that cannot be focused or clicked.                    |
+| Live region          | A part of the page whose changes are announced automatically. |
+| Contrast ratio       | How different two colours are in brightness, like 4.5:1.      |

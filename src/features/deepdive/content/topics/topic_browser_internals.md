@@ -1,366 +1,223 @@
 # Browser internals: rendering pipeline, event loop, V8, web APIs, paint and layout
 
-The browser is a remarkably complex piece of software. Senior frontend interviews probe whether you understand **what happens between `<script>` and pixels on screen** — because every performance bug, layout shift, and unresponsive UI traces back to one of these stages.
+## In one line
 
-## High-level architecture
+This is what the browser does between receiving HTML and showing pixels, and how it runs your JavaScript. If you know these steps, you can explain why a page is slow and which fix helps.
 
-```mermaid
-flowchart LR
-  HTML["HTML"] --> Parser["HTML parser"]
-  CSS["CSS"] --> CSSOM["CSSOM"]
-  JS["JavaScript"] --> V8["V8 engine"]
-  Parser --> DOM["DOM tree"]
-  DOM --> RenderTree["Render tree"]
-  CSSOM --> RenderTree
-  RenderTree --> Layout["Layout (reflow)"]
-  Layout --> Paint["Paint"]
-  Paint --> Composite["Composite layers"]
-  Composite --> Pixels["Pixels on screen"]
-  V8 -.-> DOM
-```
+## Why interviewers ask this
 
-Modern browsers (Chrome, Firefox, Safari) split work across multiple processes:
+- "What happens when you type a URL and press Enter?" is one of the most common interview questions.
+- Slow pages, janky animations and memory leaks all trace back to the rendering pipeline, the event loop or the garbage collector.
+- Interviewers want to see that you can connect a symptom, like a stutter while scrolling, to its **root cause**.
 
-- **Browser process** — UI, network, navigation.
-- **Renderer process** — one per tab; runs HTML parsing, CSS, JS, layout, paint.
-- **GPU process** — final compositing, hardware acceleration.
-- **Network process** — fetch, cache, cookies.
-- **Utility processes** — sandboxed services (audio, video).
+## How the browser is built
 
-Sandboxing per tab means a crashed page doesn't kill the browser.
+A modern browser like Chrome runs as several separate **processes**. A process is a running program with its own memory.
 
-## The rendering pipeline
+| Process  | Job                                                           |
+| -------- | ------------------------------------------------------------- |
+| Browser  | The window, tabs, address bar, and coordination of the others |
+| Renderer | HTML, CSS and JavaScript for one site. Usually one per site.  |
+| GPU      | Draws to the screen                                           |
+| Network  | Downloads resources                                           |
 
-What happens when a page loads:
+- If one renderer crashes, other tabs keep working.
+- **Site isolation** puts different sites in different processes. One site cannot read another site's memory, even with CPU attacks like Spectre.
+- Inside a renderer, one **main thread** runs your JavaScript, style, layout and paint. Other threads handle compositing and parsing.
+
+## From URL to pixels
 
 ```mermaid
 flowchart TD
-  N["1. Network: fetch HTML"]
-  P["2. Parse HTML → DOM tree"]
-  CSS["3. Parse CSS → CSSOM"]
-  JS["4. Run blocking JS"]
-  Style["5. Style: match selectors → computed styles"]
-  L["6. Layout: compute box positions and sizes"]
-  Pa["7. Paint: rasterise to pixels per layer"]
-  Co["8. Composite: combine layers on GPU"]
-  N --> P --> Style
-  CSS --> Style
-  JS --> P
-  Style --> L --> Pa --> Co
+  URL["You enter a URL"] --> DNS["DNS: name to IP address"]
+  DNS --> Conn["TCP and TLS, or QUIC for HTTP/3"]
+  Conn --> Req["HTTP request and response"]
+  Req --> Parse["Parse HTML into the DOM"]
+  Parse --> CSS["Parse CSS into the CSSOM"]
+  CSS --> Style["Style: match rules to elements"]
+  Style --> Layout["Layout: size and position of every box"]
+  Layout --> Paint["Paint: draw instructions per layer"]
+  Paint --> Comp["Composite: GPU joins layers into a frame"]
 ```
 
-Each step has implications for performance:
+1. **Network:** the browser finds the IP address, opens a secure connection and downloads the HTML.
+2. **DOM:** the HTML parser builds the **DOM**, a tree of objects for every element.
+3. **CSSOM:** the CSS is parsed into the **CSSOM**, a tree of style rules.
+4. **Style:** the browser works out the final styles of each element.
+5. **Layout:** it calculates the size and position of every box. This step is also called **reflow**.
+6. **Paint:** it records the drawing commands: text, colours, borders, images.
+7. **Composite:** the page is split into **layers**. The GPU joins the layers into the final frame.
 
-| Step            | Cost trigger                                    |
-| --------------- | ----------------------------------------------- |
-| Parse HTML      | Blocking `<script>` pauses parsing              |
-| Parse CSS       | Render-blocking; browser waits for CSSOM        |
-| Style           | Big stylesheets, complex selectors              |
-| Layout (reflow) | Width / height / position changes; expensive    |
-| Paint           | Background-color, box-shadow, complex gradients |
-| Composite       | Cheapest; GPU layers (opacity, transform)       |
+### What blocks the first render
 
-**Performance rule**: animate `transform` and `opacity` (composite-only). Avoid animating `width`, `height`, `top`, `left` (forces layout + paint).
+- **CSS is render-blocking.** The browser does not paint until it has the CSS, so the page does not flash without styles.
+- **A normal `<script>` is parser-blocking.** The HTML parser stops until the script is downloaded and run.
+- So add `defer` to scripts, or use `type="module"`, which is deferred by default. Use `async` only for independent scripts, like analytics.
+- The **preload scanner** looks ahead in the HTML and starts downloading images, CSS and scripts early, even while the parser is blocked.
 
-```css
-/* BAD — triggers layout on every frame */
-@keyframes slide {
-  from {
-    left: 0;
-  }
-  to {
-    left: 100px;
-  }
-}
+| Script attribute | Downloads         | Runs                                |
+| ---------------- | ----------------- | ----------------------------------- |
+| none             | Blocks the parser | Right away, blocking the parser     |
+| `defer`          | In parallel       | After the HTML is parsed, in order  |
+| `async`          | In parallel       | As soon as it arrives, in any order |
+| `type="module"`  | In parallel       | Like `defer`                        |
 
-/* GOOD — composite only */
-@keyframes slide {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(100px);
-  }
-}
-```
+## Layout, paint and composite costs
 
-## Critical rendering path
+Changing a style can restart the pipeline from different steps.
 
-To get pixels on screen, the browser needs **DOM + CSSOM**. Anything that delays either delays the first paint.
+| You change                          | Steps that run again        | Cost   |
+| ----------------------------------- | --------------------------- | ------ |
+| `width`, `height`, `top`, font size | Layout, paint, composite    | High   |
+| `color`, `background`, `box-shadow` | Paint, composite            | Medium |
+| `transform`, `opacity`              | Composite only (on the GPU) | Low    |
 
-```mermaid
-flowchart LR
-  HTML["HTML downloads"] --> Parse["DOM build (incremental)"]
-  CSS["CSS downloads"] --> CSSOM["CSSOM build (blocking)"]
-  Parse --> First{"DOM + CSSOM ready"}
-  CSSOM --> First
-  First --> Render["First paint possible"]
-```
+So for animations, change only `transform` and `opacity`. They can run at 60 frames per second even while the main thread is busy.
 
-**CSS is render-blocking**. Browser will not paint until the CSSOM is built. Mitigations:
+### Layout thrashing
 
-- **Inline critical CSS** for above-the-fold content; load the rest async.
-- **`media` attribute**: `<link rel="stylesheet" href="print.css" media="print">` — only blocks for print.
-- **Smaller stylesheets** — Tailwind's purge / CSS-in-JS extraction.
-
-**JavaScript is parser-blocking by default**. A `<script>` mid-document pauses HTML parsing while it downloads and runs. Mitigations:
-
-| Attribute       | Behaviour                                                      |
-| --------------- | -------------------------------------------------------------- |
-| (none)          | Block parsing, download + execute synchronously                |
-| `async`         | Download in parallel; execute as soon as ready (any order)     |
-| `defer`         | Download in parallel; execute after parsing, in document order |
-| `type="module"` | Defer-by-default; treats file as ES module                     |
-
-```html
-<!-- Blocks parsing -->
-<script src="a.js"></script>
-
-<!-- Parses concurrently; runs whenever ready (order not guaranteed) -->
-<script src="a.js" async></script>
-
-<!-- Parses concurrently; runs after DOMContentLoaded, in order -->
-<script src="a.js" defer></script>
-
-<!-- Modern: ES modules; defer by default -->
-<script type="module" src="app.js"></script>
-```
-
-For most app code, `defer` or `type="module"` is the right choice.
-
-## The event loop
-
-JavaScript is single-threaded. The event loop schedules work between the call stack and various queues.
-
-```mermaid
-flowchart TB
-  subgraph Tabs["Renderer process (single thread)"]
-    Stack["Call stack<br/>(currently executing)"]
-    Queue["Task queue<br/>(setTimeout, events, fetch callbacks)"]
-    Microtask["Microtask queue<br/>(Promise.then, queueMicrotask)"]
-    Render["Render steps<br/>(rAF, style, layout, paint)"]
-  end
-  Stack --> EmptyCheck{Stack empty?}
-  EmptyCheck -- yes --> ProcessAllMicro["Drain ALL microtasks"]
-  ProcessAllMicro --> RAF["Run requestAnimationFrame callbacks"]
-  RAF --> StyleLayout["Style, layout, paint"]
-  StyleLayout --> NextTask["Pull next task from queue"]
-  NextTask --> Stack
-```
-
-The cycle:
-
-1. Run a task to completion (call stack empties).
-2. **Drain all microtasks** — Promises, queueMicrotask. New microtasks queued during draining run too.
-3. If a frame is due (16.67ms for 60Hz), run requestAnimationFrame callbacks → style → layout → paint.
-4. Pull next task from queue. Repeat.
-
-**Microtask vs macrotask** matters for ordering:
+**Layout thrashing** happens when code reads a layout value, then writes a style, then reads again, in a loop. Each read forces a new layout right away.
 
 ```js
-console.log('1')
-setTimeout(() => console.log('2'), 0)
-Promise.resolve().then(() => console.log('3'))
-console.log('4')
-// Output: 1, 4, 3, 2
-```
+// Bad: read, write, read, write. Each read forces a fresh layout.
+for (const box of boxes) {
+  box.style.height = `${box.offsetWidth * 0.5}px`
+}
 
-Microtasks run **before** the next render. Macrotasks (setTimeout) run **after**. A long microtask chain can starve rendering — `Promise.then().then().then()` running synchronously blocks paint.
-
-### Long tasks block UI
-
-Any single task longer than ~50ms blocks user interaction. The Long Tasks API surfaces these.
-
-```js
-const observer = new PerformanceObserver((list) => {
-  for (const entry of list.getEntries()) {
-    if (entry.duration > 50) {
-      console.warn('Long task:', entry.duration, 'ms')
-    }
-  }
+// Good: read everything first, then write everything
+const widths = boxes.map((box) => box.offsetWidth)
+boxes.forEach((box, i) => {
+  box.style.height = `${widths[i] * 0.5}px`
 })
-observer.observe({ entryTypes: ['longtask'] })
 ```
 
-Mitigations:
+## The event loop, briefly
 
-- Break work into chunks with `setTimeout(0)` or `requestIdleCallback`.
-- Use Web Workers for CPU-heavy work (parsing, image processing, ML).
-- `MessageChannel` for fast main↔worker communication.
+- JavaScript, style, layout and paint all share the **main thread**.
+- The event loop runs one task, then all microtasks, and then the browser may render a frame. At 60 Hz there are about 16 ms per frame.
+- A **long task** (over 50 ms) blocks input and rendering. Users see it as a frozen page, and it hurts INP.
+- The Async JavaScript topic covers tasks, microtasks and long tasks in detail.
 
-## V8 — the JavaScript engine
+## V8: the JavaScript engine
 
-Chrome and Node use V8 (Firefox uses SpiderMonkey, Safari uses JavaScriptCore). V8 doesn't interpret JS line-by-line in production — it compiles to optimised machine code.
+**V8** runs JavaScript in Chrome, Edge and Node.js. Like the JVM, it starts with an interpreter and compiles hot code to machine code.
 
 ```mermaid
 flowchart LR
-  Source["JS source"] --> Parser["Parser → AST"]
-  Parser --> Ignition["Ignition (interpreter)<br/>Bytecode + profiling"]
-  Ignition --> Hot{"Function hot?"}
-  Hot -- no --> Continue["Keep interpreting"]
-  Hot -- yes --> Sparkplug["Sparkplug<br/>(non-optimising compiler)"]
-  Sparkplug --> Hotter{"Very hot?"}
-  Hotter -- yes --> TurboFan["TurboFan<br/>(optimising compiler)"]
-  TurboFan --> Native["Native machine code"]
-  Native --> Deopt{"Assumption broken?"}
-  Deopt -- yes --> Ignition
+  Src["JavaScript source"] --> Parse["Parser: AST"]
+  Parse --> Ign["Ignition: bytecode interpreter"]
+  Ign --> Spark["Sparkplug: fast baseline compiler"]
+  Spark --> Mag["Maglev: mid-tier optimising compiler"]
+  Mag --> Turbo["TurboFan: top optimising compiler"]
+  Turbo -. "assumption broken" .-> Ign
 ```
 
-Tiered compilation:
+- Each tier makes faster code, but takes longer to compile. Only hot functions reach the top tiers.
+- Optimised code depends on assumptions, for example "this function always gets objects of the same shape". If an assumption breaks, V8 **deoptimises**, which means it goes back to slower code.
+- V8 gives objects with the same properties, added in the same order, a shared **hidden class** (called a "map"). Inline caches use it to make property access fast.
+- So create objects with the same shape, for example with a class or a factory, and do not add or delete properties later.
 
-- **Ignition** — interprets bytecode while collecting type feedback.
-- **Sparkplug** — fast non-optimising compiler for warm code.
-- **TurboFan** — slow optimising compiler for hot code; produces aggressive machine code based on observed types.
+## Memory and garbage collection
 
-**Deopt**: TurboFan assumes types stay consistent. If a function suddenly receives a different shape, V8 throws away the optimised code and goes back to Ignition. Common deopt causes:
+V8's garbage collector is **generational**, like the JVM's.
 
-```js
-// BAD — different shapes hit the same function
-function add(a, b) {
-  return a + b
-}
-add(1, 2) // monomorphic (numbers)
-add('1', '2') // becomes polymorphic
-add({}, []) // becomes megamorphic — deopt likely
+- New objects go to the **young generation**. It is cleaned often and quickly.
+- Objects that survive move to the **old generation**, which is cleaned less often. Most of this work runs on other threads, so pauses stay short.
 
-// BAD — adding properties after construction changes the shape
-class User {
-  constructor(id) {
-    this.id = id
-  }
-}
-const u = new User(1)
-u.name = 'Alice' // shape change
-```
+### Memory leaks in single-page apps
 
-The optimisation lessons:
+A memory leak means objects stay reachable, so the GC cannot free them. Common causes:
 
-- **Keep object shapes consistent**. Initialise all properties in the constructor.
-- **Don't mix types** in hot functions.
-- **Avoid `delete` on hot objects** — changes shape.
-- **Don't `try/catch` in hot loops** in older V8 (improved in modern V8 but still costly).
+- Event listeners or timers that are never removed when a component unmounts.
+- **Detached DOM nodes**: elements removed from the page but still referenced from JavaScript.
+- Caches or arrays that only grow.
+- Closures that keep large objects alive.
 
-## Garbage collection
+Find them with the DevTools **Memory** panel:
 
-V8 uses generational GC similar to JVM:
+1. Take a heap snapshot.
+2. Repeat the action several times.
+3. Take another snapshot and compare the two.
 
-| Generation | Where                         | Collected by                        |
-| ---------- | ----------------------------- | ----------------------------------- |
-| Young      | Small region; new allocations | Scavenge — fast copying GC          |
-| Old        | Long-lived objects            | Mark-compact, concurrent + parallel |
+## Storage in the browser
 
-Short-lived objects die in the young gen cheaply. Survivors get promoted. Long pauses come from old-gen GC; modern V8 does most work concurrently.
+| Storage          | Size (about)                | API   | Notes                                                 |
+| ---------------- | --------------------------- | ----- | ----------------------------------------------------- |
+| Cookies          | 4 KB each                   | Sync  | Sent with every request. Use `HttpOnly` for sessions. |
+| `localStorage`   | About 5 MB                  | Sync  | Strings only. Blocks the main thread. Kept forever.   |
+| `sessionStorage` | About 5 MB                  | Sync  | One tab only. Cleared when the tab closes.            |
+| IndexedDB        | Large (a share of the disk) | Async | Structured data, indexes, works in workers.           |
+| Cache API        | Large                       | Async | Stores HTTP responses. Used by service workers.       |
+| OPFS             | Large                       | Async | A private file system, fast for big files.            |
 
-GC implications:
+- Never store tokens in `localStorage`. Any script on the page, including an XSS attack, can read it. Use `HttpOnly` cookies.
+- Browsers increasingly block or **partition** third-party storage, which means a site embedded on another site gets separate storage there.
 
-- Allocating in hot loops creates pressure. Reuse objects when possible.
-- Closures hold their entire captured scope alive.
-- Memory leaks: detached DOM nodes still referenced from JS, event listeners not removed, growing caches.
+## Workers
 
-## Storage APIs
+| Worker         | Runs                                | Use it for                                              |
+| -------------- | ----------------------------------- | ------------------------------------------------------- |
+| Web Worker     | Its own thread, for one page        | Heavy calculation, parsing, image processing            |
+| Service Worker | Between the page and the network    | Offline support, caching strategies, push notifications |
+| Shared Worker  | One thread shared by tabs of a site | Sharing one connection between tabs                     |
 
-| API                               | Capacity          | Lifetime                | Sync / async                     |
-| --------------------------------- | ----------------- | ----------------------- | -------------------------------- |
-| `localStorage`                    | ~5-10 MB          | Forever (until cleared) | Synchronous (blocks main thread) |
-| `sessionStorage`                  | ~5-10 MB          | Tab close               | Synchronous                      |
-| Cookies                           | ~4 KB each        | Set by server / JS      | Sent on every request            |
-| IndexedDB                         | ~50 MB - 50% disk | Forever                 | Async, transactional             |
-| Cache API                         | Per-origin        | Until purged            | Async, used with Service Workers |
-| Origin Private File System (OPFS) | Large             | Persistent              | Async, file-like                 |
+- Workers cannot touch the DOM. They talk to the page with `postMessage`.
+- A service worker is like a programmable proxy inside the browser. It can answer requests from a cache when the network is slow or offline.
 
-**Don't use `localStorage` for hot reads** — it's synchronous, blocks main thread. Use IndexedDB for anything beyond a few KB.
+## Browser caching
 
-## Web Workers
+- The **HTTP cache** follows the `Cache-Control` header. With `max-age`, the browser reuses the file without asking the server.
+- When the cache time ends, the browser asks again with an `ETag`. If nothing changed, the server answers `304 Not Modified` with no body.
+- The **back/forward cache (bfcache)** keeps a whole page in memory, so the back button is instant. Pages that use `unload` handlers or keep open connections may not get it.
 
-Run JS on a separate thread. No DOM access; communicate via `postMessage`.
+## Common mistakes
 
-```js
-// main.js
-const worker = new Worker('/parser.js')
-worker.postMessage({ data: hugeJson })
-worker.onmessage = (e) => render(e.data)
+- **Scripts without `defer` in the `<head>`.** The HTML parser stops and the first render is late.
+- **Animating `top`, `left` or `width`.** Every frame needs a new layout. Animate `transform` and `opacity`.
+- **Reading and writing layout values in a loop.** This causes layout thrashing.
+- **Long tasks on the main thread.** Input and rendering freeze. Split the work or use a worker.
+- **Forgetting to remove listeners and timers.** Memory grows until the tab becomes slow.
+- **Tokens in `localStorage`.** Any injected script can steal them.
+- **Changing object shapes in hot code.** V8 deoptimises, and the code gets slower.
 
-// parser.js
-self.onmessage = (e) => {
-  const result = expensiveParse(e.data)
-  self.postMessage(result)
-}
-```
+## How to answer in the interview
 
-Use for: JSON parsing of large payloads, image processing, encryption, ML inference, spreadsheet recalc. Anything that takes more than ~50ms of CPU.
+_Q: What happens between typing a URL and seeing the page?_
+A: The browser looks up the IP address with DNS, opens a TCP and TLS connection, and sends the HTTP request. It parses the HTML into the DOM and the CSS into the CSSOM, and starts downloading other resources early. Then it calculates styles, does layout to find every box's size and position, and paints. Finally the GPU composites the layers into the frame I see.
 
-**Comlink** is a lightweight library that makes worker communication feel like async function calls.
+_Q: Why is `transform` faster to animate than `top`?_
+A: Changing `top` changes the layout, so the browser must run layout, paint and composite on every frame. Changing `transform` only affects compositing, which the GPU does on its own thread. So a `transform` animation stays smooth even when the main thread is busy. For the same reason, I use `opacity` for fades.
 
-## Service Workers and PWA
+_Q: What is layout thrashing?_
+A: Layout thrashing happens when code reads a layout value, like `offsetWidth`, right after changing a style, again and again in a loop. Each read forces the browser to calculate layout immediately. I fix it by reading all the values first and writing all the styles after that. In DevTools, it shows up as many purple "Layout" blocks inside one task.
 
-A Service Worker is a script the browser keeps alive across page loads, intercepting network requests.
+_Q: What is the difference between `defer` and `async`?_
+A: Both download the script without blocking the HTML parser. A `defer` script runs after the HTML is parsed, and deferred scripts keep their order. An `async` script runs as soon as it arrives, in any order, so it can interrupt parsing. I use `defer` or modules for app code, and `async` only for independent scripts like analytics.
 
-```mermaid
-flowchart LR
-  Page["Page (any tab)"] --> Fetch["fetch()"]
-  Fetch --> SW["Service Worker"]
-  SW -->|hit| Cache["Cache API"]
-  SW -->|miss| Net["Network"]
-  Net --> SW
-  SW --> Page
-```
+_Q: How does V8 make JavaScript fast?_
+A: V8 starts by running bytecode in the Ignition interpreter, and watches which functions are hot. Hot functions are compiled by faster tiers: Sparkplug, then Maglev, and finally TurboFan for the hottest code. The optimised code relies on assumptions, like objects always having the same shape. If an assumption breaks, V8 deoptimises, so I keep object shapes stable in hot code.
 
-Use cases:
+_Q: How do you find a memory leak in a single-page app?_
+A: I repeat the action that I suspect, like opening and closing a page, several times. In the DevTools Memory panel, I compare heap snapshots before and after, and look for objects that keep growing. Typical causes are listeners or timers that are never removed, detached DOM nodes, and caches without a limit. In React, the fix is usually a missing effect cleanup.
 
-- **Offline support** — serve from cache when network fails.
-- **Push notifications** — even when the page is closed.
-- **Background sync** — defer write requests until online.
-- **PWA install** — manifest + Service Worker → installable app.
+_Q: Where would you store data in the browser?_
+A: It depends on the size and how sensitive the data is. Session tokens go in `HttpOnly` cookies, so JavaScript cannot read them. Small preferences can go in `localStorage`, but it is synchronous and readable by any script. For larger or structured data, like offline data, I use IndexedDB, which is async and works in workers.
 
-## Web APIs worth knowing
+## Words to know
 
-| API                     | Use                                                    |
-| ----------------------- | ------------------------------------------------------ |
-| `IntersectionObserver`  | Lazy-load images, infinite scroll, viewport visibility |
-| `MutationObserver`      | React to DOM changes                                   |
-| `ResizeObserver`        | React to element size changes                          |
-| `requestAnimationFrame` | Sync work to next paint                                |
-| `requestIdleCallback`   | Run when browser is idle                               |
-| `AbortController`       | Cancel fetch and other promises                        |
-| `BroadcastChannel`      | Cross-tab messaging                                    |
-| `WebSocket`             | Bidirectional persistent connection                    |
-| `WebRTC`                | Peer-to-peer audio / video / data                      |
-| `SharedArrayBuffer`     | Shared memory between workers (with COOP/COEP)         |
-| `WebAssembly`           | Run compiled C/Rust/Go in the browser                  |
-
-## Common pitfalls
-
-- **Animating `width`/`height`/`top`/`left`**. Forces layout per frame. Use `transform` instead.
-- **Synchronous `localStorage` reads in hot paths**. Blocks main thread.
-- **Big libraries in initial bundle**. Use code splitting and dynamic imports.
-- **`eval` and `new Function()`** in hot code. V8 cannot optimise.
-- **Polyfills shipped to modern browsers**. Use `module`/`nomodule` pattern or differential serving.
-- **Passive scroll handlers**. By default `scroll` and `wheel` are non-passive — block scrolling on slow handlers. Mark `{ passive: true }`.
-- **Layout thrashing**: alternating reads (`offsetHeight`) and writes (`style.height`) in a loop forces multiple layout passes. Batch reads, then writes.
-- **Huge DOM**: 5000+ nodes hurt every layout pass. Virtualise long lists.
-
-## Interview answers
-
-_Q: Walk me through what happens between typing a URL and pixels on screen._
-A: DNS resolves; TCP + TLS handshake; HTTP request; HTML downloads. Browser parses HTML into DOM, CSS into CSSOM. JS runs and may modify both. Style computes; layout computes positions; paint rasterises to layers; GPU composites layers. First Contentful Paint is when content first appears.
-
-_Q: Why is `transform: translate` faster than `top: 0px`?_
-A: `top` triggers layout (reflow) — boxes move; layout for sibling and descendant boxes recomputes. `transform` is composite-only — the GPU shifts a pre-rendered layer. Layout is `O(N)` over the affected subtree; composite is essentially free at 60 FPS.
-
-_Q: Difference between microtasks and macrotasks?_
-A: Microtasks (Promise callbacks, queueMicrotask) drain entirely between every macrotask. Macrotasks (setTimeout, fetch callbacks) run one at a time, with rendering opportunities between. A long microtask chain blocks rendering; a long macrotask chain still allows rendering between tasks. Promise-heavy code can starve UI updates.
-
-_Q: How does V8 optimise hot code?_
-A: V8 starts in Ignition, the bytecode interpreter, while collecting type feedback. Hot functions get compiled by Sparkplug, then by TurboFan, the optimising compiler. TurboFan assumes types are consistent and emits specialised machine code. If assumptions break, V8 deopts back to Ignition. Keeping object shapes and types consistent in hot code preserves optimisation.
-
-_Q: When would you reach for a Web Worker?_
-A: When a task takes more than ~50ms of CPU and would block the UI. JSON parsing of huge payloads, image processing, ML inference, spreadsheet recalc. Use Comlink to wrap message-passing in a clean async API. Don't use workers for IO — use the main thread + async fetch.
-
-_Q: How would you debug a janky page?_
-A: Open Performance tab, record a typical interaction. Look for: long tasks (> 50ms), layout thrashing (multiple Layout entries close together), forced synchronous layout (yellow triangle on commit), big paint regions (Paint tab → highlight repaints). Then drill into specific functions in the Bottom-up view.
-
-_Q: Why is JavaScript single-threaded but the browser appears responsive?_
-A: JS runs on the main thread, but other browser work (network, parsing of resources, GPU compositing, IPC) runs in separate threads or processes. Web APIs return promises / events; the JS engine receives them via the event loop without doing the IO itself. Web Workers can run JS off-main-thread without DOM access. SharedArrayBuffer enables shared memory between workers.
-
-_Q: How does the browser cache work?_
-A: Multiple layers. HTTP cache: `Cache-Control` and `ETag` decide. Memory cache: very recent fetches. Disk cache: persistent. Service Worker cache: programmatic, used in PWAs. Push cache: HTTP/2 server push. Browsers prefer freshest valid response — `max-age` first; if expired, conditional request with `If-None-Match`.
+| Term              | Meaning                                                                  |
+| ----------------- | ------------------------------------------------------------------------ |
+| Process           | A running program with its own memory.                                   |
+| Main thread       | The thread that runs JavaScript, style, layout and paint for a page.     |
+| DOM               | The tree of objects the browser builds from the HTML.                    |
+| CSSOM             | The tree of style rules the browser builds from the CSS.                 |
+| Layout (reflow)   | Calculating the size and position of every box.                          |
+| Paint             | Recording how to draw text, colours, borders and images.                 |
+| Composite         | Joining the page's layers into one frame on the GPU.                     |
+| Render-blocking   | A resource the browser must load before it can show the page.            |
+| Layout thrashing  | Forcing many layouts by mixing layout reads and style writes.            |
+| Deoptimise        | Going back to slower code when an assumption breaks.                     |
+| Hidden class      | V8's internal description of an object's shape.                          |
+| Detached DOM node | An element removed from the page but still kept in memory.               |
+| Service worker    | A script between the page and the network, used for caching and offline. |
+| Root cause        | The real reason for a problem, not just the symptom.                     |
