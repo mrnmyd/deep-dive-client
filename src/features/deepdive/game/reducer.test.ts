@@ -1,0 +1,131 @@
+import { describe, expect, test } from 'vitest'
+import { buildCatalog } from './catalog'
+import { GAME_CONFIG as config } from './config'
+import { applyEvent, emptyGameState, type GameContext } from './reducer'
+import type { GameEvent, GameState, QuestionResult } from './types'
+import { syllabus } from '@/features/deepdive/data/syllabus'
+
+const catalog = buildCatalog(syllabus)
+const TOPIC = 'topic_collections'
+const at = (day: number, hour = 20, minute = 0) => new Date(2026, 4, day, hour, minute).getTime()
+
+const run = (state: GameState, event: GameEvent, now: number) => {
+  const ctx: GameContext = { now, config, catalog }
+  return applyEvent(state, event, ctx)
+}
+
+const answers = (right: number, total: number): QuestionResult[] =>
+  Array.from({ length: total }, (_, index) => ({ questionId: `q${index}`, correct: index < right }))
+
+const quiz = (kind: 'clear' | 'review' | 'practice', right: number, total: number): GameEvent => ({
+  type: 'QUIZ_COMPLETED',
+  topicId: TOPIC,
+  kind,
+  results: answers(right, total),
+  durationMs: 60_000,
+})
+
+describe('applyEvent', () => {
+  test('reading moves New to Reading, and never back', () => {
+    let { state } = run(emptyGameState(), { type: 'TOPIC_READING', topicId: TOPIC }, at(11))
+    expect(state.topics[TOPIC].state).toBe('reading')
+    state = run(state, { type: 'TOPIC_READ_TO_END', topicId: TOPIC }, at(11)).state
+    expect(state.topics[TOPIC]).toMatchObject({ state: 'reading', readToEnd: true })
+  })
+
+  test('read → clear → review the next game day → stage 2', () => {
+    let state = emptyGameState()
+    state = run(state, { type: 'TOPIC_READING', topicId: TOPIC }, at(11)).state
+
+    const cleared = run(state, quiz('clear', 8, 10), at(11, 21))
+    expect(cleared.state.topics[TOPIC]).toMatchObject({
+      state: 'cleared',
+      stage: 1,
+      dueDay: '2026-05-12',
+    })
+    expect(cleared.effects.map((effect) => effect.type)).toEqual([
+      'quiz-scored',
+      'topic-cleared',
+      'stage-changed',
+    ])
+
+    // 01:00 on the 12th is still game day the 11th, so the review is not due yet.
+    const early = run(cleared.state, quiz('review', 5, 5), at(12, 1))
+    expect(early.state.topics[TOPIC].stage).toBe(1)
+    expect(early.state.attempts.at(-1)?.kind).toBe('practice')
+
+    const reviewed = run(cleared.state, quiz('review', 4, 5), at(12, 9))
+    expect(reviewed.state.topics[TOPIC]).toMatchObject({ stage: 2, dueDay: '2026-05-15' })
+  })
+
+  test('three passed reviews after the clear make the topic Mastered', () => {
+    let state = run(emptyGameState(), quiz('clear', 10, 10), at(1)).state
+    const effects = []
+    for (const day of [2, 5, 12]) {
+      const result = run(state, quiz('review', 5, 5), at(day))
+      state = result.state
+      effects.push(...result.effects)
+    }
+    expect(state.topics[TOPIC]).toMatchObject({ state: 'mastered', stage: 4, dueDay: '2026-05-28' })
+    expect(effects.filter((effect) => effect.type === 'topic-mastered')).toHaveLength(1)
+  })
+
+  test('a failed clear starts a 30-minute cooldown; quizzes in it count as practice', () => {
+    const failed = run(emptyGameState(), quiz('clear', 7, 10), at(11, 20)).state
+    expect(failed.topics[TOPIC]).toMatchObject({ state: 'reading', clearFails: 1 })
+
+    const tooSoon = run(failed, quiz('clear', 10, 10), at(11, 20, 29))
+    expect(tooSoon.state.topics[TOPIC].state).toBe('reading')
+    expect(tooSoon.state.attempts.at(-1)?.kind).toBe('practice')
+
+    const later = run(failed, quiz('clear', 9, 10), at(11, 20, 30))
+    expect(later.state.topics[TOPIC]).toMatchObject({ state: 'cleared', stage: 1 })
+  })
+
+  test('a failed review drops two stages and is due tomorrow', () => {
+    let state = run(emptyGameState(), quiz('clear', 10, 10), at(1)).state
+    for (const day of [2, 5, 12, 28]) state = run(state, quiz('review', 5, 5), at(day)).state
+    expect(state.topics[TOPIC]).toMatchObject({ stage: 5, dueDay: '2026-07-02' })
+
+    const dropped = run(state, quiz('review', 3, 5), new Date(2026, 6, 2, 10).getTime()).state
+    expect(dropped.topics[TOPIC]).toMatchObject({
+      stage: 3,
+      state: 'cleared',
+      dueDay: '2026-07-03',
+      lapses: 1,
+    })
+  })
+
+  test('practice changes nothing but the stats and the log', () => {
+    const before = run(emptyGameState(), quiz('clear', 10, 10), at(1)).state
+    const after = run(before, quiz('practice', 2, 10), at(1, 22)).state
+    expect(after.topics).toEqual(before.topics)
+    expect(after.questions[`${TOPIC}/q9`]).toMatchObject({ seen: 2, wrong: 1 })
+    expect(after.attempts).toHaveLength(2)
+  })
+
+  test('a cleared topic cannot be cleared again', () => {
+    const once = run(emptyGameState(), quiz('clear', 10, 10), at(1)).state
+    const again = run(once, quiz('clear', 10, 10), at(1, 21))
+    expect(again.effects.some((effect) => effect.type === 'topic-cleared')).toBe(false)
+    expect(again.state.topics[TOPIC]).toEqual(once.topics[TOPIC])
+  })
+
+  test('the attempt log is capped', () => {
+    let state = emptyGameState()
+    for (let index = 0; index < config.attemptsCap + 5; index += 1) {
+      state = run(state, quiz('practice', 1, 1), at(1) + index).state
+    }
+    expect(state.attempts).toHaveLength(config.attemptsCap)
+  })
+
+  test('flagging the same question twice keeps one flag', () => {
+    let state = emptyGameState()
+    const flag: GameEvent = { type: 'QUESTION_FLAGGED', topicId: TOPIC, questionId: 'q1' }
+    state = run(state, flag, at(1)).state
+    state = run(state, { ...flag, note: 'wrong answer' }, at(2)).state
+    expect(state.flags).toEqual([
+      { topicId: TOPIC, questionId: 'q1', at: at(2), note: 'wrong answer' },
+    ])
+  })
+})
