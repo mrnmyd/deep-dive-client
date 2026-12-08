@@ -1,0 +1,415 @@
+topic: topic_html_css
+status: draft
+questions:
+  - id: native-dialog
+    type: single
+    difficulty: recall
+    source: native-elements-you-should-know
+    prompt: Which native element gives you a real modal that keeps focus inside, closes on Escape, and appears above everything else?
+    choices:
+      - '`<dialog>` opened with `showModal()`'
+      - '`<details>` with `<summary>`'
+      - 'A `<div>` with `position: fixed`'
+      - '`<section role="modal">`'
+    answer: 0
+    explanation: |
+      `showModal()` handles focus, Escape and stacking for you. `<details>` is an open/close section,
+      and a fixed `div` needs all of that behaviour written by hand.
+
+  - id: cascade-order
+    type: order
+    difficulty: recall
+    source: how-css-decides-which-rule-wins
+    prompt: Put the checks the cascade uses to pick a winning rule in order, from first checked to last.
+    choices:
+      - Importance (`!important`)
+      - Cascade layers (`@layer`)
+      - Specificity
+      - Source order
+    explanation: |
+      A later step only matters when the earlier ones are equal. Source order breaks the final tie:
+      the rule that comes last wins.
+
+  - id: inherited-properties
+    type: multi
+    difficulty: recall
+    source: specificity
+    prompt: Which of these properties are inherited from the parent by default? Select all that apply.
+    choices:
+      - '`color`'
+      - '`font-family`'
+      - '`margin`'
+      - '`border`'
+    answer: [0, 1]
+    explanation: |
+      Text properties like `color` and `font-family` flow down to children. Layout and box
+      properties like `margin` and `border` don't.
+
+  - id: inline-display
+    type: single
+    difficulty: recall
+    source: display-types
+    prompt: 'You set `width: 200px` on a `<span>`, and nothing changes. Why?'
+    choices:
+      - A `<span>` is `inline`, and inline elements ignore `width`, `height` and vertical margins
+      - '`width` only works with `!important` on spans'
+      - Spans can't be styled with CSS
+      - The span is inside a flex container
+    answer: 0
+    explanation: |
+      Use `inline-block` to keep it in the text flow but respect its size, or `block` to put it on
+      its own line.
+
+  - id: fr-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: In CSS grid, the unit that means "a share of the free space" is ____.
+    accept: ['fr']
+    explanation: |
+      `grid-template-columns: 1fr 2fr` gives the second column twice the free space of the first.
+
+  - id: absolute-reference
+    type: single
+    difficulty: recall
+    source: positioning-and-stacking
+    prompt: 'An element with `position: absolute` is placed relative to what?'
+    choices:
+      - The nearest ancestor whose `position` is not `static`
+      - Always the viewport
+      - Its own normal position
+      - The `<body>` element, always
+    answer: 0
+    explanation: |
+      That's why you often put `position: relative` on a parent: it becomes the reference box for the
+      absolute child. If no ancestor is positioned, the initial containing block is used.
+
+  - id: reduced-motion
+    type: single
+    difficulty: recall
+    source: respect-user-settings
+    prompt: Which media query lets you turn off large animations for people who get motion sickness?
+    choices:
+      - '`@media (prefers-reduced-motion: reduce)`'
+      - '`@media (prefers-color-scheme: dark)`'
+      - '`@media (max-width: 600px)`'
+      - '`@media print`'
+    answer: 0
+    explanation: |
+      The user sets this in their operating system. Respecting it is part of building an accessible
+      page.
+
+  - id: div-onclick
+    type: single
+    difficulty: apply
+    source: why-button-and-not-div-onclick
+    prompt: What does a keyboard or screen reader user miss with the first version?
+    code:
+      lang: html
+      text: |
+        <div class="btn" onclick="deleteOrder()">Delete</div>
+
+        <button type="button" onclick="deleteOrder()">Delete</button>
+    choices:
+      - The div can't be reached with Tab, can't be pressed with Enter or Space, and isn't announced as a button
+      - Nothing; both behave the same once styled
+      - The div can't run JavaScript
+      - The div is hidden from sighted mouse users
+    answer: 0
+    explanation: |
+      `<button>` gives focus, keyboard activation and the right role for free. Making a div do the
+      same needs `tabindex`, a `role` and key handlers, and is easy to get wrong.
+
+  - id: specificity-winner
+    type: single
+    difficulty: apply
+    source: specificity
+    prompt: 'The button is inside `<div id="checkout" class="page">` and a `.cart` element. What colour is it?'
+    code:
+      lang: css
+      text: |
+        #checkout .button { color: red; }
+        .page .cart .button { color: blue; }
+        .button.primary { color: green; }
+    choices:
+      - Red, because one ID beats any number of classes
+      - Blue, because it has the most classes
+      - Green, because it comes last
+      - Green, because it matches two classes on the same element
+    answer: 0
+    explanation: |
+      Specificity is compared left to right: (1, 1, 0) beats (0, 3, 0) and (0, 2, 0). Source order
+      only matters when specificity is equal.
+
+  - id: where-zero
+    type: single
+    difficulty: apply
+    source: specificity
+    prompt: What colour is a `<p>` inside `.card`?
+    code:
+      lang: css
+      text: |
+        :where(.card) p { color: gray; }
+        p { color: black; }
+    choices:
+      - Black, because `:where()` adds no specificity, so both are (0, 0, 1) and the later rule wins
+      - Gray, because it has a class
+      - Gray, because it is more specific
+      - It depends on the browser
+    answer: 0
+    explanation: |
+      `:where()` keeps specificity at zero, which makes base styles easy to override. `:is()` would
+      count the class and make the first rule win.
+
+  - id: content-box-width
+    type: single
+    difficulty: apply
+    source: the-box-model
+    prompt: How wide is the box on screen, from border edge to border edge?
+    code:
+      lang: css
+      text: |
+        .box {
+          box-sizing: content-box;
+          width: 200px;
+          padding: 20px;
+          border: 2px solid;
+        }
+    choices:
+      - 244px
+      - 200px
+      - 240px
+      - 204px
+    answer: 0
+    explanation: |
+      With `content-box`, width is only the content: 200 + 2 × 20 padding + 2 × 2 border = 244. With
+      `border-box` it would be exactly 200px, which is why most projects set it everywhere.
+
+  - id: margin-collapse
+    type: single
+    difficulty: apply
+    source: the-box-model
+    prompt: 'Two paragraphs are stacked in a normal block layout. The first has `margin-bottom: 24px`, the second `margin-top: 16px`. How big is the gap?'
+    choices:
+      - 24px, because vertical margins collapse to the larger one
+      - 40px, the sum of both
+      - 16px, the smaller one
+      - 0, because margins cancel out
+    answer: 0
+    explanation: |
+      Adjacent vertical margins of block elements merge into one. This doesn't happen inside flex or
+      grid containers, which is one reason `gap` is easier to reason about.
+
+  - id: z-index-trap
+    type: single
+    difficulty: apply
+    source: why-z-index-sometimes-does-not-work
+    prompt: The dropdown still appears behind a header that has `z-index` 10. Why?
+    code:
+      lang: css
+      text: |
+        .card { transform: translateY(0); }          /* the dropdown's parent */
+        .card .dropdown { position: absolute; z-index: 9999; }
+        .header { position: sticky; z-index: 10; }
+    choices:
+      - The `transform` creates a new stacking context, so the dropdown is only on top inside `.card`
+      - 9999 is above the maximum `z-index`
+      - '`z-index` doesn''t work with `position: absolute`'
+      - Sticky elements always appear above everything
+    answer: 0
+    explanation: |
+      The whole `.card` group is layered as one unit, below the header. Remove what creates the
+      context, or render the dropdown in a portal or a `popover` outside the card.
+
+  - id: flex-min-width
+    type: single
+    difficulty: apply
+    source: flexbox
+    prompt: A long unbroken file name pushes the buttons out of the row. What fixes it?
+    code:
+      lang: css
+      text: |
+        .row { display: flex; gap: 1rem; }
+        .name { flex: 1; }   /* contains a very long file name */
+    choices:
+      - 'Add `min-width: 0` to `.name` (and `overflow: hidden` with `text-overflow: ellipsis` to cut the text)'
+      - 'Change `flex: 1` to `flex: 100`'
+      - Add `z-index` to the buttons
+      - Replace `gap` with margins
+    answer: 0
+    explanation: |
+      Flex items won't shrink below their content size by default. `min-width: 0` lets the name
+      shrink, and the buttons keep their space.
+
+  - id: column-centering
+    type: single
+    difficulty: apply
+    source: flexbox
+    prompt: 'A container has `display: flex; flex-direction: column`. Which property centres the items horizontally?'
+    choices:
+      - '`align-items: center`'
+      - '`justify-content: center`'
+      - '`text-align: center`'
+      - '`vertical-align: middle`'
+    answer: 0
+    explanation: |
+      In a column, the main axis is vertical, so `justify-content` works vertically. The cross axis is
+      horizontal, and `align-items` controls it.
+
+  - id: auto-fit-columns
+    type: single
+    difficulty: apply
+    source: grid
+    prompt: The container is 1000px wide. How many columns does this grid show?
+    code:
+      lang: css
+      text: |
+        .cards {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+          gap: 24px;
+        }
+    choices:
+      - 4, each a little wider than 220px
+      - 5, each exactly 200px
+      - 4, each exactly 220px, with empty space on the right
+      - 1, because `auto-fit` needs a media query
+    answer: 0
+    explanation: |
+      Four columns need 4 × 220 + 3 × 24 = 952px, which fits; five would need 1196px. The `1fr`
+      maximum shares the extra 48px between the four, so there is no gap on the right.
+
+  - id: flex-or-grid
+    type: single
+    difficulty: apply
+    source: flexbox-or-grid
+    prompt: A product gallery must keep cards aligned in both rows and columns. Which layout tool fits best?
+    choices:
+      - Grid
+      - Flexbox
+      - Floats
+      - Absolute positioning
+    answer: 0
+    explanation: |
+      Grid controls two directions at once. Flexbox is for one direction, like a navbar, where the
+      content decides the size. Many layouts use grid for the page and flexbox inside each part.
+
+  - id: container-query
+    type: single
+    difficulty: apply
+    source: container-queries
+    prompt: The same product card appears in a narrow sidebar and in a wide main area on the same screen. How should it switch layouts?
+    choices:
+      - With a container query on its wrapper, so it responds to the space it actually has
+      - With a media query on the screen width
+      - With two separate card components
+      - With JavaScript that measures the window on every resize
+    answer: 0
+    explanation: |
+      A media query sees the same screen width in both places. A container query sees the parent's
+      size, so one component works everywhere.
+
+  - id: animate-transform
+    type: single
+    difficulty: apply
+    source: css-performance
+    prompt: 'A side panel slides in by animating `left` from -300px to 0, and it stutters on phones. What is the better approach?'
+    choices:
+      - 'Animate `transform: translateX()` instead, which avoids running layout on every frame'
+      - Animate `margin-left` instead
+      - 'Add `will-change: left`'
+      - Make the animation longer
+    answer: 0
+    explanation: |
+      Changing `left` recalculates layout every frame, causing jank. `transform` and `opacity` can be
+      handled on the GPU without new layout.
+
+  - id: missing-viewport
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: Your responsive site looks like a tiny, zoomed-out desktop page on phones, and your media queries never fire. What is missing?
+    choices:
+      - '`<meta name="viewport" content="width=device-width, initial-scale=1">`'
+      - A `@media print` rule
+      - '`box-sizing: border-box`'
+      - A container query
+    answer: 0
+    explanation: |
+      Without the viewport tag, phones pretend to be about 980px wide and scale the page down, so
+      your small-screen styles never apply.
+
+  - id: important-war
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A codebase has hundreds of `!important` rules, and every fix needs another one. What is the root cause, and the way out?'
+    choices:
+      - Specificity grew too high; flatten selectors to about one class each, and use `@layer` to order base, component and utility styles
+      - CSS is too weak for large apps; move all styles to inline `style` attributes
+      - The browser applies styles randomly; add more `!important`
+      - Too many CSS files; merge them into one
+    answer: 0
+    explanation: |
+      `!important` is used to beat over-specific selectors, which then need another `!important`.
+      Low, flat specificity and cascade layers make the order predictable again.
+
+  - id: fixed-widths
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A page uses `.container { width: 1200px }` and `.sidebar { width: 300px }`. On phones it scrolls sideways. What is the best fix?'
+    choices:
+      - 'Use flexible sizes, like `max-width: 1200px; width: 100%` and grid tracks with `fr` or `minmax()`, built mobile-first'
+      - 'Add `overflow-x: hidden` to the body'
+      - 'Set `zoom: 0.5` on phones'
+      - Make a separate mobile site
+    answer: 0
+    explanation: |
+      Fixed pixel widths can't shrink. Hiding the overflow only cuts content off. Flexible units let
+      the same layout fit every screen.
+
+  - id: interview-semantic
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why does semantic HTML matter?" Which answer is strongest?'
+    choices:
+      - It tells browsers, screen readers and search engines what each part is; a `<button>` works with the keyboard and is announced, a clickable `<div>` isn't, so it gives accessibility almost for free and helps SEO; I check for clickable divs and skipped heading levels in reviews
+      - It makes the HTML file smaller
+      - It is required for CSS to work
+      - It only matters for SEO
+    answer: 0
+    explanation: |
+      The strong answer names who benefits, gives a concrete example, and shows how you apply it in
+      daily work.
+
+  - id: interview-z-index
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why might `z-index: 9999` not put an element on top?" Which answer is strongest?'
+    choices:
+      - '`z-index` only compares elements in the same stacking context; `transform`, `opacity` below 1 or a positioned parent with a `z-index` create one, so the element is only on top within that group; for modals I use `<dialog>` or a portal'
+      - The maximum `z-index` is 999
+      - '`z-index` only works on elements with `display: block`'
+      - The browser ignores `z-index` on mobile
+    answer: 0
+    explanation: |
+      The strong answer explains the mechanism, lists what creates a stacking context, and gives the
+      practical fix.
+
+  - id: interview-media-vs-container
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between a media query and a container query?" Which answer is strongest?'
+    choices:
+      - A media query checks the screen size; a container query checks a parent element's size, so the same card can be compact in a sidebar and wide in the main area, which makes components truly reusable
+      - Container queries are the old name for media queries
+      - Media queries work on phones and container queries on desktops
+      - Container queries only work inside CSS grid
+    answer: 0
+    explanation: |
+      The strong answer states the difference, gives a concrete case, and explains why it matters for
+      a component library.
