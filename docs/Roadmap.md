@@ -141,6 +141,8 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 
 **Done when:** a full simulated month (test fixture driving events day by day) produces the expected XP, level, rank, quests and streak, and the screens show it correctly.
 
+_Status: done. `game/simulation.test.ts` drives May 2026 day by day (one missed day, covered by a freeze) and checks XP rule by rule, level, rank, quests and streak; `pages/SimulatedMonth.test.tsx` renders Today and Profile from the final state._
+
 ---
 
 ## Phase 5 — All question banks
