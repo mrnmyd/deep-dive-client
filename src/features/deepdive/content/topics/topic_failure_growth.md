@@ -1,170 +1,199 @@
 # Discussing failure and growth: post-mortems, blameless retrospectives
 
-The "tell me about a failure" question is one of the most-asked behavioural questions at senior level. It is also one of the most-bungled. Senior engineers can talk about a failure **without sounding either defensive or self-flagellating**. The failure is the setup; the growth is the point.
+## In one line
 
-## The arc of a good failure story
+This topic is about talking calmly and honestly about things that went wrong. In interviews, you tell a failure story that ends in a real change. At work, you run blameless postmortems that fix systems, not people.
+
+## Why interviewers ask this
+
+- "Tell me about a time you failed" is asked in almost every behavioural round. Many candidates answer it badly.
+- Interviewers want to see ownership, self-awareness and learning, without excuses and without drama.
+- Seniors lead incident reviews. Interviewers check that you know how a good postmortem works.
+
+## The shape of a good failure story
 
 ```mermaid
 flowchart LR
-  Own["What you owned"] --> Wrong["What went wrong<br/>(technical specifics)"]
-  Wrong --> Missed["What you noticed late<br/>that you should have noticed earlier"]
-  Missed --> Changed["What you changed<br/>(behaviour or system)"]
-  Changed --> Held["Whether the change held up<br/>(evidence)"]
+  O["What you owned"] --> W["What went wrong"]
+  W --> L["What you missed"]
+  L --> C["What you changed"]
+  C --> P["Proof it worked"]
 ```
 
-Five elements:
+1. **What you owned.** Make your responsibility clear. Say "I", not "the team".
+2. **What went wrong.** Give specific facts: what broke, for whom, for how long.
+3. **What you missed.** What should you have noticed earlier?
+4. **What you changed.** A concrete change in how you work, or in the system or process.
+5. **Proof it worked.** Show that the change helped later.
 
-1. **What you owned**. Establish your responsibility. Not "the team" — you.
-2. **What went wrong**. Specific technical details. Don't hide.
-3. **What you noticed too late**. Self-awareness about the failure mode.
-4. **What you changed**. Concrete change in your behaviour, or in the system, or in the process.
-5. **Whether it held up**. Evidence the lesson stuck.
+Step 5 is the one most people skip, and it matters most. A lesson with no proof is just an apology.
 
-Element 5 is the most-skipped and most-important. A lesson without follow-up is just an apology.
+## A weak and a strong story
 
-## Example — weak vs strong
+**Weak:**
 
-**Weak**:
+> We had a bug in production once. It was hard to find. I learned to write better tests.
 
-> "We had a bug in production once. It was hard to debug. I learned to write better tests."
+There are no facts, no clear ownership, and the lesson is too general.
 
-No specifics. No ownership. Generic lesson.
+**Strong:**
 
-**Strong**:
-
-> "I owned the recommendations service that powered our homepage feed. We rolled out a new ranking model behind a feature flag at 5%, but I'd configured the flag to **always** return the new ranker for one user cohort — power users — instead of a 5% sample. Power users saw worse recommendations for 6 hours before someone in customer support flagged it.
+> **Owned:** I owned the service that ranks the products on our home page. I released a new ranking model behind a feature flag, planned for 5% of users.
 >
-> What I should have caught: I tested the flag locally with one user ID and it worked. I didn't test what happened when the user cohort filter was active. The unit test didn't cover the cohort logic.
+> **Went wrong:** I set up the flag wrongly. All of our most active users got the new model, not a random 5%. Their results were worse for six hours, until customer support noticed.
 >
-> What I changed: I added integration tests that exercise the cohort filtering with multiple cohorts. I also wrote a **rollout checklist** for our team — three items: 'verify rollout percentage is correct', 'verify no cohort is fully rolled', 'verify dashboard shows expected traffic split before declaring success'. The checklist is now in our deploy template.
+> **Missed:** I had tested the flag with one user id, but not with the user groups turned on. No test covered the group logic.
 >
-> Six months later, a colleague used the checklist on a different rollout and caught a similar bug — wrong cohort filter — before it shipped to users."
+> **Changed:** I added integration tests for the group logic. I also wrote a three-step rollout checklist: check the percentage, check that no group gets 100%, and check the traffic split on the dashboard. It is now part of our release template.
+>
+> **Proof:** Six months later, a colleague used the checklist and caught the same kind of mistake before release.
 
-The strong version:
+What makes it strong:
 
-- Specific technical detail (feature flag, cohort filter, 6 hours).
-- Owns the specific mistake.
-- Names what they should have noticed earlier.
-- Concrete change with artefact (checklist).
-- Evidence the lesson stuck (colleague caught a bug with the same checklist).
+- Clear facts: the flag, the wrong user group, six hours.
+- The speaker owns the mistake and does not blame others.
+- The change is concrete: tests and a checklist that others now use.
+- There is proof that the change helped.
 
-## Failures worth telling
+## Which failure to choose
 
-Pick a failure of **judgement or process**, not core skill.
+Choose a failure of **judgement or process**, not of basic skill.
 
-| Good failure type                             | Why it works                                   |
-| --------------------------------------------- | ---------------------------------------------- |
-| Underestimated complexity / timeline          | Common; lessons transfer; senior engineers nod |
-| Shipped without enough monitoring             | Recoverable; lesson is reusable                |
-| Picked the wrong abstraction                  | Easy to explain; common in real engineering    |
-| Didn't communicate a risk early               | Cross-cutting lesson, not technical-only       |
-| Trusted a system / library you shouldn't have | Maps to "always verify" lesson                 |
-| Didn't push back when you should have         | Ownership lesson                               |
-| Over-engineered something simple              | YAGNI lesson                                   |
+| Good choices                               | Why they work                                          |
+| ------------------------------------------ | ------------------------------------------------------ |
+| You underestimated the work                | Common, and the lesson is useful to others             |
+| You released without enough monitoring     | You fixed it, and the lesson can be reused             |
+| You chose the wrong design                 | Easy to explain; happens to every engineer             |
+| You raised a risk too late                 | Shows a communication lesson, not only a technical one |
+| You did not push back when you should have | Shows growth in ownership                              |
+| You built something too complex            | Shows you learned to keep things simple                |
 
-| Bad failure type                  | Why to avoid                          |
-| --------------------------------- | ------------------------------------- |
-| "I deleted production data"       | Too far; raises hire-risk concerns    |
-| "I worked too hard"               | Humble-brag; interviewers see through |
-| "I'm a perfectionist"             | Same; not a real weakness             |
-| "I struggled with [a core skill]" | Self-disqualifying                    |
-| "Someone else's fault"            | Lacks ownership                       |
+| Choices to avoid                        | Why                                          |
+| --------------------------------------- | -------------------------------------------- |
+| A disaster from carelessness            | Raises doubts about hiring you               |
+| A fake failure, like "I work too hard"  | Interviewers notice, and it sounds dishonest |
+| A weakness in a core skill for the role | It disqualifies you                          |
+| A story where others were at fault      | It shows no ownership                        |
 
-## Postmortem structure (the actual document)
+Tell the story calmly, as facts. You do not need to sound sorry. Mistakes happen; what matters is what you did next.
 
-Real production postmortems follow a similar arc; understanding them helps you tell better failure stories in interviews.
+## Blameless postmortems
+
+A **postmortem** is a written review after an incident. It explains what happened, why, and what will change. **Blameless** means it looks for causes in systems and processes, not for a person to blame.
+
+### Why blameless
+
+- If people fear blame, they hide mistakes, and the same problems come back.
+- A person's mistake is usually a sign that the system made the mistake easy.
+- Fixing one person helps once. Fixing the process prevents the next incident.
+
+Blameless does not mean nobody is responsible. People still own their work. But the review asks "how did our system allow this?", not "who did this?"
+
+| Blaming                     | Blameless                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| "Alice deployed the bug."   | "Our pipeline did not run integration tests on this change."                         |
+| "Bob ignored the alert."    | "The alert fired 50 times that day, mostly false. It was easy to miss the real one." |
+| "Carol forgot the runbook." | "Updating the runbook is not part of our release checklist."                         |
+
+### The postmortem document
 
 ```mermaid
 flowchart TD
-  Summary["Summary: 1 paragraph<br/>What broke, who was affected, when"]
-  Summary --> Timeline["Timeline: detection → response → mitigation → resolution<br/>With timestamps"]
-  Timeline --> Impact["Impact: users affected, revenue, error count"]
-  Impact --> RootCause["Root cause: five whys<br/>Not the proximate trigger; the underlying issue"]
-  RootCause --> Detect["What went well: detection / response / mitigation"]
-  Detect --> Fail["What didn't go well: missed signals, slow response"]
-  Fail --> Action["Action items: each with owner + due date"]
-  Action --> Closure["Re-visit in 30 days; verify each action item shipped"]
+  S["Summary: what broke, who was affected, how long"] --> T["Timeline with times"]
+  T --> I["Impact: users, money, errors"]
+  I --> R["Root cause"]
+  R --> G["What went well, what did not"]
+  G --> A["Action items: owner and due date"]
+  A --> F["Check again after about 30 days"]
 ```
 
-### Blameless framing
-
-The cardinal rule: **focus on systems and processes, not individuals**.
-
-| Blame framing                        | Blameless framing                                                                                               |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| "Alice deployed the bug"             | "Our deploy process didn't catch the regression because we don't run integration tests on every PR"             |
-| "Bob ignored the alert"              | "The alert was tuned to fire too often; Bob saw 50 false positives that day. Our alerting fatigue caused this." |
-| "Carol forgot to update the runbook" | "Runbook updates are not part of our deploy checklist; updates happen ad hoc"                                   |
-
-Blameless is not "no one is responsible". Individuals still do work and have judgement. But the postmortem **diagnoses the system**, because that's what scales the lesson — fixing Alice's bug helps once; fixing the deploy process prevents the next one.
+- **Timeline:** when it started, when we detected it, when we mitigated it, when it was fully fixed.
+- **Impact:** numbers, like failed orders or minutes of downtime.
+- **What went well:** for example, the alert fired within two minutes. Keep doing these things.
+- **What did not go well:** for example, the runbook was out of date.
 
 ### Five whys
 
-Drill from symptom to root cause:
+Ask "why?" again and again, until you reach a cause in the system that you can fix.
 
-```
-Symptom: Production was down for 30 minutes.
-Why? The new release crashed on startup.
-Why? It tried to read an environment variable that didn't exist.
-Why? The variable was added to staging but not to production.
-Why? Our deploy automation doesn't compare env-var lists between environments.
-Why? We've never had a divergence problem before.
-
-Root cause: No diff or alert between staging and production env-var lists.
-Action: Add a CI job that fails the build if staging and production env vars diverge.
+```text
+Problem: the site was down for 30 minutes.
+Why? The new release crashed at startup.
+Why? It read an environment variable that did not exist.
+Why? The variable was added to staging, but not to production.
+Why? Nothing compares the variables between environments.
+Root cause: no check that staging and production config match.
+Action: a CI step that fails the release if the two lists differ.
 ```
 
-Three whys is rarely deep enough. Five usually finds something systemic.
+Stopping at the first "why" usually gives a trigger, not a root cause. Real incidents often have several causes, so you may follow more than one chain.
 
-## Action items that actually ship
+### Action items that get done
 
-The most common postmortem failure: **the action items never ship**.
+The most common postmortem failure is action items that never happen.
 
-| Bad action item                | Good action item                                                             |
-| ------------------------------ | ---------------------------------------------------------------------------- |
-| "We should improve monitoring" | "Alice: add p99 latency alert tied to checkout SLO by Aug 15"                |
-| "Better testing"               | "Bob: add integration test covering cohort filtering by Aug 8"               |
-| "Document the runbook"         | "Carol: write runbook for X service by Aug 10; review with on-call rotation" |
+| Weak action item     | Strong action item                                                        |
+| -------------------- | ------------------------------------------------------------------------- |
+| "Improve monitoring" | "Alice: add a p99 latency alert for checkout, by 15 March"                |
+| "Better tests"       | "Bob: add integration tests for user groups, by 8 March"                  |
+| "Update the runbook" | "Carol: rewrite the failover runbook and test it in a drill, by 20 March" |
 
-Specific. Owned. Dated. Re-visit at 30-day mark to verify each shipped. The team that takes postmortems seriously is the team that doesn't repeat incidents.
+- Each item has **one owner** and a **date**.
+- Keep the list short, about three to five items. Long lists do not get done.
+- Track the items like normal work, and check them again after about 30 days.
 
-## Talking about ongoing failures
+## Retrospectives
 
-What if the failure is recent and unresolved?
+A **retrospective** ("retro") is a regular team meeting about how the work went. It usually happens at the end of a sprint or project. It uses the same blameless ideas as a postmortem.
 
-> "We're in the middle of fixing an incident now — a database failover took 15 minutes when it should have taken 60 seconds. We're still investigating the root cause; current hypothesis is that connection-pool draining was misconfigured. I'd be happy to share what we find when we ship the postmortem."
+- Three simple questions: what went well, what did not, what will we try next?
+- Pick one or two changes, with owners. Check them at the next retro.
+- Everyone speaks. A senior engineer can help by naming their own mistakes first, which makes it safe for others.
 
-This is fine. Senior interviewers respect ongoing engineering work over polished hindsight. Don't fabricate a complete arc on a story that's still unfolding.
+## Common mistakes
 
-## Common pitfalls
+- **A fake failure.** "I am a perfectionist" is not a failure story.
+- **Blaming others or the situation.** Even if others played a part, talk about your part.
+- **No lesson, or a lesson that is too general.** "I learned to test more" says nothing.
+- **No proof.** Show that the change helped later.
+- **Sounding very sorry.** Calm facts work better than regret.
+- **Postmortems that name people as the cause.** People start hiding problems.
+- **Action items with no owner or date.** They will not happen.
 
-- **Picking a non-failure as the failure**. "Once I worked too hard" — interviewers see through.
-- **Blaming context or teammates**. Even if context was the cause, you must own your part.
-- **Never circling back to growth**. The point of the story is the lesson, not the wound.
-- **Lesson too generic**. "I learned to write better tests" applies to everyone always; it tells me nothing.
-- **No follow-up evidence**. The lesson must have stuck. Show how.
-- **Self-flagellating**. Calm and matter-of-fact beats remorseful. Failures happen; senior engineers process them and move on.
-- **Over-rehearsed**. Failure stories are unique to you; they should sound personal. Memorising word-for-word kills the authenticity.
+## How to answer in the interview
 
-## Interview answers
-
-_Q: Tell me about a project that failed._
-A: [Use a 90-second STAR story with the five-element arc above.] Pick a real failure. Own your specific part. Describe what you'd do differently. Show evidence the lesson stuck.
-
-_Q: What's your biggest weakness?_
-A: A real one paired with how you compensate. "I tend to over-research before deciding. I now timebox investigations: 2 days max before writing up findings and committing to a direction. Catches the perfectionism without leaving me uninformed." The compensating mechanism is what differentiates this from a humble-brag.
+_Q: Tell me about a time you failed._
+A: I tell a real story in about two minutes, with a clear structure. I say what I owned, what went wrong with specific facts, and what I should have noticed earlier. Then I explain what I changed, like a new test or a checklist. I finish with proof that the change worked, for example when it caught a later problem.
 
 _Q: How do you run a postmortem?_
-A: Blameless framing — the system did X, not Alice did X. Timeline with timestamps. Five whys to root cause. Action items with owners and dates. Re-visit at 30 days to verify they shipped. The discipline is the follow-up; postmortems without follow-through are theatre.
+A: I keep it blameless, so we ask how the system allowed the problem, not who caused it. We write a timeline with times, the impact in numbers, and the root cause, using five whys. Then we agree on three to five action items, each with one owner and a date. After about 30 days, we check that they are really done.
 
-_Q: When was the last time you made a wrong call?_
-A: [Use a recent specific example.] Senior interviewers prefer recent over historical — shows you're still learning. Frame it: I had a position, I committed to it, the data later showed I was wrong, here's what I changed.
+_Q: Why should postmortems be blameless?_
+A: When people fear blame, they hide mistakes and give less information. Then the real causes stay, and the incident comes back. A mistake by one person usually shows a gap in the system, like a missing test or a noisy alert. Fixing that gap protects the whole team, not just one person.
 
-_Q: How do you handle being criticised for a failure?_
-A: I want the criticism to be specific and accurate. I focus on the system and process, not on whether I personally did right or wrong. If the criticism reveals a real mistake on my part, I acknowledge it and outline what I'm changing. If it doesn't, I push back with the specifics.
+_Q: What makes a good action item?_
+A: It is specific, it has one owner, and it has a due date. "Improve monitoring" never gets done, but "add a p99 alert for checkout by Friday" either happens or it does not. I keep the list short, so the team can actually finish it. We track the items like normal work and review them later.
 
-_Q: How do you decide what to put in a postmortem action item?_
-A: Specific, owned, dated. "Better monitoring" never ships. "Alice: add p99 alert by Aug 15" ships or doesn't, and we know which. I limit action items to the highest-leverage 3-5; long lists dilute focus.
+_Q: When was the last time you made a wrong decision?_
+A: I pick a recent example, because it shows I am still learning. I explain the decision, the reasons I had at the time, and what new data showed me I was wrong. Then I describe how I corrected it and what I do differently now. I keep it factual and short, and spend most of the time on the change.
 
-_Q: How do you talk about failure without sounding bad?_
-A: Calm, matter-of-fact, specific. Failures happen — the question is whether you process them and learn. The story is about the growth, not the wound. End on what changed and whether it held up. Senior interviewers want to see the system thinking, not the regret.
+_Q: How do you talk about failure without looking bad?_
+A: I choose a failure of judgement or process, not a basic skill for the role. I tell it calmly, with facts, and take ownership of my part. I spend more time on the change and the proof than on the mistake itself. That shows the interviewer how I learn, which is what they are really asking.
+
+## Words to know
+
+| Term           | Meaning                                                              |
+| -------------- | -------------------------------------------------------------------- |
+| Incident       | An unplanned problem that affects users or the business.             |
+| Postmortem     | A written review of an incident and what will change.                |
+| Blameless      | Looking for causes in systems, not people to blame.                  |
+| Retrospective  | A regular team meeting about how the work went.                      |
+| Root cause     | The real reason for a problem, not just the symptom.                 |
+| Trigger        | The event that started the incident.                                 |
+| Five whys      | Asking "why" again and again to reach the root cause.                |
+| Mitigation     | A quick step that reduces the damage.                                |
+| Action item    | A specific task, with an owner and a date, that comes from a review. |
+| Ownership      | Taking responsibility for a result, including mistakes.              |
+| Self-awareness | Knowing your own strengths and weak points.                          |
+| Feature flag   | A switch that turns a feature on or off without a new release.       |
+| In production  | In the live system that real users use.                              |
