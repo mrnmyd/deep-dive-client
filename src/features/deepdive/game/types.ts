@@ -116,6 +116,8 @@ export type CatalogTopic = {
   priority: 'high' | 'medium' | 'low'
   estimatedHours: number
   dsaTier?: 1 | 2
+  /** The topic has a question bank, so it can be quizzed and reviewed. */
+  hasQuiz: boolean
 }
 
 export type Catalog = {

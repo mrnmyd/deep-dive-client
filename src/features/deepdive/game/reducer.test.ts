@@ -25,6 +25,16 @@ const quiz = (kind: 'clear' | 'review' | 'practice', right: number, total: numbe
   durationMs: 60_000,
 })
 
+/** Ledger entries other than quests and streaks, which have their own tests. */
+const awardsBesidesQuests = (state: GameState) =>
+  Object.fromEntries(
+    Object.entries(state.xp.awarded).filter(([id]) => !/^(quest|quests-all|streak):/.test(id))
+  )
+const questXp = (state: GameState) =>
+  Object.entries(state.xp.awarded)
+    .filter(([id]) => /^(quest|quests-all|streak):/.test(id))
+    .reduce((sum, [, amount]) => sum + amount, 0)
+
 describe('applyEvent', () => {
   test('reading moves New to Reading, and never back', () => {
     let { state } = run(emptyGameState(), { type: 'TOPIC_READING', topicId: TOPIC }, at(11))
@@ -48,6 +58,12 @@ describe('applyEvent', () => {
       'topic-cleared',
       'stage-changed',
       'xp',
+      'xp',
+      // Clearing completes the Learn quest, and on this day also the stretch
+      // quest (a passed quiz in a paper untouched for 7+ days).
+      'quest-completed',
+      'xp',
+      'quest-completed',
       'xp',
       'level-up',
     ])
@@ -142,7 +158,7 @@ describe('applyEvent', () => {
       for (const day of [2, 5, 12]) state = run(state, quiz('review', 5, 5), at(day)).state
 
       // Collections is estimated at 4 hours.
-      expect(state.xp.awarded).toEqual({
+      expect(awardsBesidesQuests(state)).toEqual({
         [`read:${TOPIC}`]: 10,
         [`clear:${TOPIC}`]: 80,
         [`clear-first:${TOPIC}`]: 20,
@@ -151,8 +167,7 @@ describe('applyEvent', () => {
         [`review:${TOPIC}:2026-05-12`]: 30,
         [`mastered:${TOPIC}`]: 100,
       })
-      expect(state.xp.total).toBe(285)
-      expect(state.xp.daily['2026-05-01']).toBe(110)
+      expect(state.xp.total - questXp(state)).toBe(285)
     })
 
     test('the same event twice pays once', () => {
@@ -173,7 +188,7 @@ describe('applyEvent', () => {
       } as const
       state = run(replay.state, solved, at(2)).state
       expect(xpOf(run(state, solved, at(2)).effects)).toEqual([])
-      expect(state.xp.total).toBe(10 + 80 + 20 + 20 + 10)
+      expect(state.xp.total - questXp(state)).toBe(10 + 80 + 20 + 20 + 10)
     })
 
     test('a late review gets no on-time bonus; a failed one pays 2 once', () => {
@@ -192,15 +207,16 @@ describe('applyEvent', () => {
     test('focused minutes pay 1 XP per 5 minutes, at most 24 a day', () => {
       const focus = (minutes: number, topicId: string | null = TOPIC) =>
         ({ type: 'FOCUS_MINUTES', minutes, topicId }) as const
+      const minutes = (state: GameState, day: string) => state.xp.awarded[`minutes:${day}`]
       let state = run(emptyGameState(), focus(23), at(1)).state
-      expect(state.xp.total).toBe(4)
+      expect(minutes(state, '2026-05-01')).toBe(4)
       state = run(state, focus(30, null), at(1, 21)).state
       expect(state.focus['2026-05-01']).toEqual({ total: 53, uncleared: 23 })
-      expect(state.xp.total).toBe(10)
+      expect(minutes(state, '2026-05-01')).toBe(10)
       state = run(state, focus(200), at(1, 22)).state
-      expect(state.xp.total).toBe(24)
+      expect(minutes(state, '2026-05-01')).toBe(24)
       state = run(state, focus(30), at(2)).state
-      expect(state.xp.daily['2026-05-02']).toBe(6)
+      expect(minutes(state, '2026-05-02')).toBe(6)
     })
   })
 

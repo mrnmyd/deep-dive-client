@@ -9,11 +9,14 @@ import {
   isOnTime,
   passReview,
 } from '@/features/deepdive/game/srs'
+import { generateQuests, progressQuests } from '@/features/deepdive/game/quests'
 import { updateRank } from '@/features/deepdive/game/ranks'
+import { countDay, settleStreak } from '@/features/deepdive/game/streak'
 import {
   award,
   clearFirstBonus,
   clearXp,
+  compactLedger,
   levelFor,
   minutesXp,
   reviewXp,
@@ -26,6 +29,7 @@ import type {
   GameEffect,
   GameEvent,
   GameState,
+  QuestSlot,
   QuizKind,
   TopicMastery,
 } from '@/features/deepdive/game/types'
@@ -207,11 +211,83 @@ const onQuizCompleted: Step = (result, event, ctx) => {
   return { state, effects }
 }
 
+/**
+ * The first event of a game day (DAY_OPENED, or whatever comes first)
+ * settles missed streak days, compacts the XP ledger and makes the day's
+ * quests (Game_Design §9–10).
+ */
+const onDayOpen: Step = (result, _event, ctx, prev) => {
+  const today = gameDay(ctx.now)
+  if (prev.lastOpenedDay === today) return result
+  const settled = settleStreak(result.state.streak, today)
+  let state = compactLedger({ ...result.state, streak: settled.streak }, today, ctx.config)
+  if (state.quests?.day !== today) {
+    state = {
+      ...state,
+      quests: {
+        day: today,
+        intensity: state.settings.intensity,
+        items: generateQuests(state, today, ctx.catalog, ctx.config),
+        bonusAwarded: false,
+      },
+    }
+  }
+  return {
+    state: { ...state, lastOpenedDay: today },
+    effects: [...result.effects, ...settled.effects],
+  }
+}
+
+const QUEST_XP_LABELS: Record<QuestSlot, string> = {
+  review: 'Review quest',
+  learn: 'Learn quest',
+  stretch: 'Stretch quest',
+}
+
+/** Quest progress, quest XP, and the streak: the first completed quest counts the day. */
+const onQuests: Step = (result, event, ctx, prev) => {
+  const { config } = ctx
+  const today = gameDay(ctx.now)
+  const progressed = progressQuests(prev, result.state, event, result.effects, today, ctx.catalog)
+  if (progressed.completed.length === 0) {
+    return progressed.state === result.state ? result : { ...result, state: progressed.state }
+  }
+
+  let state = progressed.state
+  const effects = [...result.effects]
+  const pay = (item: Award) => {
+    const paid = award(state, item, today)
+    state = paid.state
+    if (paid.effect) effects.push(paid.effect)
+  }
+
+  progressed.completed.forEach((slot) => {
+    effects.push({ type: 'quest-completed', slot })
+    pay({ id: xpIds.quest(today, slot), amount: config.xp.quest, label: QUEST_XP_LABELS[slot] })
+  })
+  const quests = state.quests!
+  if (!quests.bonusAwarded && quests.items.every((item) => item.done)) {
+    state = { ...state, quests: { ...quests, bonusAwarded: true } }
+    effects.push({ type: 'all-quests-completed' })
+    pay({ id: xpIds.allQuests(today), amount: config.xp.allQuests, label: "All of today's quests" })
+  }
+
+  const counted = countDay(state.streak, today, config)
+  state = { ...state, streak: counted.streak }
+  if (counted.milestone) {
+    effects.push({ type: 'streak-milestone', days: counted.milestone })
+    pay({
+      id: xpIds.streak(counted.streak.startDay ?? today, counted.milestone),
+      amount: config.xp.streakMilestones[counted.milestone],
+      label: `${counted.milestone}-day streak`,
+    })
+  }
+  return { state, effects }
+}
+
 const onSimpleEvents: Step = (result, event, ctx) => {
   const { state } = result
   switch (event.type) {
-    case 'DAY_OPENED':
-      return { ...result, state: { ...state, lastOpenedDay: gameDay(ctx.now) } }
     case 'TOPIC_READING':
       return { ...result, state: markReading(state, event.topicId) }
     case 'TOPIC_READ_TO_END': {
@@ -363,15 +439,25 @@ const onLevel: Step = (result, _event, ctx, prev) => {
 }
 
 /** Promotion as soon as a rank is earned; at-risk and demotion (Game_Design §7). */
-const onRank: Step = (result, event, ctx) => {
-  const ranked = updateRank(result.state, gameDay(ctx.now), ctx.catalog, ctx.config, {
-    allowDemotion: event.type === 'DAY_OPENED',
+const onRank: Step = (result, _event, ctx, prev) => {
+  const today = gameDay(ctx.now)
+  const ranked = updateRank(result.state, today, ctx.catalog, ctx.config, {
+    allowDemotion: prev.lastOpenedDay !== today,
   })
   if (ranked.state === result.state) return result
   return { state: ranked.state, effects: [...result.effects, ...ranked.effects] }
 }
 
-const steps: Step[] = [onSimpleEvents, onQuizCompleted, onActivity, onXp, onLevel, onRank]
+const steps: Step[] = [
+  onDayOpen,
+  onSimpleEvents,
+  onQuizCompleted,
+  onActivity,
+  onXp,
+  onQuests,
+  onLevel,
+  onRank,
+]
 
 export function applyEvent(state: GameState, event: GameEvent, ctx: GameContext): ApplyResult {
   return steps.reduce<ApplyResult>((result, step) => step(result, event, ctx, state), {
