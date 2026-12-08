@@ -1,0 +1,413 @@
+topic: topic_state_management
+status: draft
+questions:
+  - id: stale-time
+    type: single
+    difficulty: recall
+    source: server-state-with-tanstack-query
+    prompt: In TanStack Query, what does `staleTime` control?
+    choices:
+      - How long fetched data counts as fresh, so it isn't refetched (default 0)
+      - How long unused data stays in the cache before it is removed (default 5 minutes)
+      - How long a request may take before it times out
+      - How often the query refetches in the background, no matter what
+    answer: 0
+    explanation: |
+      Fresh data is served from the cache with no request. The second option describes `gcTime`,
+      which is about removing unused data, not about refetching.
+
+  - id: filters-in-url
+    type: single
+    difficulty: recall
+    source: kinds-of-state
+    prompt: Where should the search text, filters, sort order and page number of a list usually live?
+    choices:
+      - In the URL search params
+      - In a global Redux store
+      - In Context at the app root
+      - In `localStorage`
+    answer: 0
+    explanation: |
+      They describe what the user is looking at, so a reload, a bookmark or a shared link should
+      bring the same view back. The back button then works too.
+
+  - id: zustand-rerender
+    type: single
+    difficulty: recall
+    source: global-client-state-with-zustand
+    prompt: When does a component that calls `useCart((s) => s.items.length)` re-render?
+    choices:
+      - Only when the number of items changes
+      - Whenever anything in the cart store changes
+      - Only when its parent re-renders
+      - Never, because Zustand doesn't trigger renders
+    answer: 0
+    explanation: |
+      Zustand compares the selected value. Selecting only what a component needs keeps re-renders
+      small, and no provider is required.
+
+  - id: rtk-query
+    type: single
+    difficulty: recall
+    source: redux-toolkit
+    prompt: In an app that already uses Redux Toolkit, what is the built-in tool for server state?
+    choices:
+      - RTK Query
+      - '`createSlice` with a `loading` flag'
+      - Redux Thunk with manual caching
+      - The Redux DevTools
+    answer: 0
+    explanation: |
+      RTK Query gives caching, deduplication and invalidation, like TanStack Query, inside Redux.
+      Hand-made loading flags in slices are what both tools replace.
+
+  - id: invalidation-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: Marking cached data as old, so that it is fetched again, is called ____.
+    accept: ['invalidation', 'cache invalidation']
+    explanation: |
+      After a mutation, invalidating the related query keys makes every screen that shows that data
+      refetch it.
+
+  - id: colocation
+    type: single
+    difficulty: recall
+    source: keep-state-close
+    prompt: What is **state colocation**?
+    choices:
+      - Keeping state in the lowest component that needs it
+      - Storing all state in one global store
+      - Keeping server and client state in the same cache
+      - Copying state into every component that reads it
+    answer: 0
+    explanation: |
+      Start with `useState` in the component, lift it only when a sibling really needs it, and use a
+      global store only for data many distant parts need.
+
+  - id: use-optimistic
+    type: single
+    difficulty: recall
+    source: react-19-actions-and-optimistic-updates
+    prompt: Which React 19 hook shows the expected result of an Action right away, and goes back to the real state if it fails?
+    choices:
+      - '`useOptimistic`'
+      - '`useActionState`'
+      - '`useFormStatus`'
+      - '`useDeferredValue`'
+    answer: 0
+    explanation: |
+      `useOptimistic` gives you a temporary state while the Action runs. `useActionState` keeps the
+      result of the last Action, and `useFormStatus` reads a form's pending state.
+
+  - id: shared-query-key
+    type: single
+    difficulty: apply
+    source: server-state-with-tanstack-query
+    prompt: '`OrderList` and `OrderCount` both mount at the same time with this query. How many requests are sent?'
+    code:
+      lang: tsx
+      text: |
+        useQuery({
+          queryKey: ['orders', userId],
+          queryFn: () => api.getOrders(userId),
+        })
+    choices:
+      - One; both components share the cached result for the same key
+      - Two; each component sends its own request
+      - None until one of them calls `refetch`
+      - One, but the second component never gets the data
+    answer: 0
+    explanation: |
+      The query key identifies the data. Requests with the same key are deduplicated, and every
+      component reading it sees the same cache entry.
+
+  - id: invalidate-after-create
+    type: single
+    difficulty: apply
+    source: server-state-with-tanstack-query
+    prompt: After creating an order, the list still doesn't show it. What should the mutation do?
+    code:
+      lang: tsx
+      text: |
+        const createOrder = useMutation({
+          mutationFn: api.createOrder,
+        })
+    choices:
+      - "Add `onSuccess: () => queryClient.invalidateQueries({ queryKey: ['orders', userId] })`"
+      - Set `staleTime` to 0 on the list query
+      - Reload the page after the mutation
+      - Store the new order in Zustand as well
+    answer: 0
+    explanation: |
+      Invalidation marks the list as old, so it refetches and shows the new order. `staleTime: 0`
+      alone doesn't trigger a refetch while the list is already on screen.
+
+  - id: long-stale-time
+    type: single
+    difficulty: apply
+    source: server-state-with-tanstack-query
+    prompt: A list of countries almost never changes, but it is refetched on every window focus. What should you change?
+    choices:
+      - Give that query a long `staleTime`, like hours or `Infinity`
+      - 'Turn off caching with `gcTime: 0`'
+      - Move the countries into a `useEffect`
+      - 'Set `staleTime: 0` on every query'
+    answer: 0
+    explanation: |
+      With the default `staleTime` of 0, data is stale at once, so focus triggers a refetch. Set
+      `staleTime` per query based on how fast the data really changes.
+
+  - id: whole-store-subscribe
+    type: single
+    difficulty: apply
+    source: global-client-state-with-zustand
+    prompt: The cart badge re-renders whenever any field in the cart store changes. Why?
+    code:
+      lang: tsx
+      text: |
+        function CartBadge() {
+          const { items } = useCart()
+          return <span>{items.length}</span>
+        }
+    choices:
+      - Calling `useCart()` with no selector subscribes to the whole store; use `useCart((s) => s.items.length)`
+      - Destructuring is not allowed with Zustand
+      - The badge needs a provider
+      - Zustand always re-renders every subscriber
+    answer: 0
+    explanation: |
+      With no selector, the component depends on the whole state object. A selector narrows the
+      subscription to the one value it shows.
+
+  - id: use-shallow
+    type: single
+    difficulty: apply
+    source: global-client-state-with-zustand
+    prompt: This component re-renders on every store change, even when `items` and `total` are the same. What fixes it?
+    code:
+      lang: tsx
+      text: |
+        const { items, total } = useCart((s) => ({ items: s.items, total: s.total }))
+    choices:
+      - Wrap the selector with `useShallow`, so the new object is compared field by field
+      - Use two `useState` calls instead
+      - Move the store into Context
+      - Add `React.memo` to the component
+    answer: 0
+    explanation: |
+      The selector returns a new object every time, so a plain comparison always sees a change.
+      `useShallow` compares the fields inside, or you can select each value separately.
+
+  - id: context-live-cursor
+    type: single
+    difficulty: apply
+    source: context-is-not-a-state-manager
+    prompt: A collaborative editor puts every user's live cursor position in a Context at the root. Typing becomes slow. Why?
+    choices:
+      - Every component that reads the context re-renders on each cursor move, because Context has no selectors
+      - Context values can't hold arrays
+      - Context only updates once per second
+      - The provider must be placed lower in the tree to work at all
+    answer: 0
+    explanation: |
+      Context passes a value down; it doesn't let readers pick a part of it. For data that changes
+      often, use a store with selectors, like Zustand.
+
+  - id: context-good-fit
+    type: multi
+    difficulty: apply
+    source: context-is-not-a-state-manager
+    prompt: Which values are a good fit for React Context? Select all that apply.
+    choices:
+      - The theme
+      - The current locale
+      - The logged-in user
+      - The text of a live search filter
+      - The items in a shopping cart that changes often
+    answer: [0, 1, 2]
+    explanation: |
+      Context works well for values that rarely change. Fast-changing state makes every reader
+      re-render, so it belongs in local state or a store.
+
+  - id: use-promise-in-render
+    type: single
+    difficulty: apply
+    source: react-19-actions-and-optimistic-updates
+    prompt: This component suspends and never shows the user. Why?
+    code:
+      lang: jsx
+      text: |
+        function Profile({ id }) {
+          const user = use(fetchUser(id))
+          return <h1>{user.name}</h1>
+        }
+    choices:
+      - A new promise is created on every render, so each render waits for a different promise; the promise must come from outside the component, like a framework or a cache
+      - '`use` only works with Context, not promises'
+      - '`fetchUser` must be awaited first'
+      - The component must be wrapped in an error boundary to work
+    answer: 0
+    explanation: |
+      When the promise resolves, React renders again, which creates another promise and suspends
+      again. Create the promise once, outside render, and pass it in.
+
+  - id: optimistic-failure
+    type: single
+    difficulty: apply
+    source: react-19-actions-and-optimistic-updates
+    prompt: A chat app uses `useOptimistic` to show a sent message with "(sending)". The request fails. What does the user see?
+    choices:
+      - The optimistic message disappears, because React goes back to the real `messages` state when the Action ends
+      - The message stays with "(sending)" forever
+      - The message stays, marked as sent
+      - The whole chat reloads from the server
+    answer: 0
+    explanation: |
+      Optimistic state lives only while the Action runs. You should also show an error, so the user
+      knows to try again.
+
+  - id: url-filters
+    type: single
+    difficulty: apply
+    source: url-state
+    prompt: Users complain that refreshing the product list loses their filters, and they can't send a filtered view to a colleague. What is the fix?
+    choices:
+      - Keep the filters in the URL search params, for example with `useSearchParams`
+      - Save the filters in Zustand with the `persist` middleware
+      - Store the filters in a cookie
+      - Put the filters in Context
+    answer: 0
+    explanation: |
+      Only the URL survives a reload and travels with a shared link. It also makes the back button
+      behave as users expect, without a store.
+
+  - id: derived-state
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: What is the better way to get `fullName`?
+    code:
+      lang: jsx
+      text: |
+        const [first, setFirst] = useState('')
+        const [last, setLast] = useState('')
+        const [fullName, setFullName] = useState('')
+
+        useEffect(() => {
+          setFullName(`${first} ${last}`)
+        }, [first, last])
+    choices:
+      - Calculate it during render, like ``const fullName = `${first} ${last}` ``, with no extra state or effect
+      - Move all three into a Zustand store
+      - Put `fullName` in Context
+      - Add `fullName` to the effect's dependency list
+    answer: 0
+    explanation: |
+      Data you can calculate from other state shouldn't be stored. The effect version also renders
+      twice and briefly shows an old value.
+
+  - id: redux-or-zustand
+    type: single
+    difficulty: apply
+    source: redux-toolkit
+    prompt: A 40-developer team already uses Redux and wants every change to be traceable in DevTools. A new feature needs shared client state. What fits best?
+    choices:
+      - Redux Toolkit with `createSlice`, and RTK Query for any server data
+      - Add Zustand next to Redux for the new feature
+      - Use Context for the new feature
+      - Store it in `localStorage` and read it everywhere
+    answer: 0
+    explanation: |
+      Strict structure, existing Redux and DevTools tracing all point to RTK. For a new small app,
+      Zustand would usually be simpler.
+
+  - id: interview-where-state
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you decide where a piece of state should live?" Which answer is strongest?'
+    choices:
+      - By where it comes from; server data goes in TanStack Query or a Server Component, data that should survive a reload or link goes in the URL, and everything else starts local and moves up only when distant components need it
+      - Everything goes in one global store, so it's easy to find
+      - Everything goes in local state, and I pass props as needed
+      - I use Context for everything shared
+    answer: 0
+    explanation: |
+      The strong answer gives a decision process, not a favourite library, and starts from the
+      simplest option.
+
+  - id: server-data-in-store
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A team fetches orders in `useEffect` and stores them in Redux. They keep adding code for loading flags, refetch on focus, and "is this data old?". What is the root problem?'
+    choices:
+      - Server data is treated as client state, so they rebuild caching, refetching and invalidation by hand; a query library does this
+      - Redux is too slow for lists
+      - The `useEffect` dependency list is wrong
+      - They need more reducers
+    answer: 0
+    explanation: |
+      Server state can change without your app knowing, so it needs a cache with rules, not just
+      storage. TanStack Query or RTK Query handle that for you.
+
+  - id: two-sources
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: The selected tab is stored both in the URL and in a Zustand store. After using the back button, the page shows the wrong tab. Why?
+    choices:
+      - The same data lives in two places and they drift apart; keep one source of truth, here the URL
+      - Zustand doesn't support tabs
+      - The back button clears all stores
+      - The URL should use a hash instead of search params
+    answer: 0
+    explanation: |
+      The back button changes the URL, but nothing updates the store. With one source of truth there
+      is nothing to keep in sync.
+
+  - id: search-text-global
+    type: single
+    difficulty: analyse
+    source: keep-state-close
+    prompt: A search input's text is kept in a global store, and many components read the store without selectors. Typing feels slow across the app. What is the best fix?
+    choices:
+      - Keep the text in local state in the search component, and share only the submitted query (or put it in the URL)
+      - Debounce every component in the app
+      - Wrap the whole app in `React.memo`
+      - Move the store into Context
+    answer: 0
+    explanation: |
+      State placed too high makes far-away components render on every key press. Colocating it keeps
+      the work where it belongs.
+
+  - id: interview-context
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is Context not a state management library?" Which answer is strongest?'
+    choices:
+      - It only passes a value down the tree with no selectors, so every reader re-renders when it changes; fine for rarely changing values like theme or user, but for often-changing state I use a store where components subscribe to just what they need
+      - Context is slower than Redux in every case
+      - Context can only hold strings
+      - Context was deprecated in React 19
+    answer: 0
+    explanation: |
+      The strong answer explains the mechanism, when Context is fine, and what to use instead.
+
+  - id: interview-rsc-state
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What changes with React Server Components for state management?" Which answer is strongest?'
+    choices:
+      - Pages can load data on the server and send ready HTML, so much server data never needs a client cache; I still use TanStack Query for data that changes while the user is on the page, and client state like a cart works as before
+      - State management libraries are no longer needed
+      - All state must now live on the server
+      - Server Components replace the URL as the place for filters
+    answer: 0
+    explanation: |
+      The strong answer says what moves to the server, what still needs a client cache, and what
+      doesn't change.
