@@ -1,0 +1,388 @@
+topic: topic_caching
+status: draft
+questions:
+  - id: shared-cache-layer
+    type: single
+    difficulty: recall
+    source: where-caches-sit
+    prompt: Which cache layer is shared by **all** app instances and typically answers in under 1 ms?
+    choices:
+      - A shared cache such as Redis or Memcached
+      - A local in-app cache such as Caffeine
+      - The CDN
+      - The browser cache
+    answer: 0
+    explanation: |
+      Redis sits on the network, so every app instance sees the same data at sub-millisecond
+      latency. A local cache is faster (microseconds) but belongs to one instance only. A CDN is
+      shared by users in a region and is slower, at under 50 ms.
+
+  - id: redis-commands-atomic
+    type: single
+    difficulty: recall
+    source: redis
+    prompt: Why can many app servers call `INCR page:home:views` at once without losing counts?
+    choices:
+      - One main thread runs all commands, so each command runs fully with nothing in the middle
+      - Redis locks the key with a mutex for each client connection
+      - Each app server keeps its own copy and Redis merges them later
+      - '`INCR` is retried automatically when two calls collide'
+    answer: 0
+    explanation: |
+      Redis runs commands one at a time on its main thread, so every single command is atomic. Two
+      `INCR` calls can't interleave, so no update is lost. No per-key locks or merging are involved.
+
+  - id: leaderboard-data-type
+    type: single
+    difficulty: recall
+    source: data-types
+    prompt: Which Redis data type fits a game leaderboard, where you need the top 10 players by score?
+    choices:
+      - Sorted set (`ZADD`, `ZRANGE ... REV`)
+      - List (`LPUSH`, `LRANGE`)
+      - Set (`SADD`, `SINTER`)
+      - Hash (`HSET`, `HGETALL`)
+    answer: 0
+    explanation: |
+      A sorted set keeps members ordered by score, so `ZINCRBY` updates a score and
+      `ZRANGE leaderboard 0 9 REV WITHSCORES` reads the top 10. A list keeps insertion order, and a
+      set or hash has no order at all.
+
+  - id: pubsub-missed-messages
+    type: truefalse
+    difficulty: recall
+    source: data-types
+    prompt: A subscriber that connects to Redis Pub/Sub late can still read the messages it missed.
+    answer: false
+    explanation: |
+      Pub/Sub delivers live messages only: no history, no replay. If you need consumers to catch
+      up, use a Stream (`XADD`, `XREADGROUP`, `XACK`), which keeps an event log with consumer groups.
+
+  - id: cluster-hash-slots
+    type: fill
+    difficulty: recall
+    source: redis-cluster
+    prompt: Redis Cluster splits keys across ____ hash slots.
+    accept: ['16384', '16,384', '16 384']
+    explanation: |
+      There are 16,384 hash slots, and each node owns some of them. A key's slot decides which node
+      stores it.
+
+  - id: cache-aside-read-steps
+    type: order
+    difficulty: recall
+    source: cache-aside
+    prompt: Put the steps of a cache-aside **read** in order.
+    choices:
+      - Read the key from the cache
+      - On a miss, read the value from the database
+      - Put the value in the cache with a TTL
+      - Return the value
+    explanation: |
+      In cache-aside the app does every step itself. On a write it updates the database and then
+      deletes the cache key, so the next read loads fresh data.
+
+  - id: self-managed-noeviction
+    type: single
+    difficulty: recall
+    source: eviction
+    prompt: Self-managed Redis with the default `maxmemory-policy` reaches its memory limit. What happens?
+    choices:
+      - Writes start failing with an error, because the default policy is `noeviction`
+      - Redis removes the least recently used keys
+      - Redis removes keys at random
+      - Redis writes the extra keys to disk and keeps going
+    answer: 0
+    explanation: |
+      The default is `noeviction`: nothing is removed, so new writes are rejected. For a cache, set
+      a real policy such as `allkeys-lru` or `allkeys-lfu`.
+
+  - id: approximate-lru
+    type: single
+    difficulty: recall
+    source: how-to-answer-in-the-interview
+    prompt: Redis LRU and LFU eviction are called "approximate". What does that mean?
+    choices:
+      - Redis checks a small sample of keys and removes the best candidate from that sample
+      - Redis evicts keys only roughly once per second, in batches
+      - Redis may evict a key that is still being written
+      - The eviction order depends on which cluster node holds the key
+    answer: 0
+    explanation: |
+      Tracking exact recency for every key would cost memory and time, so Redis samples a few keys
+      and evicts the best one among them. In practice the result is close to true LRU or LFU.
+
+  - id: fencing-token-term
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: A number that grows with each lock, so storage can reject a writer holding an old lock, is called a ____.
+    accept: ['fencing token', 'fence token', 'fencing tokens']
+    explanation: |
+      Each time the lock is granted, the token grows. The database remembers the highest token it
+      has seen and rejects writes with a lower one, so a worker whose lock expired can't do damage.
+
+  - id: cross-slot-hash-tag
+    type: single
+    difficulty: apply
+    source: redis-cluster
+    prompt: |
+      On Redis Cluster, `MGET user:42:cart user:42:orders` fails because the keys are in different
+      slots. How do you make the command work?
+    choices:
+      - Name the keys `{user:42}:cart` and `{user:42}:orders`, so only `user:42` is hashed
+      - Run the command on the node that owns the most slots
+      - Increase the number of hash slots so the keys can share one
+      - Switch to Pub/Sub, which ignores slots
+    answer: 0
+    explanation: |
+      A multi-key command works only if every key is in the same slot. A hash tag makes Redis hash
+      only the part in braces, so both keys land in the same slot. The slot count is fixed at 16,384.
+
+  - id: loader-runs-once
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: |
+      User 42 isn't cached. 100 threads call `users.get(42L)` at the same moment on this Caffeine
+      `LoadingCache`. How many times does the loader query the database?
+    code:
+      lang: java
+      text: |
+        LoadingCache<Long, User> users = Caffeine.newBuilder()
+            .maximumSize(10_000)
+            .expireAfterWrite(Duration.ofMinutes(5))
+            .build(id -> userRepository.findById(id).orElse(null));
+    choices: ['Once', '100 times', 'Once per CPU core', 'Never; it returns null until a write fills the cache']
+    answer: 0
+    explanation: |
+      `LoadingCache` is read-through with single-flight: one thread loads the key and the others
+      wait for its result. In hand-written cache-aside, all 100 threads would miss and query the
+      database.
+
+  - id: counter-write-pattern
+    type: single
+    difficulty: apply
+    source: write-patterns
+    prompt: |
+      Page-view counters get thousands of writes a second. Losing a few seconds of counts in a crash
+      is acceptable. Which write pattern fits?
+    choices:
+      - Write-back, saving to the database later
+      - Write-through, writing the cache and the database together
+      - Write-around, writing only the database
+      - Refresh-ahead, reloading keys before they expire
+    answer: 0
+    explanation: |
+      Write-back is fastest because the database is updated later in batches. Its risk, losing data
+      if the cache crashes, is acceptable for counters. Write-through would make every increment pay
+      for a database write.
+
+  - id: other-service-writes
+    type: single
+    difficulty: apply
+    source: invalidation
+    prompt: |
+      Another team's service writes to the same database tables directly, without going through
+      your app. Which invalidation method still removes your stale cache keys?
+    choices:
+      - Change data capture, reading the database log (for example with Debezium)
+      - Delete on write in your app
+      - Versioned keys bumped by your app on each write
+      - Broadcasting "changed" messages from your app
+    answer: 0
+    explanation: |
+      CDC watches the database log, so it sees every write, whoever made it. The other three rely on
+      your app doing the write, so they miss changes made by other services.
+
+  - id: local-cache-broadcast
+    type: single
+    difficulty: apply
+    source: invalidation
+    prompt: |
+      Ten app instances each keep a local Caffeine cache of user profiles. A user updates their
+      profile through instance 3. How do the other nine drop their old copies?
+    choices:
+      - Instance 3 publishes "user 42 changed", and every instance clears that key locally
+      - Instance 3 deletes the key from Redis, which also clears the local caches
+      - Each instance asks the database on every read whether the profile changed
+      - Nothing is needed, because local caches are shared between instances
+    answer: 0
+    explanation: |
+      A local cache belongs to one instance, so a broadcast is needed to reach the others. Deleting
+      from Redis doesn't touch the in-process caches, and checking the database on every read
+      removes the point of caching.
+
+  - id: daily-hot-key-stampede
+    type: multi
+    difficulty: apply
+    source: cache-stampede
+    prompt: |
+      Every day the homepage key expires during peak traffic, and the database spikes as hundreds of
+      requests miss at once. Which defences help? Select all that apply.
+    choices:
+      - Single-flight, so only one request reloads the key while the others wait
+      - Stale-while-revalidate, serving the old value while one worker reloads it
+      - A bigger database connection pool, so all the queries fit
+      - Deleting the key after every read, so it is always fresh
+    answer: [0, 1]
+    explanation: |
+      Single-flight and stale-while-revalidate both make sure one request does the reload. A bigger
+      pool just lets more identical queries hit the database at once, and deleting after every read
+      turns every request into a miss.
+
+  - id: missing-ids-negative-cache
+    type: single
+    difficulty: apply
+    source: cache-stampede
+    prompt: |
+      Bots request random product ids that don't exist. Every request misses the cache and queries
+      the database. What fixes this?
+    choices:
+      - Cache "not found" for the missing ids for a short time
+      - Add TTL jitter to the product keys
+      - Switch the eviction policy to `allkeys-lfu`
+      - Use write-through for product updates
+    answer: 0
+    explanation: |
+      Negative caching stores the miss itself, so repeated requests for the same missing id stop at
+      the cache. Jitter, eviction policy and write patterns only affect keys that exist.
+
+  - id: cache-eviction-policy
+    type: single
+    difficulty: apply
+    source: eviction
+    prompt: You run your own Redis purely as a cache. What should you set?
+    choices:
+      - '`maxmemory` and `maxmemory-policy allkeys-lru` (or `allkeys-lfu`)'
+      - '`maxmemory-policy noeviction`, so no cached data is lost'
+      - No `maxmemory`, so Redis can use all the server's memory
+      - AOF persistence, so evicted keys can be restored
+    answer: 0
+    explanation: |
+      A cache should drop old keys when it is full, so it needs a memory limit and an eviction
+      policy. `noeviction` makes writes fail when memory is full, and no limit lets Redis grow until
+      the server runs out of memory.
+
+  - id: personal-data-shared-key
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: The response of `GET /me/settings` is cached under the key `settings-page`. What goes wrong?
+    choices:
+      - Users see another user's settings, because one user's data sits under a shared key
+      - Nothing; the TTL keeps the data fresh enough
+      - The cache misses every time, because the key never matches
+      - Redis rejects the key because it contains no user id
+    answer: 0
+    explanation: |
+      The first user's response is stored under a key everyone shares, so the next users get it.
+      That is a data leak, not just staleness. Personal data must be keyed per user (or not cached
+      in a shared layer at all).
+
+  - id: same-ttl-warmup
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: |
+      A job warms 50,000 keys at 02:00, all with a TTL of 3,600 seconds. At 03:00 the database load
+      spikes. What is the cause, and the fix?
+    choices:
+      - All the keys expire together; add a random part (jitter) to each TTL
+      - The keys are evicted by LRU; switch to LFU
+      - The TTL is too short; remove TTLs from warmed keys
+      - The job runs too early; run it at 03:00 instead
+    answer: 0
+    explanation: |
+      Keys loaded together with the same TTL expire together, so they all miss at once. Jitter, such
+      as `3600 + random(0, 600)`, spreads the expiries out. Removing TTLs trades the spike for stale
+      data with no limit.
+
+  - id: unbounded-search-cache
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: |
+      Search results are cached in a local map keyed by the raw search text, with no size limit.
+      After a few days the app runs out of memory. Why?
+    choices:
+      - Keys come from free user input, so the number of keys grows without limit
+      - The search results are too large to cache
+      - Local caches can't have TTLs
+      - The map is not thread-safe
+    answer: 0
+    explanation: |
+      Every distinct query adds a key and nothing ever removes one. Give the cache a maximum size
+      with an eviction policy (Caffeine's `maximumSize`), and a TTL.
+
+  - id: cache-aside-race-result
+    type: single
+    difficulty: analyse
+    source: the-cache-aside-race
+    prompt: |
+      Reader A misses the cache and reads the old value from the database. Writer B then updates
+      the database and deletes the key. Finally, reader A puts what it read into the cache. What
+      does the cache hold now?
+    choices:
+      - The old value, until its TTL expires or the key is deleted again
+      - The new value, because B's delete came after A's read
+      - Nothing, because B's delete removes A's entry too
+      - The new value, because Redis rejects writes older than the last delete
+    answer: 0
+    explanation: |
+      A's write lands after B's delete, so the stale value goes back in. A short TTL limits how long
+      it stays, and some teams delete the key a second time a few hundred milliseconds after a write.
+
+  - id: why-delete-not-update
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: |
+      Two writers each update the database and then `SET` the cache to their new value. Why can the
+      cache end up wrong?
+    choices:
+      - The two cache writes can finish in a different order from the database writes
+      - '`SET` is not atomic, so the two values get mixed together'
+      - The second `SET` is rejected while the first key's TTL is running
+      - Redis caches only the first value written to a key
+    answer: 0
+    explanation: |
+      Writer A can update the database first but set the cache last, leaving A's value in the cache
+      while the database holds B's. Deleting the key avoids this: the next read loads whatever the
+      database has.
+
+  - id: redis-lock-gc-pause
+    type: single
+    difficulty: analyse
+    source: distributed-locks
+    prompt: |
+      Worker A takes `SET lock:pay-7 a NX EX 10`, then pauses for 15 seconds in garbage collection.
+      The lock expires, worker B takes it, and both charge the card. What stops the double charge?
+    choices:
+      - A fencing token (or a database constraint) checked by the storage, plus an idempotent payment
+      - A longer lock expiry, such as 60 seconds
+      - Redlock across several Redis nodes
+      - Checking the lock again just before charging
+    answer: 0
+    explanation: |
+      Any expiry can be outlived by a long enough pause, and Redlock has the same problem with
+      pauses and clock jumps. Checking again still races. Only the storage can reject the stale
+      worker, using a growing token or a uniqueness constraint.
+
+  - id: hot-key-single-node
+    type: single
+    difficulty: analyse
+    source: hot-keys
+    prompt: |
+      One celebrity profile key gets most of the traffic. One Redis node is at 100% CPU while the
+      others are idle, and adding more nodes doesn't help. Why, and what does?
+    choices:
+      - The key lives in one slot on one node; put a small local cache in front of it, or read replicas or copies
+      - The cluster is unbalanced; move more slots to the other nodes
+      - The key is too large; compress the value
+      - The TTL is too short; increase it
+    answer: 0
+    explanation: |
+      A single key always maps to one slot, so all its traffic goes to one node however many nodes
+      you add. A short-TTL local cache absorbs most reads; replicas or `key:1` … `key:N` copies
+      spread the rest, at the cost of more writes.
