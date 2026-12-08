@@ -1,0 +1,357 @@
+topic: topic_capacity_estimation
+status: draft
+questions:
+  - id: seconds-per-day
+    type: single
+    difficulty: recall
+    source: time-and-size
+    prompt: About how many seconds are in a day, for quick estimates?
+    choices:
+      - 86,400, about 10⁵
+      - '3,600'
+      - 1 million
+      - 31.5 million
+    answer: 0
+    explanation: |
+      31.5 million is the number of seconds in a year. 3,600 is one hour.
+
+  - id: million-per-day
+    type: single
+    difficulty: recall
+    source: time-and-size
+    prompt: 1 million requests per day is about how many requests per second?
+    choices:
+      - About 12
+      - About 1,200
+      - About 1
+      - About 120
+    answer: 0
+    explanation: |
+      1,000,000 / 86,400 ≈ 11.6. So 100 million per day is about 1,200 per second.
+
+  - id: memory-vs-ssd
+    type: single
+    difficulty: recall
+    source: speed-of-common-parts
+    prompt: Roughly how much slower is a random read from an NVMe SSD than a read from memory?
+    choices:
+      - About 1,000 times (100 µs against 100 ns)
+      - About the same
+      - About 10 times
+      - About a million times
+    answer: 0
+    explanation: |
+      Knowing the order of size is the point, not the exact number. A round trip across continents is
+      another 1,000 times slower again, at 100–150 ms.
+
+  - id: redis-node
+    type: single
+    difficulty: recall
+    source: speed-of-common-parts
+    prompt: About how many simple operations per second can one Redis node handle?
+    choices:
+      - About 100,000
+      - About 100
+      - About 1,000
+      - About 100 million
+    answer: 0
+    explanation: |
+      That is why a cache in front of a database can absorb heavy read traffic.
+
+  - id: method-order
+    type: order
+    difficulty: recall
+    source: the-method
+    prompt: Put the steps of a capacity estimate in order.
+    choices:
+      - State assumptions, like DAU, actions per user and data size
+      - Work out average QPS, then peak QPS
+      - Work out storage per day, per year and for the retention period
+      - Work out bandwidth at peak
+      - Say what each number means for the design
+    explanation: |
+      Assumptions come first, so the interviewer can follow and correct you. The last step is the one
+      that matters most.
+
+  - id: headroom-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: Spare capacity for spikes, deploys and failures is called ____.
+    accept: ['headroom']
+    explanation: |
+      A common rule is about 30% on top of the peak, before sizing for the loss of a zone.
+
+  - id: peak-factor
+    type: single
+    difficulty: recall
+    source: traffic-users-to-qps
+    prompt: For a global product spread across time zones, what peak factor is a common starting point?
+    choices:
+      - About 2–3 times the average
+      - Exactly 1, because traffic is even
+      - About 100 times
+      - About 0.5 times
+    answer: 0
+    explanation: |
+      Single-country products peak higher, and events like sales or live matches can be 10 times or
+      more.
+
+  - id: qps-calc
+    type: single
+    difficulty: apply
+    source: traffic-users-to-qps
+    prompt: 100 million daily users make 20 requests each. With a peak factor of 3, about what peak QPS should you plan for?
+    choices:
+      - About 70,000
+      - About 23,000
+      - About 7,000
+      - About 2 million
+    answer: 0
+    explanation: |
+      2 billion per day / 86,400 ≈ 23,000 on average. Three times that is about 70,000, which is far
+      too much for one database.
+
+  - id: read-write-ratio
+    type: single
+    difficulty: apply
+    source: reads-and-writes
+    prompt: 'Users post 0.1 times a day and view 50 posts a day. What does the read/write ratio suggest?'
+    choices:
+      - 'About 500 : 1, so focus on caches, read replicas and a CDN'
+      - 'About 1 : 1, so reads and writes need the same design'
+      - 'About 5 : 1, so sharding writes is the main problem'
+      - The ratio doesn't affect the design
+    answer: 0
+    explanation: |
+      50 / 0.1 = 500. Systems with many writes would instead think about sharding, queues and
+      write-friendly stores.
+
+  - id: storage-calc
+    type: single
+    difficulty: apply
+    source: storage
+    prompt: 'You store 500 GB of new data per day, keep it 5 years, and keep 3 replicas. About how much storage is that, before overhead?'
+    choices:
+      - About 2.7 PB
+      - About 900 TB
+      - About 180 TB
+      - About 1.5 TB
+    answer: 0
+    explanation: |
+      500 GB × 365 ≈ 180 TB per year, × 5 ≈ 900 TB, × 3 replicas ≈ 2.7 PB. Indexes and metadata often
+      add 20–50% more.
+
+  - id: storage-multipliers
+    type: multi
+    difficulty: apply
+    source: storage
+    prompt: Which factors should you always state when estimating storage? Select all that apply.
+    choices:
+      - The replication factor
+      - The retention period
+      - Overhead for indexes and metadata
+      - The number of developers on the team
+    answer: [0, 1, 2]
+    explanation: |
+      Each one multiplies the raw size. Keeping data 5 years instead of 90 days is a 20 times
+      difference.
+
+  - id: bandwidth-calc
+    type: single
+    difficulty: apply
+    source: bandwidth
+    prompt: Peak QPS is 175,000 and each response is 5 KB. About how much bandwidth is that?
+    choices:
+      - About 875 MB/s, or about 7 Gbps
+      - About 875 KB/s
+      - About 875 GB/s
+      - About 7 Mbps
+    answer: 0
+    explanation: |
+      175,000 × 5 KB = 875,000 KB/s ≈ 875 MB/s. Multiply by 8 for bits: about 7 Gbps.
+
+  - id: cache-size
+    type: single
+    difficulty: apply
+    source: memory-for-a-cache
+    prompt: '200 million unique items are read each day, each 1 KB. Using the 80/20 rule, how much memory should the cache plan for?'
+    choices:
+      - About 40 GB, the hot 20% of items
+      - About 200 GB, every item
+      - About 4 GB
+      - About 40 TB
+    answer: 0
+    explanation: |
+      20% of 200 million is 40 million items × 1 KB = 40 GB, which fits in a small Redis cluster.
+
+  - id: servers-calc
+    type: single
+    difficulty: apply
+    source: servers
+    prompt: 'Peak is 100,000 QPS. A load test shows one instance handles 2,000 requests per second. With 30% headroom and the need to survive losing 1 of 3 zones, about how many instances do you need?'
+    choices:
+      - About 100
+      - About 50
+      - About 65
+      - About 300
+    answer: 0
+    explanation: |
+      100,000 / 2,000 = 50; plus 30% ≈ 65; divided by 2/3 so two zones can carry it ≈ 98, so about
+      100.
+
+  - id: timeline-insight
+    type: single
+    difficulty: apply
+    source: worked-example-a-social-timeline
+    prompt: 'A timeline design needs about 700,000 reads per second at peak, with about 3,600 writes per second. What follows?'
+    choices:
+      - Build timelines ahead of time and cache them heavily, because reads can't all hit the database
+      - Shard writes first, because they are the bottleneck
+      - Use one large database server
+      - Store posts in the CDN only
+    answer: 0
+    explanation: |
+      Reads are about 200 times the writes. The numbers decide the design.
+
+  - id: media-cost
+    type: single
+    difficulty: apply
+    source: bandwidth
+    prompt: For which kind of service is bandwidth usually the main cost?
+    choices:
+      - One that serves images and video
+      - A JSON API for a bank
+      - A service that receives small sensor readings
+      - An internal admin tool
+    answer: 0
+    explanation: |
+      For normal JSON APIs, bandwidth is rarely the bottleneck. Serve media through a CDN.
+
+  - id: bits-bytes
+    type: single
+    difficulty: apply
+    source: speed-of-common-parts
+    prompt: A media service must send 2 GB per second at peak. Is one 10 Gbps network link enough?
+    choices:
+      - No; 10 Gbps is about 1.25 GB per second, so you need at least two links or a CDN
+      - Yes; 10 Gbps is 10 GB per second
+      - Yes; it has five times the room needed
+      - It can't be known without a load test
+    answer: 0
+    explanation: |
+      Divide bits by 8 to get bytes. Mixing up bits and bytes is one of the most common estimate
+      mistakes.
+
+  - id: latency-budget
+    type: single
+    difficulty: apply
+    source: latency-budget
+    prompt: The budget for downstream calls is 100 ms. Three calls run one after another. How can you give each call more room?
+    choices:
+      - Run the calls in parallel, so each can use most of the 100 ms
+      - Raise the user-facing p99 target to 2 seconds
+      - Add more servers
+      - Remove the gateway
+    answer: 0
+    explanation: |
+      In sequence, each gets about 30 ms. In parallel, the slowest one decides the total.
+
+  - id: tiering
+    type: single
+    difficulty: apply
+    source: storage
+    prompt: Five years of chat messages are stored, but users rarely read messages older than a month. How do you cut storage cost?
+    choices:
+      - Move old messages to cheaper object storage like S3, keeping recent ones in the fast database
+      - Delete messages older than a month without telling anyone
+      - Compress only the newest messages
+      - Add more replicas
+    answer: 0
+    explanation: |
+      This is tiering. Say which part of the data is hot and which is cold.
+
+  - id: average-sizing
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A design sized its servers for the average QPS. On the first big sale, the site went down. What was the mistake?
+    choices:
+      - The system must handle the peak, and events like sales can be 10 times the average or more
+      - The average was calculated wrongly
+      - Sales traffic is impossible to estimate
+      - It should have used fewer, larger servers
+    answer: 0
+    explanation: |
+      Size for the peak, and protect against event spikes with queues and rate limits.
+
+  - id: too-precise
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A candidate says "58,294 QPS" and spends two minutes on long division. What is the better habit?
+    choices:
+      - Round to "about 60,000", move on, and spend the time on what the number means for the design
+      - Use a calculator for even more precision
+      - Skip the maths entirely
+      - Give a range from 1 to 1 million
+    answer: 0
+    explanation: |
+      Being within two or three times the real number is good enough for design. Precision adds
+      nothing here.
+
+  - id: no-link
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A candidate calculates QPS, storage and bandwidth correctly, then designs the same system they would for any load. What is missing?'
+    choices:
+      - Linking each number to a choice, like a cache, shards, a queue or a CDN
+      - More decimal places
+      - A diagram of the network cables
+      - The cost of each server
+    answer: 0
+    explanation: |
+      The estimate exists to drive the design. Without that link, it's just arithmetic.
+
+  - id: sanity-check
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you check if an estimate makes sense?" Which answer is strongest?'
+    choices:
+      - Compare it with known numbers, like requests per user per day; if one user makes 10,000 requests a day, an assumption is wrong; check units, because bits and bytes are often mixed up; within two or three times is good enough
+      - Run the numbers twice
+      - Ask the interviewer for the right answer
+      - An estimate can't be checked
+    answer: 0
+    explanation: |
+      The strong answer gives concrete checks and a sense of how precise is precise enough.
+
+  - id: interview-cache
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When do the numbers tell you to add a cache?" Which answer is strongest?'
+    choices:
+      - When reads are much higher than writes and the database can't serve them at peak; I estimate the hot set, often 20% of items, and if it fits in memory a Redis cluster is a cheap win; with a low read ratio, a cache adds complexity for little gain
+      - Always, because caches make everything faster
+      - When the database has more than 1 million rows
+      - Never; you should scale the database instead
+    answer: 0
+    explanation: |
+      The strong answer ties the decision to the read ratio and the hot data size.
+
+  - id: interview-servers
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How many servers do you need for 100,000 QPS?" Which part of the answer matters most to say out loud?'
+    choices:
+      - That the per-instance capacity comes from a load test of the real service, and the count includes headroom and the loss of a zone
+      - That each server always handles 10,000 QPS
+      - The brand of the servers
+      - That the cloud scales automatically, so the number doesn't matter
+    answer: 0
+    explanation: |
+      Guessing per-server capacity is a common mistake. In real work, you measure it.
