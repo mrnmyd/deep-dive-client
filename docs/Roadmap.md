@@ -45,7 +45,7 @@ Questions will be written from these pages, so the pages must be right first (Qu
 - [x] `topic_payments_deep.md` — broken diagram (line ~48: `;` inside a message). _(Fixed in the System Design batch.)_
 - [x] `topic_multithreading.md` — `LinkedBlockingQueue` described as bounded; it is optionally bounded and unbounded by default (contradicts `topic_collections.md`). _(Fixed in the Backend batch.)_
 - [x] `topic_caching.md` — "Cache-aside (read-through)" conflates two patterns; split them and explain the difference (Caffeine's `LoadingCache` is read-through). _(Fixed in the System Design batch.)_
-- [ ] `topic_ai_engineering.md` — chunker example says "recursive" and "tokens" but slices fixed-size characters.
+- [x] `topic_ai_engineering.md` — chunker example says "recursive" and "tokens" but slices fixed-size characters. _(Fixed in the DevOps batch.)_
 - [x] `topic_star_method.md` — the strong example is ~130 words (~50 seconds spoken), not "110 seconds". _(Fixed in the Senior Skills batch.)_
 - [ ] `topic_arrays_kadane.md` — remove the leftover draft sentence ("— wait, -2 > -3") in the walkthrough.
 
@@ -55,7 +55,7 @@ Questions will be written from these pages, so the pages must be right first (Qu
 - [x] **React** (`topic_react_engine`, `topic_react_hooks`, `topic_state_management`, `topic_react_patterns`) — React 19: Actions, `useActionState`, `useOptimistic`, `use()`, the React Compiler and what it means for `useMemo`/`useCallback`, Server Components at interview depth. _(Frontend batch.)_
 - [x] **Java** (`topic_modern_java`, `topic_multithreading`, `topic_jvm`) — Java 25 LTS: structured concurrency, scoped values, virtual-thread pinning changes, current GC defaults. _(Backend batch.)_
 - [x] **Spring** (`topic_core_spring`, `topic_spring_security`, `topic_jpa_transactions`) — Spring Boot 3/4 and Spring Framework 7, `jakarta.*`, Spring Security's current configuration style. _(Backend batch.)_
-- [ ] **AI engineering** (`topic_ai_engineering`) — agents and tool use, MCP, evaluation practice, structured outputs; remove hard-coded model prices (they date quickly) in favour of how to reason about cost.
+- [x] **AI engineering** (`topic_ai_engineering`) — agents and tool use, MCP, evaluation practice, structured outputs; remove hard-coded model prices (they date quickly) in favour of how to reason about cost.
 
 ### 1C. Coverage decisions
 
@@ -86,7 +86,7 @@ Batches, in path order:
 | Frontend & React                         | 12 (3 new, React 19 refresh of 9) | [x]    |
 | System Design                            | 17 core (3 new)                   | [x]    |
 | Senior Skills                            | 6 (1 new)                         | [x]    |
-| DevOps/Cloud/AI and Systems Fundamentals | 6                                 | [ ]    |
+| DevOps/Cloud/AI and Systems Fundamentals | 6                                 | [x]    |
 | DSA, tiers 1–2                           | 11, plus about 40 new problems    | [ ]    |
 | Optional topics                          | 8                                 | [ ]    |
 
