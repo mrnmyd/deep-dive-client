@@ -41,13 +41,13 @@ Questions will be written from these pages, so the pages must be right first (Qu
 
 ### 1A. Known errors
 
-- [ ] `topic_networking_deep.md` — broken diagram (line ~51: `;` inside a message); TLS 1.3 diagram shows early data after Finished (0-RTT data travels with the ClientHello).
+- [x] `topic_networking_deep.md` — broken diagram (line ~51: `;` inside a message); TLS 1.3 diagram shows early data after Finished (0-RTT data travels with the ClientHello). _(Fixed in the Optional batch.)_
 - [x] `topic_payments_deep.md` — broken diagram (line ~48: `;` inside a message). _(Fixed in the System Design batch.)_
 - [x] `topic_multithreading.md` — `LinkedBlockingQueue` described as bounded; it is optionally bounded and unbounded by default (contradicts `topic_collections.md`). _(Fixed in the Backend batch.)_
 - [x] `topic_caching.md` — "Cache-aside (read-through)" conflates two patterns; split them and explain the difference (Caffeine's `LoadingCache` is read-through). _(Fixed in the System Design batch.)_
 - [x] `topic_ai_engineering.md` — chunker example says "recursive" and "tokens" but slices fixed-size characters. _(Fixed in the DevOps batch.)_
 - [x] `topic_star_method.md` — the strong example is ~130 words (~50 seconds spoken), not "110 seconds". _(Fixed in the Senior Skills batch.)_
-- [ ] `topic_arrays_kadane.md` — remove the leftover draft sentence ("— wait, -2 > -3") in the walkthrough.
+- [x] `topic_arrays_kadane.md` — remove the leftover draft sentence ("— wait, -2 > -3") in the walkthrough. _(Fixed in the DSA batch.)_
 
 ### 1B. Out-of-date topics (as of December 2026)
 
@@ -88,7 +88,7 @@ Batches, in path order:
 | Senior Skills                            | 6 (1 new)                         | [x]    |
 | DevOps/Cloud/AI and Systems Fundamentals | 6                                 | [x]    |
 | DSA, tiers 1–2                           | 11, plus about 40 new problems    | [x]    |
-| Optional topics                          | 8                                 | [ ]    |
+| Optional topics                          | 8                                 | [x]    |
 
 After each batch: every diagram parses, code fences balance, every page has the five fixed sections, and lint, typecheck and build pass.
 
