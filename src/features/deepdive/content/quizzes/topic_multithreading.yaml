@@ -1,0 +1,505 @@
+topic: topic_multithreading
+status: draft
+questions:
+  - id: count-plus-plus-steps
+    type: order
+    difficulty: recall
+    source: two-different-problems
+    prompt: '`count++` is not one step. Put the steps it really takes in order.'
+    choices:
+      - Read the current value of `count`
+      - Add one to it
+      - Write the new value back to `count`
+    explanation: |
+      Because it's three steps, two threads can both read 5, both add one and both write 6, losing
+      an update. That's an atomicity problem, which `volatile` doesn't fix; a lock or an
+      `AtomicInteger` does.
+
+  - id: join-happens-before
+    type: fill
+    difficulty: recall
+    source: the-java-memory-model
+    prompt: All actions in a thread happen-before another thread's call to ____ on it returns.
+    accept: ['join', 'join()', 'Thread.join', 'Thread.join()', '.join()']
+    explanation: |
+      That's the thread-join rule. After `t.join()` returns, the caller is guaranteed to see every
+      write `t` made, with no `volatile` or lock needed.
+
+  - id: cas-definition
+    type: single
+    difficulty: recall
+    source: compare-and-swap-cas
+    prompt: What does a compare-and-swap (CAS) instruction do?
+    choices:
+      - Sets a value to X only if it still equals Y; otherwise it fails and the caller can retry
+      - Takes a lock, swaps two values, then releases the lock
+      - Compares two threads' caches and copies the newer value into both
+      - Swaps the current thread for a waiting one when the value changes
+    answer: 0
+    explanation: |
+      CAS is a single CPU instruction: "set to X, but only if it's still Y". If another thread got
+      there first it fails, and code like `AtomicInteger` loops and tries again. No lock is taken,
+      which is why atomics and `ConcurrentHashMap` can avoid locks for many operations.
+
+  - id: latch-cannot-reset
+    type: single
+    difficulty: recall
+    source: synchronizers
+    prompt: Which synchronizer can **not** be reused once its count reaches zero?
+    choices:
+      - '`CountDownLatch`'
+      - '`CyclicBarrier`'
+      - '`Semaphore`'
+      - '`Phaser`'
+    answer: 0
+    explanation: |
+      A `CountDownLatch` counts down once and stays open. `CyclicBarrier` is reusable (that's the
+      "cyclic"), a `Semaphore`'s permits are released and taken again, and a `Phaser` moves through
+      many phases.
+
+  - id: work-stealing
+    type: fill
+    difficulty: recall
+    source: forkjoinpool
+    prompt: In a `ForkJoinPool`, an idle worker takes tasks from a busy worker's queue so every core stays busy. This is called ____.
+    accept: ['work stealing', 'work-stealing', 'stealing']
+    explanation: |
+      Work stealing suits divide and conquer: tasks split into subtasks unevenly, and idle workers
+      take some of another worker's subtasks instead of waiting.
+
+  - id: scoped-value-cleanup
+    type: truefalse
+    difficulty: recall
+    source: scoped-values-java-25
+    prompt: Like a `ThreadLocal`, a `ScopedValue` must be cleared in a `finally` block or it leaks into the next task.
+    answer: false
+    explanation: |
+      A `ScopedValue` only exists inside the scope it's bound for, and it's immutable, so there's
+      nothing to clean up. That's the point of it, and it's also cheap with millions of virtual
+      threads.
+
+  - id: back-pressure-meaning
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is **back-pressure**?
+    choices:
+      - Slowing down producers when consumers can't keep up
+      - Many threads trying to use the same lock at once
+      - The CPU stopping one thread and starting another
+      - A virtual thread that can't unmount from its carrier
+    answer: 0
+    explanation: |
+      Back-pressure pushes the slowdown back to whoever is producing work, for example with a bounded
+      queue and `CallerRunsPolicy`. The other options are contention, a context switch and pinning.
+
+  - id: atomic-counter-output
+    type: output
+    difficulty: apply
+    source: visibility-and-atomicity-tools
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.concurrent.atomic.AtomicInteger;
+
+        public class Counter {
+            static final AtomicInteger count = new AtomicInteger();
+
+            public static void main(String[] args) throws InterruptedException {
+                Runnable work = () -> {
+                    for (int i = 0; i < 100_000; i++) count.incrementAndGet();
+                };
+                Thread a = new Thread(work);
+                Thread b = new Thread(work);
+                a.start();
+                b.start();
+                a.join();
+                b.join();
+                System.out.println(count.get());
+            }
+        }
+    choices:
+      - '200000'
+      - '100000'
+      - A different number below 200000 on each run
+      - '0'
+    answer: 0
+    explanation: |
+      `incrementAndGet()` is atomic, so no update is lost, and `join()` guarantees `main` sees both
+      threads' work. With a plain `int` (even a `volatile` one) and `count++`, updates could be lost
+      and the result would often be below 200000.
+
+  - id: limit-concurrent-calls
+    type: single
+    difficulty: apply
+    source: synchronizers
+    prompt: A partner API allows at most 10 calls at a time, but your service has 200 request threads. Which tool fits?
+    choices:
+      - A `Semaphore` with 10 permits
+      - A `CountDownLatch` initialised to 10
+      - A `CyclicBarrier` for 10 parties
+      - A `ReentrantLock` held during each call
+    answer: 0
+    explanation: |
+      A `Semaphore` limits how many threads use a resource at once: acquire a permit before the call
+      and release it in `finally`. A latch and a barrier make threads wait for each other, and one
+      lock would allow only one call at a time.
+
+  - id: reentrantlock-when
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: A thread must give up if it can't get a lock within 200 ms. What should guard the shared state?
+    choices:
+      - A `ReentrantLock`, using `tryLock(200, TimeUnit.MILLISECONDS)` and `unlock()` in `finally`
+      - A `synchronized` block with a 200 ms timeout argument
+      - A `volatile` field, because reads never block
+      - A `CountDownLatch` with a 200 ms `await`
+    answer: 0
+    explanation: |
+      Timed `tryLock` is one of the extras `ReentrantLock` adds; `synchronized` has no timeout. The
+      cost is that you must release it yourself in `finally`. `volatile` gives no atomicity, and a
+      latch doesn't provide mutual exclusion.
+
+  - id: reentrant-synchronized-output
+    type: output
+    difficulty: apply
+    source: synchronized-vs-reentrantlock
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        public class Reenter {
+            synchronized void outer() {
+                System.out.println("outer");
+                inner();
+            }
+
+            synchronized void inner() {
+                System.out.println("inner");
+            }
+
+            public static void main(String[] args) {
+                new Reenter().outer();
+                System.out.println("done");
+            }
+        }
+    choices:
+      - "outer, inner, done (each on its own line)"
+      - '"outer", then it hangs forever'
+      - '"outer", then an `IllegalMonitorStateException`'
+      - "outer, done (inner is skipped)"
+    answer: 0
+    explanation: |
+      `synchronized` is reentrant: the thread already holds the object's lock from `outer()`, so it
+      can take it again in `inner()` without blocking itself. A non-reentrant lock would deadlock
+      here.
+
+  - id: cpu-bound-pool-size
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: A service resizes images (pure CPU work) on an 8-core machine. About how many threads should its pool have?
+    choices:
+      - About 8, one per core
+      - About 200, so many images are processed at once
+      - One, to avoid context switches
+      - One virtual thread per image
+    answer: 0
+    explanation: |
+      For CPU-bound work, more threads than cores only adds context switching; the CPU is already
+      fully used. Many threads (or virtual threads) help IO-bound work, where most threads are
+      waiting.
+
+  - id: fixed-pool-unbounded-queue
+    type: single
+    difficulty: apply
+    source: avoid-executorsnewfixedthreadpool-and-newcachedthreadpool-in-production
+    prompt: Under a traffic spike, this service slowly runs out of heap. What's the most likely cause?
+    code:
+      lang: java
+      text: |
+        private final ExecutorService pool = Executors.newFixedThreadPool(16);
+
+        void onEvent(Event event) {
+            pool.submit(() -> process(event));
+        }
+    choices:
+      - '`newFixedThreadPool` uses an unbounded `LinkedBlockingQueue`, so waiting tasks pile up in memory; use a `ThreadPoolExecutor` with a bounded queue and a rejection policy'
+      - 16 threads is too many; each thread's stack is on the heap
+      - '`submit` creates a new thread for each task once the 16 are busy'
+      - The pool is never shut down, so finished tasks are never freed
+    answer: 0
+    explanation: |
+      The 16 threads are fixed, but the queue in front of them has no limit. When events arrive
+      faster than they're processed, every pending task sits in the queue until memory runs out.
+      Creating a thread per task is what `newCachedThreadPool` does.
+
+  - id: completable-future-output
+    type: output
+    difficulty: apply
+    source: completablefuture
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.concurrent.CompletableFuture;
+
+        public class Combine {
+            public static void main(String[] args) {
+                var a = CompletableFuture.supplyAsync(() -> 2);
+                var b = CompletableFuture.supplyAsync(() -> 3);
+                int result = a.thenCombine(b, (x, y) -> x * y)
+                        .thenApply(x -> x + 1)
+                        .join();
+                System.out.println(result);
+            }
+        }
+    choices:
+      - '7'
+      - '6'
+      - '9'
+      - '5'
+    answer: 0
+    explanation: |
+      `thenCombine` waits for both and multiplies them (2 × 3 = 6), then `thenApply` adds one, so
+      `join()` returns 7. The two `supplyAsync` calls run in parallel, but the result doesn't depend
+      on which finishes first.
+
+  - id: completable-future-executor
+    type: single
+    difficulty: apply
+    source: completablefuture
+    prompt: A handler calls `CompletableFuture.supplyAsync(() -> slowHttpCall())` with no executor. Under load, unrelated parallel streams slow down too. Why?
+    choices:
+      - Without an executor it runs on the shared common `ForkJoinPool`, and the blocking calls tie up those threads; pass your own IO executor
+      - '`supplyAsync` always creates a new platform thread, which uses up the CPU'
+      - The future is never joined, so its thread is never released
+      - Parallel streams use a lock that `CompletableFuture` also takes
+    answer: 0
+    explanation: |
+      The common `ForkJoinPool` is shared by parallel streams and default async tasks. Blocking HTTP
+      calls hold its few threads while they wait, so everything else that uses it starves. Always
+      pass your own executor for blocking work.
+
+  - id: virtual-thread-fit
+    type: multi
+    difficulty: apply
+    source: when-to-use-them
+    prompt: Which of these are good uses of virtual threads? Select all that apply.
+    choices:
+      - REST handlers that call a database and two other services
+      - Fanning out 1,000 HTTP calls and waiting for all of them
+      - Encoding video frames, which keeps every core at 100%
+      - A fixed pool of 50 virtual threads that every task shares
+    answer: [0, 1]
+    explanation: |
+      Virtual threads help when tasks spend most of their time waiting on IO: the JVM unmounts a
+      waiting one and the carrier runs another. They don't add CPU, so CPU-heavy work belongs on a
+      small platform pool. And they're cheap, so you create one per task instead of pooling them.
+
+  - id: virtual-threads-db-pool
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: After enabling virtual threads, a service accepts 5,000 concurrent requests, but each needs one of 20 database connections. What happens?
+    choices:
+      - The connection pool is still the bottleneck; most requests wait for a connection, so you still limit or queue access to it
+      - Virtual threads share connections automatically, so all 5,000 queries run at once
+      - The JVM creates extra database connections on demand for each virtual thread
+      - Requests fail immediately, because virtual threads can't block
+    answer: 0
+    explanation: |
+      Virtual threads make waiting cheap, not resources bigger. With 20 connections, at most 20
+      queries run at once; the rest wait. A `Semaphore` or the pool's own limit keeps that waiting
+      under control.
+
+  - id: deadlock-lock-order
+    type: single
+    difficulty: apply
+    source: deadlock
+    prompt: One thread calls `transfer(a, b)` while another calls `transfer(b, a)`. They sometimes hang forever. What is the standard fix?
+    code:
+      lang: java
+      text: |
+        void transfer(Account from, Account to, long amount) {
+            synchronized (from) {
+                synchronized (to) {
+                    from.debit(amount);
+                    to.credit(amount);
+                }
+            }
+        }
+    choices:
+      - Always lock the two accounts in the same order, for example by account id
+      - Make the `amount` parameter `volatile`
+      - Replace the inner `synchronized` with a `CountDownLatch`
+      - Add `Thread.sleep(10)` between the two locks
+    answer: 0
+    explanation: |
+      Each thread holds one account's lock and waits for the other's: a deadlock. If every thread
+      takes the locks in the same global order, that cycle can't form. A sleep only makes it rarer,
+      and `volatile` doesn't affect locking.
+
+  - id: swallowed-interrupt
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: What should replace the empty `catch` block?
+    code:
+      lang: java
+      text: |
+        while (!Thread.currentThread().isInterrupted()) {
+            try {
+                Task task = queue.take();
+                handle(task);
+            } catch (InterruptedException e) {
+                // ignore
+            }
+        }
+    choices:
+      - Restore the flag with `Thread.currentThread().interrupt()` (and usually stop the loop)
+      - Log the exception and continue, since the interrupt was already handled
+      - Call `queue.clear()` so no work is lost
+      - Rethrow it as an `IllegalStateException` without restoring anything
+    answer: 0
+    explanation: |
+      Catching `InterruptedException` clears the thread's interrupted flag. Swallowing it means the
+      loop condition never sees the interrupt, so the thread can't be shut down cleanly. Restoring
+      the flag keeps the signal for the code that checks it.
+
+  - id: linked-blocking-queue-default
+    type: single
+    difficulty: apply
+    source: concurrent-collections
+    prompt: You need a producer-consumer queue that stops producers from running the app out of memory. Which choice is right?
+    choices:
+      - '`new ArrayBlockingQueue<>(1_000)`, or a `LinkedBlockingQueue` created with a capacity'
+      - '`new LinkedBlockingQueue<>()`, because blocking queues are always bounded'
+      - '`new ConcurrentLinkedQueue<>()`, because it never blocks'
+      - '`new CopyOnWriteArrayList<>()`, because writes copy the list'
+    answer: 0
+    explanation: |
+      `LinkedBlockingQueue` is unbounded by default, so it only protects memory when you pass a
+      capacity. `ConcurrentLinkedQueue` is non-blocking and unbounded, and `CopyOnWriteArrayList`
+      is for lists that are read often and rarely changed.
+
+  - id: threadlocal-reuse-output
+    type: output
+    difficulty: analyse
+    source: common-mistakes
+    prompt: The two tasks stand for two different users' requests. What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.concurrent.ExecutorService;
+        import java.util.concurrent.Executors;
+
+        public class Leak {
+            static final ThreadLocal<String> USER = new ThreadLocal<>();
+
+            public static void main(String[] args) throws Exception {
+                ExecutorService pool = Executors.newSingleThreadExecutor();
+                pool.submit(() -> USER.set("alice")).get();
+                String seen = pool.submit(() -> USER.get()).get();
+                System.out.println(seen);
+                pool.shutdown();
+            }
+        }
+    choices:
+      - alice
+      - 'null'
+      - It throws an `IllegalStateException`
+    answer: 0
+    explanation: |
+      The pool has one thread, reused for both tasks, and nothing removed the value after the first
+      task. So the second "request" sees `alice`. In a web server that is one user seeing another's
+      context. Clear it with `USER.remove()` in a `finally` block, or use a `ScopedValue`.
+
+  - id: volatile-counter
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Two threads each call `increment()` 100,000 times, then both are joined. What does `count` hold?
+    code:
+      lang: java
+      text: |
+        private volatile int count = 0;
+
+        void increment() {
+            count++;
+        }
+    choices:
+      - Often less than 200,000, and different from run to run
+      - Always exactly 200,000, because `volatile` makes the write visible at once
+      - Always exactly 100,000, because the threads overwrite each other
+      - It doesn't compile; `++` isn't allowed on a `volatile` field
+    answer: 0
+    explanation: |
+      `volatile` gives visibility, not atomicity. `count++` is still read, add, write, so two
+      threads can read the same value and one update is lost. How many are lost depends on timing.
+      Use an `AtomicInteger` or a lock.
+
+  - id: double-checked-without-volatile
+    type: single
+    difficulty: analyse
+    source: double-checked-locking
+    prompt: In double-checked locking, why must `instance` be `volatile`?
+    code:
+      lang: java
+      text: |
+        private static Config instance; // not volatile
+
+        public static Config get() {
+            if (instance == null) {
+                synchronized (Config.class) {
+                    if (instance == null) {
+                        instance = new Config();
+                    }
+                }
+            }
+            return instance;
+        }
+    choices:
+      - Without it, the reference can be published before the constructor finishes, so another thread may skip the lock and use a half-built object
+      - Without it, two threads can both enter the `synchronized` block at once
+      - Without it, the JVM creates a new `Config` on every call
+      - Without it, the first check throws a `NullPointerException` on some CPUs
+    answer: 0
+    explanation: |
+      Creating the object is allocate, construct, assign, and those can be reordered. A thread doing
+      the first check outside the lock can see a non-null reference to an object whose fields aren't
+      set yet. `volatile` stops that reordering. The holder class idiom avoids the problem entirely.
+
+  - id: longadder-contention
+    type: single
+    difficulty: analyse
+    source: compare-and-swap-cas
+    prompt: A request counter shared by 64 busy threads uses `AtomicLong.incrementAndGet()`, and profiling shows lots of CPU spent in it. Why, and what helps?
+    choices:
+      - Under heavy contention many CAS attempts fail and retry; `LongAdder` spreads writes over several cells and sums them when read
+      - '`AtomicLong` takes a lock on every call; switching to `volatile long` removes it'
+      - '`AtomicLong` is only atomic on 64-bit CPUs; use `AtomicInteger` instead'
+      - The counter is being boxed into a `Long` each time; use `long[]` instead
+    answer: 0
+    explanation: |
+      CAS doesn't lock, but when 64 threads hit the same value, most attempts fail and loop. That
+      retrying is the CPU cost. `LongAdder` gives each group of threads its own cell, so they rarely
+      collide. `volatile long` would lose updates.
+
+  - id: pinning-before-java-24
+    type: single
+    difficulty: analyse
+    source: pinning
+    prompt: On Java 21 with virtual threads, a handler makes a blocking JDBC call inside a `synchronized` block, and throughput falls to roughly the number of carrier threads. What is happening?
+    choices:
+      - Before Java 24, blocking inside `synchronized` pins the virtual thread, so it holds its carrier while waiting; Java 24 fixed this
+      - Virtual threads can't run JDBC code, so each call falls back to a new platform thread
+      - '`synchronized` blocks are skipped on virtual threads, so the database gets too many queries'
+      - The carriers are pooled per lock, so each lock has only one carrier
+    answer: 0
+    explanation: |
+      Pinning means the virtual thread can't unmount, so the carrier is stuck waiting with it. With
+      only a few carriers, only a few requests make progress. Java 24 removed pinning for
+      `synchronized`; native (JNI) calls can still pin.
