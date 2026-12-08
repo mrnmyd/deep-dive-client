@@ -1,0 +1,365 @@
+topic: topic_chat_system
+status: draft
+questions:
+  - id: websocket
+    type: single
+    difficulty: recall
+    source: connections
+    prompt: How do online clients usually stay connected to a chat backend?
+    choices:
+      - A WebSocket over TLS that stays open, with a heartbeat about every 30 seconds
+      - A new HTTP request for every message, polling every 5 minutes
+      - An SMTP connection
+      - A UDP broadcast
+    answer: 0
+    explanation: |
+      The connection is two-way and long-lived. Missed heartbeats mean the connection is dead.
+
+  - id: registry
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What does the **connection registry** store?
+    choices:
+      - For each user's device, which gateway holds its connection
+      - Every message ever sent
+      - The list of users in each group
+      - Each user's password hash
+    answer: 0
+    explanation: |
+      Any gateway can hold any user, so the registry, usually Redis with a TTL, says where each one is.
+
+  - id: hard-number
+    type: single
+    difficulty: recall
+    source: estimates
+    prompt: With 50 million DAU, which number is usually the hardest part of the chat estimate?
+    choices:
+      - About 15 million open connections at peak
+      - About 70,000 messages per second at peak
+      - About 200 bytes per message
+      - About 400 GB of storage per day
+    answer: 0
+    explanation: |
+      At about 100,000 connections per gateway, that's about 150 gateways, plus spare.
+
+  - id: client-msg-id-fill
+    type: fill
+    difficulty: recall
+    source: no-duplicates-on-retry
+    prompt: To detect retries, the client gives each message a unique client message ____.
+    accept: ['id', 'identifier']
+    explanation: |
+      The server stores it with a unique constraint, so a resend after a timeout doesn't create a
+      second message.
+
+  - id: ticks
+    type: order
+    difficulty: recall
+    source: receipts
+    prompt: Put the delivery statuses in the order a message reaches them.
+    choices:
+      - Sent; the server saved it
+      - Delivered; the receiver's device got it
+      - Read; the receiver opened the chat
+    explanation: |
+      Store read receipts as "read up to sequence N" per user and chat, so one update covers many
+      messages.
+
+  - id: apns-fcm
+    type: single
+    difficulty: recall
+    source: offline-users
+    prompt: How does the system wake an offline phone when a message arrives?
+    choices:
+      - A push notification through APNs (Apple) or FCM (Google)
+      - An SMS for every message
+      - By keeping the WebSocket open forever
+      - By email
+    answer: 0
+    explanation: |
+      When the app opens, it fetches everything after its last sequence number.
+
+  - id: no-loss-requirement
+    type: single
+    difficulty: recall
+    source: requirements
+    prompt: Which is a typical **non-functional** requirement for a chat system?
+    choices:
+      - No message is ever lost after the sender sees "sent"
+      - Users can create group chats
+      - Users can see "last seen"
+      - Users get push notifications when offline
+    answer: 0
+    explanation: |
+      The others are features (functional). Non-functional requirements, like delivery under 200 ms,
+      order per chat and no loss, shape the design most.
+
+  - id: cross-gateway
+    type: single
+    difficulty: apply
+    source: high-level-design
+    prompt: Alice is connected to gateway 1 and Bob to gateway 2. How does Alice's message reach Bob?
+    choices:
+      - The message service saves it, looks Bob up in the registry, and sends it to gateway 2, which pushes it over Bob's WebSocket
+      - Gateway 1 broadcasts it to every gateway
+      - Alice's phone connects directly to Bob's phone
+      - Bob polls gateway 1 every second
+    answer: 0
+    explanation: |
+      If the registry has no entry for Bob, he is offline, so a push notification goes out instead.
+
+  - id: save-first
+    type: single
+    difficulty: apply
+    source: save-first-then-deliver
+    prompt: In what order should the message service work?
+    choices:
+      - Save the message, then reply "sent", then deliver
+      - Deliver, then save, then reply "sent"
+      - Reply "sent", then deliver, then save
+      - Deliver and save in parallel, then reply "sent"
+    answer: 0
+    explanation: |
+      If the service crashes after saving, the receiver still gets the message on the next sync. If it
+      delivers first, a crash can show the message once and then lose it forever.
+
+  - id: dup-retry
+    type: single
+    difficulty: apply
+    source: no-duplicates-on-retry
+    prompt: The sender's network drops before the "sent" reply arrives, so the app sends the message again. How does the server avoid a duplicate?
+    choices:
+      - The retry carries the same client message id, the unique constraint detects it, and the server only acknowledges again
+      - The server compares message text and drops identical ones
+      - The server waits 10 seconds before saving any message
+      - The app never retries
+    answer: 0
+    explanation: |
+      Comparing text would drop real repeats, like two "ok" messages. The id makes sending idempotent.
+
+  - id: seq-gap
+    type: single
+    difficulty: apply
+    source: ordering
+    prompt: A client has messages up to sequence 1,042 in chat 7, then receives 1,045. What should it do?
+    choices:
+      - Fetch the missing range, 1,043 to 1,044, from the server
+      - Show 1,045 and ignore the gap
+      - Sort by its own clock
+      - Delete the whole chat and reload it
+    answer: 0
+    explanation: |
+      A per-chat sequence number makes gaps visible. Clients sort by it, never by phone time.
+
+  - id: kafka-key
+    type: single
+    difficulty: apply
+    source: ordering
+    prompt: Messages pass through Kafka between services. How do you keep each chat in order without creating a topic per chat?
+    choices:
+      - Use `chat_id` as the message key, so one chat's messages stay in one partition
+      - Create one topic per chat
+      - Use one partition for the whole system
+      - Use a random key and sort later
+    answer: 0
+    explanation: |
+      Millions of topics overload Kafka. A key keeps per-chat order inside a partition.
+
+  - id: cassandra-keys
+    type: single
+    difficulty: apply
+    source: storage
+    prompt: Why does this table put `month` in the partition key?
+    code:
+      lang: sql
+      text: |
+        CREATE TABLE messages (
+          chat_id     uuid,
+          month       text,
+          seq         bigint,
+          body        blob,
+          PRIMARY KEY ((chat_id, month), seq)
+        ) WITH CLUSTERING ORDER BY (seq DESC);
+    choices:
+      - So a very active chat doesn't grow one partition forever
+      - So messages sort by month inside the partition
+      - So Cassandra can join chats by month
+      - So old months are deleted automatically
+    answer: 0
+    explanation: |
+      `seq` is the clustering key and sorts messages inside each partition, newest first, so "the last
+      50 messages" is one fast read.
+
+  - id: offline-sync
+    type: single
+    difficulty: apply
+    source: offline-users
+    prompt: Bob's phone was off for a day. When he opens the app, how does he get his messages?
+    choices:
+      - The app asks for each chat's messages after its last sequence number, and the service reads that range from the store
+      - The gateways kept the messages in memory for him
+      - The senders' phones resend everything
+      - He only sees messages sent after he came back
+    answer: 0
+    explanation: |
+      The store is the source of truth. The WebSocket push is only the fast path.
+
+  - id: group-fanout
+    type: single
+    difficulty: apply
+    source: groups
+    prompt: A message is sent to a 500-member group. How is it stored and delivered?
+    choices:
+      - Saved once in the group's partition; online members are found in the registry, and each gateway gets one batch for its members
+      - Copied into each of the 500 members' inboxes
+      - Sent from the sender's phone to each member
+      - Stored only on the gateways
+    answer: 0
+    explanation: |
+      Copying per member makes storage and writes grow with group size. Offline members get a push
+      and fetch later.
+
+  - id: huge-channel
+    type: single
+    difficulty: apply
+    source: groups
+    prompt: A broadcast channel has 100,000 followers. What changes in delivery?
+    choices:
+      - Don't push to everyone; members fetch new messages when they open the channel (fan-out on read)
+      - Push to all 100,000 at once
+      - Split it into 100 groups of 1,000
+      - Send each message by email
+    answer: 0
+    explanation: |
+      Pushing every message to every follower would be a huge spike for each post.
+
+  - id: presence-ttl
+    type: single
+    difficulty: apply
+    source: presence
+    prompt: A gateway crashes. How do its users come to show as offline?
+    choices:
+      - Their `presence:user:<id>` keys in Redis have a TTL of about 60 seconds and expire
+      - The crashed gateway sends an "offline" message for each user
+      - The users must log out manually
+      - They show as online forever
+    answer: 0
+    explanation: |
+      Gateways refresh presence keys while connections are alive. A TTL makes crashes clean up by
+      themselves.
+
+  - id: many-devices
+    type: multi
+    difficulty: apply
+    source: many-devices
+    prompt: Alice uses a phone and a laptop. Which are true? Select all that apply.
+    choices:
+      - The registry has one entry per device, not per user
+      - A message Alice sends from the phone is also delivered to her laptop
+      - Each device keeps its own "synced up to" sequence
+      - Only the device that logged in most recently gets messages
+    answer: [0, 1, 2]
+    explanation: |
+      Every online device gets the message, and each one can fetch what it missed by itself.
+
+  - id: e2ee-tradeoff
+    type: single
+    difficulty: apply
+    source: end-to-end-encryption
+    prompt: What does the server lose when chats are end-to-end encrypted?
+    choices:
+      - It can't search message text, and notifications can't show the text unless the device decrypts it
+      - It can't store messages at all
+      - It can't route messages to the right device
+      - It can't count how many messages were sent
+    answer: 0
+    explanation: |
+      The server still stores and forwards the encrypted data. It just can't read it.
+
+  - id: device-clock
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Users report replies appearing above the messages they answer. The app sorts by the timestamp each phone attaches. What is the fix?'
+    choices:
+      - Sort by a server-assigned sequence number per chat, because phone clocks are often wrong
+      - Ask users to sync their clocks
+      - Sort by message length
+      - Use the gateway's clock instead of the phone's
+    answer: 0
+    explanation: |
+      Even gateway clocks differ. One owner per chat assigning numbers gives a single order with no
+      ties.
+
+  - id: presence-storm
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'After launching "last seen", traffic tripled, though message volume didn''t change. Each presence change is sent to every contact. What should change?'
+    choices:
+      - Send presence changes only to users who have that chat open
+      - Raise the heartbeat to every second
+      - Store presence in Cassandra
+      - Remove the TTL on presence keys
+    answer: 0
+    explanation: |
+      Users go online and offline constantly, and each has hundreds of contacts. Most of them aren't
+      looking.
+
+  - id: lost-message
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Rarely, a receiver sees a message, but after reinstalling the app it''s gone from history. The service pushes to the receiver and then saves. What happened?'
+    choices:
+      - The service crashed between the push and the save, so the message reached one device but was never stored
+      - The receiver deleted it by mistake
+      - Cassandra lost the write
+      - The push notification expired
+    answer: 0
+    explanation: |
+      Save first, then deliver. The store must hold every message the system has shown or acknowledged.
+
+  - id: interview-no-loss
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you make sure no message is lost?" Which answer is strongest?'
+    choices:
+      - Save to a replicated store before telling the sender "sent"; the WebSocket push is only the fast path, and if it fails, the device gets the message on its next sync by asking for everything after its last sequence number
+      - Use TCP, because it never loses data
+      - Keep messages in gateway memory until delivered
+      - Retry the push forever
+    answer: 0
+    explanation: |
+      The strong answer makes the store the source of truth and adds a sync path that heals any missed
+      push.
+
+  - id: interview-order
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you keep messages in order?" Which answer is strongest?'
+    choices:
+      - Per chat, with a sequence number from one owner, so there are no ties or clock problems; clients sort by it and fetch any gap; I never trust phone clocks
+      - Sort all messages globally by timestamp
+      - Use one server for all chats
+      - Rely on the WebSocket, which keeps order
+    answer: 0
+    explanation: |
+      Order matters inside a chat, not across chats. The strong answer scopes it that way.
+
+  - id: interview-connections
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you handle millions of open connections?" Which answer is strongest?'
+    choices:
+      - Gateways only hold connections, about 100,000 each, scaled out behind a load balancer; routing data lives in the registry; heartbeats find dead connections; on deploys, clients reconnect with a random delay
+      - One very large server with lots of memory
+      - Close connections after each message
+      - Sticky sessions in the load balancer only
+    answer: 0
+    explanation: |
+      The strong answer separates holding connections from logic and plans for deploys and failures.
