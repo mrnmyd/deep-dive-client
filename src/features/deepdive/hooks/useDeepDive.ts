@@ -24,6 +24,14 @@ import {
 } from '@/features/deepdive/utils/progress'
 import { defaultSettings, emptyDailyLog, STORAGE_KEYS } from '@/features/deepdive/utils/storage'
 import { gameDay } from '@/features/deepdive/game/day'
+import {
+  addBlockMinutes,
+  addProblem,
+  addTopic,
+  changeDay,
+  setBlockDone,
+  type DailyLogChange,
+} from '@/features/deepdive/utils/daily-log'
 
 export function useSettings() {
   const [settings, setSettings] = useLocalStorage<Settings>(STORAGE_KEYS.settings, defaultSettings)
@@ -119,70 +127,21 @@ export function useDailyLog() {
   const today = gameDay()
   const todayLog = dailyLog[today] ?? emptyDailyLog()
 
-  const updateTodayLog = (nextLog: DailyLogMap[string]) => {
-    setDailyLog((previous) => ({
-      ...previous,
-      [today]: nextLog,
-    }))
+  // The day is worked out when the write happens, and the change is applied
+  // to the latest stored log, not to the one this render saw.
+  const changeToday = (change: DailyLogChange) => {
+    setDailyLog((previous) => changeDay(previous, gameDay(), change))
   }
 
-  const logBlock = (
-    blockId: StudyBlockId,
-    done: boolean,
-    reflection = todayLog.blocks[blockId].reflection
-  ) => {
-    const nextBlocks = {
-      ...todayLog.blocks,
-      [blockId]: {
-        ...todayLog.blocks[blockId],
-        done,
-        reflection,
-      },
-    }
+  const logBlock = (blockId: StudyBlockId, done: boolean, reflection?: string) =>
+    changeToday(setBlockDone(blockId, done, reflection))
 
-    updateTodayLog({
-      ...todayLog,
-      dsaDone: nextBlocks.dsa.done,
-      theoryDone: nextBlocks.theory.done,
-      revisionDone: nextBlocks.revision.done,
-      buildDone: nextBlocks.build.done,
-      blocks: nextBlocks,
-    })
-  }
+  const addMinutesToBlock = (blockId: StudyBlockId, minutes: number) =>
+    changeToday(addBlockMinutes(blockId, minutes))
 
-  const addMinutesToBlock = (blockId: StudyBlockId, minutes: number) => {
-    if (minutes <= 0) return
-    const nextBlocks = {
-      ...todayLog.blocks,
-      [blockId]: {
-        ...todayLog.blocks[blockId],
-        done: true,
-      },
-    }
-    updateTodayLog({
-      ...todayLog,
-      dsaDone: nextBlocks.dsa.done,
-      theoryDone: nextBlocks.theory.done,
-      revisionDone: nextBlocks.revision.done,
-      buildDone: nextBlocks.build.done,
-      blocks: nextBlocks,
-      minutesStudied: todayLog.minutesStudied + minutes,
-    })
-  }
+  const addTopicStudied = (topicId: string) => changeToday(addTopic(topicId))
 
-  const addTopicStudied = (topicId: string) => {
-    updateTodayLog({
-      ...todayLog,
-      topicsStudied: Array.from(new Set([...todayLog.topicsStudied, topicId])),
-    })
-  }
-
-  const addProblemAttempted = (problemId: string) => {
-    updateTodayLog({
-      ...todayLog,
-      problemsAttempted: Array.from(new Set([...todayLog.problemsAttempted, problemId])),
-    })
-  }
+  const addProblemAttempted = (problemId: string) => changeToday(addProblem(problemId))
 
   return {
     dailyLog,
