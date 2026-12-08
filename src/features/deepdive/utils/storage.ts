@@ -5,7 +5,7 @@ import type {
 } from '@/features/deepdive/types/deepdive.types'
 import { gameDay } from '@/features/deepdive/game/day'
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 // Storage keys keep the historical `pt_` prefix and the `deepdive-storage`
 // custom event name kept the previous spelling on rebrand. They are user-data
@@ -22,6 +22,8 @@ export const STORAGE_KEYS = {
   treeState: 'pt_tree_state',
   backupConfig: 'pt_backup_config',
   schemaVersion: 'pt_schema_version',
+  /** v3 game state: mastery, XP, quests, streak, rank (game/types.ts). */
+  game: 'pt_game',
 } as const
 
 export const defaultBackupConfig: BackupConfig = {
