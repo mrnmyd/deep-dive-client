@@ -1,0 +1,374 @@
+topic: topic_bit_manipulation
+status: draft
+questions:
+  - id: xor-def
+    type: single
+    difficulty: recall
+    source: operators
+    prompt: When is a bit of `a ^ b` equal to 1?
+    choices:
+      - When the two bits differ
+      - When both bits are 1
+      - When either bit is 1
+      - When both bits are 0
+    answer: 0
+    explanation: |
+      Both 1 is AND. Either 1 is OR.
+
+  - id: twos-complement
+    type: single
+    difficulty: recall
+    source: operators
+    prompt: In two's complement, what is `-x` equal to?
+    choices:
+      - '`~x + 1`'
+      - '`~x`'
+      - '`x ^ 1`'
+      - '`x >> 1`'
+    answer: 0
+    explanation: |
+      This is why `x & -x` keeps only the lowest set bit.
+
+  - id: unsigned-shift
+    type: single
+    difficulty: recall
+    source: operators
+    prompt: What does Java's `>>>` do that `>>` doesn't?
+    choices:
+      - It fills from the left with zeros, even for negative numbers
+      - It shifts faster
+      - It shifts left
+      - It rotates bits around
+    answer: 0
+    explanation: |
+      `>>` copies the sign bit, so negative numbers stay negative.
+
+  - id: xor-rules
+    type: multi
+    difficulty: recall
+    source: xor-patterns
+    prompt: Which rules does XOR follow? Select all that apply.
+    choices:
+      - '`a ^ a = 0`'
+      - '`a ^ 0 = a`'
+      - Order doesn't matter, so `a ^ b ^ a = b`
+      - '`a ^ 1 = a`'
+    answer: [0, 1, 2]
+    explanation: |
+      `a ^ 1` flips the lowest bit.
+
+  - id: popcount-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: The number of 1 bits in a number is called its ____.
+    accept: ['popcount', 'pop count', 'population count']
+    explanation: |
+      In Java, `Integer.bitCount(x)`, often one CPU instruction.
+
+  - id: full-set
+    type: single
+    difficulty: recall
+    source: sets-as-bitmasks
+    prompt: What mask is the full set of n items?
+    choices:
+      - '`(1 << n) - 1`'
+      - '`1 << n`'
+      - '`~0 << n`'
+      - '`n - 1`'
+    answer: 0
+    explanation: |
+      For n = 4 it's `1111`.
+
+  - id: hashmap-pow2
+    type: single
+    difficulty: recall
+    source: bits-in-real-systems
+    prompt: How does Java's `HashMap` find a bucket, given its power-of-two size?
+    choices:
+      - '`hash & (size - 1)`, which is cheaper than `%`'
+      - '`hash % size`'
+      - '`hash >> size`'
+      - '`hash ^ size`'
+    answer: 0
+    explanation: |
+      It also XORs the high 16 bits into the low bits so they are well mixed.
+
+  - id: lowest-bit-output
+    type: output
+    difficulty: apply
+    source: common-tricks
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        int x = 0b0101_1000;
+        System.out.println((x & (x - 1)) + " " + (x & -x) + " " + Integer.bitCount(x));
+    choices:
+      - 80 8 3
+      - 88 8 3
+      - 80 16 3
+      - 80 8 4
+    answer: 0
+    explanation: |
+      x is 88. `x & (x - 1)` removes the lowest 1 (8), giving 80. `x & -x` keeps only that bit.
+
+  - id: clear-bit
+    type: single
+    difficulty: apply
+    source: common-tricks
+    prompt: How do you clear bit `i` of `x`?
+    choices:
+      - '`x & ~(1 << i)`'
+      - '`x | (1 << i)`'
+      - '`x ^ (1 << i)`'
+      - '`x & (1 << i)`'
+    answer: 0
+    explanation: |
+      OR sets the bit, and XOR flips it.
+
+  - id: zero-pow2
+    type: output
+    difficulty: apply
+    source: common-mistakes
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        int z = 0;
+        System.out.println(((z & (z - 1)) == 0) + " " + (z > 0 && (z & (z - 1)) == 0));
+    choices:
+      - true false
+      - false false
+      - true true
+      - false true
+    answer: 0
+    explanation: |
+      Zero passes the bit check alone, but it isn't a power of two. The `x > 0` guard fixes it.
+
+  - id: single-output
+    type: output
+    difficulty: apply
+    source: single-number
+    prompt: What does `singleNumber(new int[] {4, 1, 2, 1, 2})` return?
+    code:
+      lang: java
+      text: |
+        int singleNumber(int[] nums) {
+            int x = 0;
+            for (int n : nums) x ^= n;
+            return x;
+        }
+    choices:
+      - '4'
+      - '0'
+      - '10'
+      - '1'
+    answer: 0
+    explanation: |
+      The pairs cancel. O(n) time and O(1) space, with no hash set.
+
+  - id: two-singles-order
+    type: order
+    difficulty: apply
+    source: two-single-numbers
+    prompt: Put the steps for finding two numbers that each appear once in order.
+    choices:
+      - XOR everything to get a ^ b
+      - Take one set bit with `x & -x`
+      - Split all numbers by whether that bit is set
+      - XOR each group to get a and b
+    explanation: |
+      a and b differ at that bit, so they land in different groups.
+
+  - id: missing-xor
+    type: single
+    difficulty: apply
+    source: missing-number
+    prompt: The array holds 0..n with one value missing. How does XOR find it?
+    choices:
+      - XOR all indexes 0..n with all values; present values cancel and the missing one remains
+      - XOR the values only
+      - Sort and XOR neighbours
+      - XOR the first and last values
+    answer: 0
+    explanation: |
+      For {3, 0, 1}, the result is 2. Summing works too but can overflow.
+
+  - id: set-ops-output
+    type: output
+    difficulty: apply
+    source: sets-as-bitmasks
+    prompt: With `a = 0b1100` and `b = 0b1010`, what does this print?
+    code:
+      lang: java
+      text: |
+        System.out.println((a & ~b) + " " + (a | b) + " " + (a ^ b));
+    choices:
+      - 4 14 6
+      - 8 14 6
+      - 4 14 2
+      - 2 12 6
+    answer: 0
+    explanation: |
+      Difference is `0100`, union is `1110`, and XOR is `0110`.
+
+  - id: submask-loop
+    type: single
+    difficulty: apply
+    source: sets-as-bitmasks
+    prompt: What does `for (int s = m; s > 0; s = (s - 1) & m)` visit?
+    choices:
+      - Every non-empty subset of the mask m
+      - Every number from m down to 1
+      - Only the single bits of m
+      - Every superset of m
+    answer: 0
+    explanation: |
+      Doing this for every mask costs O(3ⁿ) in total.
+
+  - id: tsp-state
+    type: single
+    difficulty: apply
+    source: bitmask-dp
+    prompt: In bitmask DP for the travelling salesman, what does `dp[mask][last]` mean?
+    choices:
+      - The cheapest route from city 0 that visits exactly the cities in mask and ends at last
+      - The distance from last to every city in mask
+      - The number of routes through mask
+      - Whether city last is in mask
+    answer: 0
+    explanation: |
+      The time is O(n² × 2ⁿ).
+
+  - id: subnet
+    type: single
+    difficulty: apply
+    source: bits-in-real-systems
+    prompt: How do you get the network address from an IP and a `/24` subnet mask?
+    choices:
+      - '`ip & mask`'
+      - '`ip | mask`'
+      - '`ip ^ mask`'
+      - '`ip >> 24`'
+    answer: 0
+    explanation: |
+      The mask has 24 leading 1 bits, so AND keeps the network part.
+
+  - id: shift-overflow
+    type: output
+    difficulty: apply
+    source: common-mistakes
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        System.out.println((1 << 31) + " " + (1 << 32) + " " + (1L << 32));
+    choices:
+      - '-2147483648 1 4294967296'
+      - 2147483648 4294967296 4294967296
+      - '-2147483648 0 4294967296'
+      - 2147483648 1 4294967296
+    answer: 0
+    explanation: |
+      Bit 31 is the sign bit. Java uses only the low 5 bits of the shift count for `int`, so
+      `1 << 32` is `1 << 0`.
+
+  - id: brackets
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A JavaScript check `if (x & 2 == 2)` is meant to test bit 1, but it tests bit 0. Why?'
+    choices:
+      - '`==` binds tighter than `&`, so it computes `x & (2 == 2)`, which is `x & true`, that is `x & 1`; write `(x & 2) == 2`'
+      - JavaScript has no `&` operator
+      - Bit 1 can't be tested in JavaScript
+      - '`==` should be `===`'
+    answer: 0
+    explanation: |
+      In Java the same line doesn't compile. In C or JavaScript it's a silent bug.
+
+  - id: too-many
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A bitmask DP passes tests with n = 15 but times out with n = 30. Why, and what next?
+    choices:
+      - 2³⁰ masks is about a billion, far too many; look for another structure in the problem
+      - Use `long` instead of `int`
+      - Add memoization
+      - The JVM needs more memory
+    answer: 0
+    explanation: |
+      Bitmask DP is for n up to about 20. Check the limit on n first.
+
+  - id: enumset
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A business service stores user permissions as a hand-packed `int` with bit tricks. New team members keep making mistakes. What''s the better choice?'
+    choices:
+      - Use clear code like `EnumSet`, which is a bit set inside, unless speed or memory really matters
+      - Add more comments to the bit tricks
+      - Use a `long` for more room
+      - Store permissions as a comma-separated string
+    answer: 0
+    explanation: |
+      `EnumSet` gets most of the speed with readable code.
+
+  - id: interview-x-and
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How does `x & (x - 1)` work, and what is it for?" Which answer is strongest?'
+    choices:
+      - Subtracting one turns the lowest 1 into 0 and the zeros below into 1, so AND clears the lowest set bit; looping until zero counts bits, and a zero result means exactly one bit was set, a power of two
+      - It doubles x
+      - It finds the highest set bit
+      - It checks if x is even
+    answer: 0
+    explanation: |
+      The strong answer explains why, then gives two uses.
+
+  - id: interview-shift
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between `>>` and `>>>`?" Which answer is strongest?'
+    choices:
+      - '`>>` copies the sign bit so negatives stay negative; `>>>` always fills with zeros; I use `>>>` for raw bits like hashes, and `(l + r) >>> 1` as a midpoint that stays correct even when `l + r` overflows'
+      - They are the same in Java
+      - '`>>>` is faster'
+      - '`>>>` shifts by three places'
+    answer: 0
+    explanation: |
+      `(l + r) >>> 1` gives 2050000000 for l = 2,000,000,000 and r = 2,100,000,000; `>> 1` gives a
+      negative number.
+
+  - id: interview-bitmask-dp
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"When is bitmask DP the right tool?" Which answer is strongest?'
+    choices:
+      - When the state is a subset of a small set, usually 20 or fewer, like TSP or assigning workers to jobs; the table has 2ⁿ rows, so I check n first
+      - Whenever the input is binary
+      - For any DP problem
+      - When n is very large
+    answer: 0
+    explanation: |
+      The strong answer names the signal and the limit.
+
+  - id: interview-hashmap
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why does Java''s `HashMap` use a power-of-two size?" Which answer is strongest?'
+    choices:
+      - '`hash & (size - 1)` finds the bucket more cheaply than `%`; it mixes the high 16 bits into the low bits so the mask sees them; and doubling on resize splits each bucket cleanly in two'
+      - Powers of two use less memory
+      - It makes collisions impossible
+      - Because Java arrays must be powers of two
+    answer: 0
+    explanation: |
+      Without the mixing, keys that differ only in high bits would share buckets.
