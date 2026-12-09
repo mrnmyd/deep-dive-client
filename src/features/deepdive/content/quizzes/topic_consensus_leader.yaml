@@ -1,0 +1,353 @@
+topic: topic_consensus_leader
+status: draft
+questions:
+  - id: majority-five
+    type: single
+    difficulty: recall
+    source: majority-quorums
+    prompt: How many node failures can a 5-node consensus cluster survive?
+    choices:
+      - '2'
+      - '1'
+      - '3'
+      - '4'
+    answer: 0
+    explanation: |
+      The majority is 3, so 2 can fail and 3 still agree.
+
+  - id: raft-states
+    type: multi
+    difficulty: recall
+    source: raft
+    prompt: Which states can a Raft node be in? Select all that apply.
+    choices:
+      - Follower
+      - Candidate
+      - Leader
+      - Observer
+    answer: [0, 1, 2]
+    explanation: |
+      A follower with no heartbeat before its timeout becomes a candidate.
+
+  - id: committed
+    type: single
+    difficulty: recall
+    source: log-replication
+    prompt: When is a Raft log entry **committed**?
+    choices:
+      - Once a majority of nodes have stored it
+      - As soon as the leader writes it
+      - Once every node has stored it
+      - When the client acknowledges it
+    answer: 0
+    explanation: |
+      A committed entry survives any later leader change.
+
+  - id: kraft
+    type: single
+    difficulty: recall
+    source: use-consensus-do-not-build-it
+    prompt: What did Kafka 4.0 remove?
+    choices:
+      - ZooKeeper; Kafka manages its metadata with KRaft, a Raft-based mode
+      - Consumer groups
+      - Transactions
+      - Partitions
+    answer: 0
+    explanation: |
+      etcd, Consul and CockroachDB also use Raft or close variants.
+
+  - id: split-brain-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: Two nodes both acting as leader at the same time is called split ____.
+    accept: ['brain']
+    explanation: |
+      Fencing tokens stop a stale leader from doing damage.
+
+  - id: why-hard
+    type: single
+    difficulty: recall
+    source: the-consensus-problem
+    prompt: What makes consensus hard?
+    choices:
+      - Machines crash and messages can be delayed, lost or reordered, so a slow machine looks the same as a dead one
+      - Machines can't store numbers reliably
+      - There are too many machines to count
+      - Clocks always run backwards
+    answer: 0
+    explanation: |
+      Raft and Paxos handle this with majority quorums and increasing term numbers.
+
+  - id: paxos-phases
+    type: single
+    difficulty: recall
+    source: paxos-in-brief
+    prompt: What are the two phases of Paxos?
+    choices:
+      - Prepare (promise to ignore lower numbers), then accept (a majority accepts a value)
+      - Vote, then heartbeat
+      - Lock, then unlock
+      - Read, then write
+    answer: 0
+    explanation: |
+      Multi-Paxos keeps a stable leader so phase 1 can be skipped for most entries.
+
+  - id: odd-size
+    type: single
+    difficulty: apply
+    source: majority-quorums
+    prompt: A team wants to grow a 3-node etcd cluster to 4 nodes for more safety. Is that a good idea?
+    choices:
+      - No; 4 nodes need 3 votes and still survive only 1 failure, so use 5 for 2 failures
+      - Yes; 4 nodes survive 2 failures
+      - Yes; even sizes avoid split votes
+      - It doesn't matter
+    answer: 0
+    explanation: |
+      Use 3, 5 or 7 nodes.
+
+  - id: why-majority
+    type: single
+    difficulty: apply
+    source: majority-quorums
+    prompt: Why can't two conflicting decisions both win with majority quorums?
+    choices:
+      - Any two majorities share at least one node, which knows about the newer decision
+      - The leader blocks the second one
+      - Messages arrive in order
+      - Clocks are synchronised
+    answer: 0
+    explanation: |
+      This overlap is the core of every consensus algorithm.
+
+  - id: election-order
+    type: order
+    difficulty: apply
+    source: leader-election
+    prompt: Put Raft leader election in order.
+    choices:
+      - A follower hears no heartbeat before its random timeout
+      - It becomes a candidate, increases the term and votes for itself
+      - It asks the other nodes for votes
+      - With a majority of votes, it becomes leader for that term
+    explanation: |
+      Each node votes once per term, only for a candidate whose log is at least as up to date.
+
+  - id: random-timeout
+    type: single
+    difficulty: apply
+    source: leader-election
+    prompt: Why does Raft use random election timeouts, like 150–300 ms?
+    choices:
+      - It makes it unlikely that two followers become candidates at once and split the vote
+      - To save network traffic
+      - To make elections slower on purpose
+      - Because clocks drift
+    answer: 0
+    explanation: |
+      If a split vote still happens, both wait a new random time and try again.
+
+  - id: split-3-2
+    type: single
+    difficulty: apply
+    source: majority-quorums
+    prompt: A 5-node Raft cluster splits into 3 and 2. The old leader is on the side with 2. What happens?
+    choices:
+      - The side with 3 elects a new leader and keeps committing; the old leader can't reach a majority and commits nothing
+      - Both sides keep committing
+      - Neither side can commit
+      - The side with 2 wins because it has the leader
+    answer: 0
+    explanation: |
+      When the network heals, the old leader sees the higher term and steps down.
+
+  - id: old-leader
+    type: single
+    difficulty: apply
+    source: log-replication
+    prompt: How does a Raft leader that was cut off learn it's no longer leader?
+    choices:
+      - It sees a message with a higher term and steps down
+      - Its lease clock tells it
+      - An admin restarts it
+      - It never learns
+    answer: 0
+    explanation: |
+      Every message carries the sender's term.
+
+  - id: fencing-output
+    type: single
+    difficulty: apply
+    source: fencing-tokens
+    prompt: 'Node A gets token 33, pauses, and its lease expires. Node B gets token 34 and writes. A wakes up and writes with token 33. What should storage do?'
+    choices:
+      - Reject A's write, because a higher token, 34, was already seen
+      - Accept it, because A held the lock
+      - Accept both and merge
+      - Ask the lock service
+    answer: 0
+    explanation: |
+      A Redis `SET NX` lock alone gives no such protection.
+
+  - id: idem-claim
+    type: single
+    difficulty: apply
+    source: idempotency-keys
+    prompt: Why does the payment endpoint insert the idempotency key **before** charging?
+    code:
+      lang: java
+      text: |
+        var claim = store.tryClaim(key, hash(req));   // INSERT; fails if the key exists
+        if (claim.isExisting()) { /* replay or 409 */ }
+        PaymentResult result = payments.charge(req, key);
+        store.saveResponse(key, result);
+    choices:
+      - A unique constraint settles races; with "check, then insert", two concurrent retries could both charge
+      - Inserts are faster than selects
+      - To log the request
+      - The charge needs the database row
+    answer: 0
+    explanation: |
+      If the claim exists but has no saved response yet, return 409 "in progress".
+
+  - id: idem-body
+    type: single
+    difficulty: apply
+    source: idempotency-keys
+    prompt: A retry arrives with a known idempotency key but a different request body. What should the server do?
+    choices:
+      - Reject it with 422, because the key was used for a different request
+      - Charge the new amount
+      - Return the saved response
+      - Replace the saved request
+    answer: 0
+    explanation: |
+      The key marks retries of the same request only.
+
+  - id: consumer-dedup
+    type: single
+    difficulty: apply
+    source: idempotency
+    prompt: How do you make a message consumer idempotent?
+    choices:
+      - Store processed message IDs in the same database transaction as the business change, and skip IDs already there
+      - Acknowledge before processing
+      - Use a faster broker
+      - Process each message twice and compare
+    answer: 0
+    explanation: |
+      Storing the ID in a separate transaction leaves a window for duplicates.
+
+  - id: exactly-once-kafka
+    type: single
+    difficulty: apply
+    source: exactly-once-what-it-really-means
+    prompt: Kafka transactions give exactly-once for which flow?
+    choices:
+      - Read-process-write between Kafka topics
+      - Kafka to any database
+      - Kafka to any HTTP API
+      - Any flow that touches Kafka
+    answer: 0
+    explanation: |
+      Once a consumer writes outside Kafka, make that step idempotent yourself.
+
+  - id: stretched-cluster
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A team spreads one 3-node consensus cluster across Virginia, Frankfurt and Singapore. Writes now take hundreds of milliseconds. Why?
+    choices:
+      - Every write waits for a majority, so cross-ocean round trips become write latency
+      - Raft is slow by design
+      - The nodes are too small
+      - Elections run on every write
+    answer: 0
+    explanation: |
+      Keep a consensus cluster close together, or accept that latency.
+
+  - id: homemade-election
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A service elects a leader with a homemade "lowest live ID wins" rule over heartbeats. During a network blip, two instances both run the nightly billing job. What's the better design?
+    choices:
+      - Use a lease from etcd, ZooKeeper or a Kubernetes Lease, and fence writes with tokens
+      - Shorter heartbeats
+      - Pick the highest ID instead
+      - Run the job on every instance
+    answer: 0
+    explanation: |
+      Homemade election makes split brain easy. Use a proven tool.
+
+  - id: exactly-once-claim
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A team turned on Kafka exactly-once, but customers still get duplicate emails from the consumer. Why?'
+    choices:
+      - The guarantee stops at Kafka's boundary; the email call isn't idempotent, so a retry after a crash sends again
+      - Kafka's exactly-once is broken
+      - The topic has too many partitions
+      - Emails can't be sent from Kafka consumers
+    answer: 0
+    explanation: |
+      Assume at-least-once delivery and make every consumer idempotent.
+
+  - id: interview-raft
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How does Raft elect a leader?" Which answer is strongest?'
+    choices:
+      - Followers expect heartbeats; one that times out becomes a candidate, bumps the term, votes for itself and asks for votes; nodes vote once per term for up-to-date logs; a majority wins, and random timeouts make split votes rare
+      - The node with the most CPU becomes leader
+      - An admin picks the leader
+      - The oldest node is always leader
+    answer: 0
+    explanation: |
+      The strong answer covers timeout, term, vote rules and majority.
+
+  - id: interview-exactly-once
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Is exactly-once delivery possible?" Which answer is strongest?'
+    choices:
+      - Not over an unreliable network, since a missing ack could mean a lost message or a lost reply; systems give at-least-once delivery plus idempotent processing, which gives exactly-once effects
+      - Yes, with TCP
+      - Yes, with Kafka, end to end
+      - No, so duplicates must be accepted
+    answer: 0
+    explanation: |
+      The strong answer explains why, then says what you can get.
+
+  - id: interview-fencing
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is a fencing token, and why is it needed?" Which answer is strongest?'
+    choices:
+      - A number that grows with each lock grant; storage rejects writes with older tokens; needed because a holder can pause, like in GC, wake after its lease expired, and overwrite the new holder's data
+      - A password for the lock service
+      - A token that makes locks faster
+      - A way to renew leases automatically
+    answer: 0
+    explanation: |
+      The strong answer covers what it is, who checks it and the failure it prevents.
+
+  - id: interview-idempotent-payment
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you make a payment endpoint idempotent?" Which answer is strongest?'
+    choices:
+      - The client sends one key per logical payment and reuses it on retries; I insert the key under a unique constraint before charging; on conflict I return the saved response or "in progress", and reject a different body with the same key
+      - Check whether the payment exists, then insert it
+      - Ask the client not to retry
+      - Use a distributed lock around the whole request
+    answer: 0
+    explanation: |
+      "Check, then insert" has a race between concurrent retries.
