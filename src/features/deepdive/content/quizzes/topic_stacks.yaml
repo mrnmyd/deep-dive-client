@@ -1,0 +1,444 @@
+topic: topic_stacks
+status: draft
+questions:
+  - id: lifo
+    type: single
+    difficulty: recall
+    source: the-basics
+    prompt: You push 1, 2 and 3 onto a stack, then pop once. What do you get?
+    choices:
+      - '3'
+      - '1'
+      - '2'
+      - All three, in order
+    answer: 0
+    explanation: |
+      A stack is last in, first out. Push, pop and peek are all O(1).
+
+  - id: arraydeque
+    type: single
+    difficulty: recall
+    source: the-basics
+    prompt: Which Java class should you use as a stack?
+    choices:
+      - '`ArrayDeque`, through the `Deque` interface'
+      - '`java.util.Stack`'
+      - '`LinkedList`, through the `List` interface'
+      - '`Vector`'
+    answer: 0
+    explanation: |
+      `Stack` extends `Vector`, locks on every call and exposes index-based methods that break the stack
+      idea.
+
+  - id: postfix-fill
+    type: fill
+    difficulty: recall
+    source: postfix-reverse-polish-notation
+    prompt: Notation where the operator comes after its values, like `3 4 +`, is called ____.
+    accept: ['postfix', 'reverse polish notation', 'RPN']
+    explanation: |
+      A stack evaluates postfix in one pass, with no brackets or precedence rules.
+
+  - id: shunting-yard
+    type: single
+    difficulty: recall
+    source: infix-with-precedence
+    prompt: What does the shunting-yard algorithm do?
+    choices:
+      - Converts infix to postfix, respecting precedence
+      - Sorts a stack
+      - Finds the next greater element
+      - Balances brackets
+    answer: 0
+    explanation: |
+      The other common approach uses two stacks, one for numbers and one for operators.
+
+  - id: monotonic-meaning
+    type: single
+    difficulty: recall
+    source: monotonic-stack
+    prompt: What is a **monotonic stack**?
+    choices:
+      - A stack that keeps its items in increasing or decreasing order, popping when a new item breaks the order
+      - A stack that only holds equal values
+      - A stack with a fixed size
+      - A stack sorted after every push
+    answer: 0
+    explanation: |
+      Each popped item has just found its answer, like its next greater element.
+
+  - id: stack-overflow
+    type: single
+    difficulty: recall
+    source: recursion-uses-a-stack
+    prompt: What causes a `StackOverflowError` in Java?
+    choices:
+      - Recursion so deep that the call stack runs out of space for frames
+      - Pushing too many items onto an `ArrayDeque`
+      - A full heap
+      - Too many threads
+    answer: 0
+    explanation: |
+      Each call adds a frame. Replacing recursion with your own stack avoids the limit.
+
+  - id: words-peek
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What does `peek()` do on a stack?
+    choices:
+      - Returns the top item without removing it
+      - Removes and returns the top item
+      - Returns the bottom item
+      - Returns the size
+    answer: 0
+    explanation: |
+      `pop()` removes it. On an empty `ArrayDeque`, `peek()` returns `null` and `pop()` throws.
+
+  - id: brackets
+    type: single
+    difficulty: apply
+    source: balanced-brackets
+    prompt: Why does this bracket checker push the **closing** bracket it expects?
+    code:
+      lang: java
+      text: |
+        case '(' -> stack.push(')');
+        case '[' -> stack.push(']');
+        case '{' -> stack.push('}');
+        default -> {
+            if (stack.isEmpty() || stack.pop() != c) return false;
+        }
+    choices:
+      - So checking a closing bracket is one comparison with the top
+      - Because opening brackets can't be stored in a `Deque`
+      - To use less memory
+      - So the stack stays sorted
+    answer: 0
+    explanation: |
+      The `isEmpty()` check handles input like `")("`, and the final `stack.isEmpty()` catches unclosed
+      brackets.
+
+  - id: brackets-cases
+    type: multi
+    difficulty: apply
+    source: balanced-brackets
+    prompt: Which inputs should a correct bracket checker reject? Select all that apply.
+    choices:
+      - '`"(]"`'
+      - '`")("`'
+      - '`"(("`'
+      - '`"([]{})"`'
+    answer: [0, 1, 2]
+    explanation: |
+      Wrong type, closing before opening, and left open. The last one is balanced.
+
+  - id: rpn-output
+    type: output
+    difficulty: apply
+    source: postfix-reverse-polish-notation
+    prompt: This RPN evaluator has a bug in `-`. What does it print for `10 3 -`?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+
+        public class Rpn {
+            static int evalRPN(String[] tokens) {
+                Deque<Integer> stack = new ArrayDeque<>();
+                for (String t : tokens) {
+                    switch (t) {
+                        case "+" -> stack.push(stack.pop() + stack.pop());
+                        case "-" -> stack.push(stack.pop() - stack.pop());
+                        default -> stack.push(Integer.parseInt(t));
+                    }
+                }
+                return stack.pop();
+            }
+
+            public static void main(String[] args) {
+                System.out.println(evalRPN(new String[] {"10", "3", "-"}));
+            }
+        }
+    choices:
+      - '-7'
+      - '7'
+      - '13'
+      - '-13'
+    answer: 0
+    explanation: |
+      The first pop is the right-hand value, 3, so this computes 3 - 10. Pop `b` first, then `a`, and
+      push `a - b`.
+
+  - id: rpn-eval
+    type: single
+    difficulty: apply
+    source: postfix-reverse-polish-notation
+    prompt: What is the value of the postfix expression `3 4 + 2 *`?
+    choices:
+      - '14'
+      - '11'
+      - '10'
+      - '24'
+    answer: 0
+    explanation: |
+      `3 4 +` gives 7, then `7 2 *` gives 14. In infix, that's `(3 + 4) * 2`.
+
+  - id: next-greater-output
+    type: output
+    difficulty: apply
+    source: monotonic-stack
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+
+        public class NextGreater {
+            static int[] nextGreater(int[] nums) {
+                int[] result = new int[nums.length];
+                Arrays.fill(result, -1);
+                Deque<Integer> stack = new ArrayDeque<>();
+                for (int i = 0; i < nums.length; i++) {
+                    while (!stack.isEmpty() && nums[stack.peek()] < nums[i]) {
+                        result[stack.pop()] = nums[i];
+                    }
+                    stack.push(i);
+                }
+                return result;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(Arrays.toString(nextGreater(new int[] {4, 5, 2, 25})));
+            }
+        }
+    choices:
+      - '[5, 25, 25, -1]'
+      - '[5, 25, 25, 25]'
+      - '[5, -1, 25, -1]'
+      - '[25, 25, 25, -1]'
+    answer: 0
+    explanation: |
+      5 is pushed above nothing bigger until 25 arrives, which pops both 2 and 5. The last item has
+      no greater value and keeps -1.
+
+  - id: calculator-brackets
+    type: single
+    difficulty: apply
+    source: expression-evaluation
+    prompt: A calculator supports only `+`, `-` and brackets, like `1 - (2 + 3)`. What do you push when you see `(`?
+    choices:
+      - The running result and the sign before the bracket, then start a new result inside
+      - Every number seen so far
+      - Only the `(` character
+      - Nothing; brackets can be ignored with only `+` and `-`
+    answer: 0
+    explanation: |
+      At `)`, pop the sign and the outer result and combine them. Ignoring brackets would give 6
+      instead of -4.
+
+  - id: monotonic-order
+    type: single
+    difficulty: apply
+    source: the-same-pattern-solves
+    prompt: '"Daily temperatures": for each day, how many days until a warmer one? Which stack order fits?'
+    choices:
+      - A decreasing stack of indexes; a warmer day pops cooler days and the index gap is the answer
+      - An increasing stack of values
+      - A min-stack
+      - Two stacks forming a queue
+    answer: 0
+    explanation: |
+      Store indexes, not values, when the answer is a distance or width.
+
+  - id: indexes
+    type: single
+    difficulty: apply
+    source: the-same-pattern-solves
+    prompt: For "largest rectangle in histogram", why push indexes instead of heights?
+    choices:
+      - The width of a rectangle comes from the distance between indexes; you can still read heights through them
+      - Indexes are smaller than heights
+      - Heights can't be stored in a `Deque`
+      - It makes the stack decreasing
+    answer: 0
+    explanation: |
+      Pushing values loses the position information you need for widths and distances.
+
+  - id: min-output
+    type: output
+    difficulty: apply
+    source: min-stack
+    prompt: Push 5, 2, 7, 1 onto this min-stack. What does the program print?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+
+        public class Min {
+            record Entry(int val, int min) {}
+            static final Deque<Entry> stack = new ArrayDeque<>();
+
+            static void push(int val) {
+                int min = stack.isEmpty() ? val : Math.min(val, stack.peek().min());
+                stack.push(new Entry(val, min));
+            }
+
+            public static void main(String[] args) {
+                push(5); push(2); push(7); push(1);
+                StringBuilder out = new StringBuilder();
+                out.append(stack.peek().min());
+                stack.pop();
+                out.append(" ").append(stack.peek().min());
+                stack.pop(); stack.pop();
+                out.append(" ").append(stack.peek().min());
+                System.out.println(out);
+            }
+        }
+    choices:
+      - 1 2 5
+      - 1 1 5
+      - 1 2 2
+      - 1 7 5
+    answer: 0
+    explanation: |
+      Each entry remembers the minimum below it, so popping restores the old minimum automatically.
+
+  - id: iterative-dfs
+    type: single
+    difficulty: apply
+    source: recursion-uses-a-stack
+    prompt: In iterative pre-order DFS, why push the right child before the left?
+    code:
+      lang: java
+      text: |
+        if (node.right != null) stack.push(node.right);
+        if (node.left != null) stack.push(node.left);
+    choices:
+      - So the left child is on top and is visited first, matching pre-order
+      - Because right children are more important
+      - To keep the stack sorted
+      - It makes no difference
+    answer: 0
+    explanation: |
+      A stack reverses order, so you push in the reverse of the order you want to visit.
+
+  - id: two-stack-queue
+    type: order
+    difficulty: apply
+    source: queue-with-two-stacks
+    prompt: Put the steps of dequeuing from a queue built with two stacks in order.
+    choices:
+      - Check whether the `out` stack is empty
+      - If it is, move every item from `in` to `out`, which reverses their order
+      - Pop from `out`, which is now the oldest item
+    explanation: |
+      Each item moves at most once, so every operation is amortised O(1).
+
+  - id: why-on
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is a monotonic stack O(n) when it has a nested loop?" Which answer is strongest?'
+    choices:
+      - Each index is pushed once and popped at most once, so the inner loop does at most n pops in total across the whole run
+      - The inner loop runs only once
+      - Because the stack is small
+      - It's actually O(n²) in the worst case
+    answer: 0
+    explanation: |
+      Counting total operations, not operations per iteration, gives the amortised bound.
+
+  - id: integer-eq-output
+    type: output
+    difficulty: analyse
+    source: common-mistakes
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        public class Eq {
+            public static void main(String[] args) {
+                Integer a = 127, b = 127, c = 1000, d = 1000;
+                System.out.println((a == b) + " " + (c == d) + " " + c.equals(d));
+            }
+        }
+    choices:
+      - true false true
+      - true true true
+      - false false true
+      - true false false
+    answer: 0
+    explanation: |
+      `==` on `Integer` compares references. Values from -128 to 127 are cached, so small numbers seem
+      to work. Comparing values popped from a `Deque<Integer>` with `==` is a real bug.
+
+  - id: leftover
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A next-greater solution leaves `result` as zeros for some elements. What was forgotten?
+    choices:
+      - Items left on the stack after the loop have no greater element and need a default, like -1
+      - The stack must be sorted at the end
+      - The loop should run twice
+      - The array should be reversed first
+    answer: 0
+    explanation: |
+      Filling `result` with -1 at the start handles this neatly.
+
+  - id: java-stack-class
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A reviewer flags `Stack<Integer> s = new Stack<>()` in a hot loop. Why?
+    choices:
+      - '`Stack` is synchronised, so every call pays for locking; `ArrayDeque` is faster and recommended'
+      - '`Stack` can''t hold integers'
+      - '`Stack` is LIFO, which is wrong for loops'
+      - '`Stack` has no `pop` method'
+    answer: 0
+    explanation: |
+      Use `Deque<Integer> s = new ArrayDeque<>()` with `push`, `pop` and `peek`.
+
+  - id: interview-min-stack
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How would you design a stack with O(1) `getMin`?" Which answer is strongest?'
+    choices:
+      - Each entry stores its value and the minimum at push time, the smaller of the new value and the minimum below; `getMin` reads the top, and popping restores the old minimum
+      - Scan the stack for the minimum on each `getMin`
+      - Keep a single `min` variable and update it on push
+      - Sort the stack after each push
+    answer: 0
+    explanation: |
+      A single variable fails on pop: you can't know the previous minimum without storing it.
+
+  - id: interview-rain
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you solve trapping rain water with a stack?" Which answer is strongest?'
+    choices:
+      - Keep indexes with decreasing heights; a taller bar pops the valley floor, the new top is the left wall and the current bar the right wall; water is the smaller wall minus the floor, times the distance between walls
+      - Sort the heights and sum the differences
+      - Use a min-stack of heights
+      - Count bars lower than the average height
+    answer: 0
+    explanation: |
+      The strong answer explains what each pop means, which is the heart of the pattern.
+
+  - id: infix-two-stacks
+    type: single
+    difficulty: apply
+    source: infix-with-precedence
+    prompt: With two stacks, how is `3 + 4 * 2` evaluated correctly?
+    choices:
+      - Before pushing an operator, apply operators on the stack with higher or equal precedence; `*` binds first, giving 11
+      - Apply operators strictly left to right, giving 14
+      - Push all numbers first, then all operators, giving 14
+      - Apply operators right to left, giving 11 only by chance
+    answer: 0
+    explanation: |
+      Precedence rules decide when operators are applied. Brackets push and pop their own context.
