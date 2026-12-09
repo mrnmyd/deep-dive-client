@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { emptyGameState } from '@/features/deepdive/game/reducer'
 import { emptyMastery } from '@/features/deepdive/game/srs'
 import { loadBank } from '@/features/deepdive/quiz/load'
@@ -8,6 +8,19 @@ import { createQuiz, readSavedQuiz, writeSavedQuiz } from '@/features/deepdive/q
 import { useGameStore } from '@/features/deepdive/store/game.store'
 import { useShortcutStore } from '@/stores/shortcuts.store'
 import { QuizPage } from './QuizPage'
+
+// Every topic has a bank now, so pretend topic_jvm doesn't, to test the empty state.
+vi.mock('@/features/deepdive/quiz/banks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/deepdive/quiz/banks')>()
+  const missing = (topicId: string) => topicId === 'topic_jvm'
+  return {
+    ...actual,
+    hasBank: (topicId: string) => !missing(topicId) && actual.hasBank(topicId),
+    bankTopicIds: () => actual.bankTopicIds().filter((topicId) => !missing(topicId)),
+    loadBankText: (topicId: string) =>
+      missing(topicId) ? Promise.resolve(null) : actual.loadBankText(topicId),
+  }
+})
 
 const TOPIC = 'topic_caching'
 // Loading and parsing a bank can be slow when the whole suite runs in parallel.

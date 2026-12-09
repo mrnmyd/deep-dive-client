@@ -7,6 +7,19 @@ import { emptyMastery } from '@/features/deepdive/game/srs'
 import { useGameStore } from '@/features/deepdive/store/game.store'
 import { TopicView } from './TopicView'
 
+// Every topic has a bank now, so pretend topic_jvm doesn't, to test the empty state.
+vi.mock('@/features/deepdive/quiz/banks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/deepdive/quiz/banks')>()
+  const missing = (topicId: string) => topicId === 'topic_jvm'
+  return {
+    ...actual,
+    hasBank: (topicId: string) => !missing(topicId) && actual.hasBank(topicId),
+    bankTopicIds: () => actual.bankTopicIds().filter((topicId) => !missing(topicId)),
+    loadBankText: (topicId: string) =>
+      missing(topicId) ? Promise.resolve(null) : actual.loadBankText(topicId),
+  }
+})
+
 const TOPIC = 'topic_caching'
 
 const renderTopic = (topicId = TOPIC) =>
