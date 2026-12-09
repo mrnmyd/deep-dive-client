@@ -1,0 +1,361 @@
+topic: topic_kubernetes
+status: draft
+questions:
+  - id: reconciliation
+    type: fill
+    difficulty: recall
+    source: how-a-cluster-works
+    prompt: The loop that compares the wanted state with the real state and fixes the difference is called ____.
+    accept: ['reconciliation', 'reconciling']
+    explanation: |
+      Controllers run this loop all the time. It is the main idea of Kubernetes.
+
+  - id: etcd
+    type: single
+    difficulty: recall
+    source: how-a-cluster-works
+    prompt: Which control plane part stores the whole cluster state?
+    choices:
+      - etcd
+      - The scheduler
+      - The kubelet
+      - The CNI plugin
+    answer: 0
+    explanation: |
+      Every read and change goes through the API server, which stores state in etcd.
+
+  - id: pod-meaning
+    type: single
+    difficulty: recall
+    source: main-objects
+    prompt: What is a **pod**?
+    choices:
+      - The smallest unit; one or more containers that share network and storage on one node
+      - A group of nodes
+      - A Docker image
+      - A load balancer
+    answer: 0
+    explanation: |
+      You almost never create pods directly. A bare pod isn't replaced when it dies; use a Deployment.
+
+  - id: probe-types
+    type: single
+    difficulty: recall
+    source: probes
+    prompt: What happens when a **readiness** probe fails?
+    choices:
+      - The pod is removed from the Service and gets no traffic, but isn't restarted
+      - The container is restarted
+      - The pod is deleted
+      - The node is drained
+    answer: 0
+    explanation: |
+      A failing liveness probe restarts the container. A startup probe holds off liveness until the app
+      has started.
+
+  - id: service-types
+    type: single
+    difficulty: recall
+    source: services
+    prompt: Which Service type is the default and is reachable only inside the cluster?
+    choices:
+      - ClusterIP
+      - NodePort
+      - LoadBalancer
+      - Headless
+    answer: 0
+    explanation: |
+      LoadBalancer creates a cloud load balancer. Headless returns each pod's IP and is used with
+      StatefulSets.
+
+  - id: secrets-base64
+    type: single
+    difficulty: recall
+    source: configmaps-and-secrets
+    prompt: How are Kubernetes Secrets stored by default?
+    choices:
+      - Base64-encoded, which is not encryption
+      - Encrypted with AES-256
+      - Hashed with bcrypt
+      - In a separate secure database
+    answer: 0
+    explanation: |
+      Turn on encryption at rest for etcd and limit who can read Secrets with RBAC. Many teams keep the
+      real values in Vault or AWS Secrets Manager.
+
+  - id: max-unavailable
+    type: single
+    difficulty: apply
+    source: rolling-updates
+    prompt: What does this rollout setting guarantee during an update of a 3-replica Deployment?
+    code:
+      lang: yaml
+      text: |
+        strategy:
+          rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+    choices:
+      - A new pod must be ready before an old one is removed, so ready pods never drop below three
+      - All three pods are replaced at once
+      - Only one pod runs during the update
+      - The update pauses until someone approves it
+    answer: 0
+    explanation: |
+      `maxSurge: 1` allows one extra pod. Together with a correct readiness probe, this gives a
+      zero-downtime rollout.
+
+  - id: rollback
+    type: single
+    difficulty: apply
+    source: rolling-updates
+    prompt: A new image version is causing errors. What is the fastest way back?
+    choices:
+      - '`kubectl rollout undo deployment/orders`'
+      - Delete the Deployment and recreate it
+      - Edit each pod by hand
+      - Restart all nodes
+    answer: 0
+    explanation: |
+      The Deployment keeps the old ReplicaSet, so it can switch back quickly.
+
+  - id: oomkilled
+    type: single
+    difficulty: apply
+    source: resources
+    prompt: A pod shows `OOMKilled`. What happened?
+    choices:
+      - The container used more memory than its memory limit and was killed
+      - It used more CPU than its CPU limit
+      - Its readiness probe failed
+      - The image couldn't be pulled
+    answer: 0
+    explanation: |
+      Going over the CPU limit only slows the container (throttling). Going over the memory limit kills
+      it.
+
+  - id: no-cpu-limit
+    type: single
+    difficulty: apply
+    source: resources
+    prompt: Why do many teams set a CPU request but no CPU limit?
+    choices:
+      - Throttling at the limit can add latency even when the node has spare CPU; the request still gives a fair share
+      - CPU limits aren't supported
+      - Without a limit, pods get unlimited memory
+      - The scheduler ignores CPU requests when a limit is set
+    answer: 0
+    explanation: |
+      Memory is different: set the memory limit equal to the request, so memory use stays predictable.
+
+  - id: liveness-db
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: 'The liveness probe checks the database connection. The database has a 2-minute outage. What happens?'
+    choices:
+      - Every pod fails liveness and is restarted, making the outage worse
+      - Nothing; liveness ignores dependencies
+      - Pods are only removed from the Service
+      - Kubernetes switches to another database
+    answer: 0
+    explanation: |
+      Liveness should only check that the process itself isn't stuck. Readiness can check key
+      dependencies.
+
+  - id: call-service
+    type: single
+    difficulty: apply
+    source: services
+    prompt: A pod in namespace `shop` wants to call the `orders` Service in the same namespace. What address does it use?
+    choices:
+      - '`http://orders`, or `orders.shop.svc.cluster.local` from any namespace'
+      - The current IP of one of the orders pods
+      - '`http://localhost:8080`'
+      - The node's public IP
+    answer: 0
+    explanation: |
+      Pod IPs change on every restart. The Service gives a stable name, and only ready pods get traffic.
+
+  - id: gateway-api
+    type: single
+    difficulty: apply
+    source: getting-traffic-in-ingress-and-gateway-api
+    prompt: You're setting up HTTP routing into a new cluster. What is the recommended choice?
+    choices:
+      - The Gateway API with a maintained implementation
+      - The community ingress-nginx controller
+      - A NodePort per service, shared with clients
+      - A Headless Service
+    answer: 0
+    explanation: |
+      The community ingress-nginx controller was scheduled for retirement in March 2026. The Gateway API
+      is the newer standard, with clear roles for platform and app teams.
+
+  - id: statefulset
+    type: single
+    difficulty: apply
+    source: storage-and-stateful-apps
+    prompt: What does a StatefulSet give each pod that a Deployment doesn't?
+    choices:
+      - A stable name like `db-0` and its own PersistentVolumeClaim that stays across restarts
+      - More CPU
+      - A public IP address
+      - Faster startup
+    answer: 0
+    explanation: |
+      For databases, prefer a managed service. If one must run in the cluster, use an operator like
+      CloudNativePG.
+
+  - id: hpa-requests
+    type: single
+    difficulty: apply
+    source: scaling
+    prompt: The Horizontal Pod Autoscaler never scales up, though pods look busy. The CPU requests are set very high. Why?
+    choices:
+      - HPA measures usage as a percentage of the request, so a huge request keeps the percentage low
+      - HPA only works with memory
+      - HPA needs a CPU limit
+      - HPA only scales nodes
+    answer: 0
+    explanation: |
+      Correct requests matter for both scheduling and autoscaling.
+
+  - id: keda
+    type: single
+    difficulty: apply
+    source: scaling
+    prompt: Workers should scale with the length of a queue, not CPU. Which tool fits?
+    choices:
+      - KEDA
+      - The Vertical Pod Autoscaler
+      - The Cluster Autoscaler
+      - A PodDisruptionBudget
+    answer: 0
+    explanation: |
+      KEDA scales pods from event sources like queue length. Cluster Autoscaler and Karpenter add nodes
+      when pods don't fit.
+
+  - id: availability-steps
+    type: multi
+    difficulty: apply
+    source: staying-available
+    prompt: Which settings help a service stay available during node maintenance and deploys? Select all that apply.
+    choices:
+      - At least two replicas, spread across zones
+      - A PodDisruptionBudget
+      - Graceful shutdown on `SIGTERM`, like Spring's `server.shutdown=graceful`
+      - A single replica with a large memory limit
+    answer: [0, 1, 2]
+    explanation: |
+      One replica means every deploy or node problem is an outage.
+
+  - id: debug-order
+    type: order
+    difficulty: apply
+    source: debugging
+    prompt: A pod isn't healthy. Put the usual debugging commands in order.
+    choices:
+      - '`kubectl get pods` to see the status'
+      - '`kubectl describe pod` to read the events'
+      - '`kubectl logs --previous` for the crashed container''s logs'
+      - '`kubectl get events --sort-by=.lastTimestamp` for the wider picture'
+    explanation: |
+      The status tells you what kind of problem it is; the events and logs tell you why.
+
+  - id: pending
+    type: single
+    difficulty: analyse
+    source: debugging
+    prompt: 'A new pod stays `Pending` for ten minutes. What is the most likely cause?'
+    choices:
+      - No node has enough free CPU or memory for its requests
+      - The app crashes at start
+      - The image tag is wrong
+      - The readiness probe fails
+    answer: 0
+    explanation: |
+      A crash at start shows as `CrashLoopBackOff`, a wrong image as `ImagePullBackOff`, and a failing
+      readiness probe as running but not ready.
+
+  - id: no-pdb
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: During a node upgrade, all three pods of a service were evicted at once, causing a short outage. What was missing?
+    choices:
+      - A PodDisruptionBudget limiting how many pods can be stopped at once
+      - A bigger CPU limit
+      - A liveness probe
+      - A ConfigMap
+    answer: 0
+    explanation: |
+      Spreading replicas across nodes and zones also helps.
+
+  - id: no-requests
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Pods without resource requests keep getting killed and slowed on busy nodes. Why?
+    choices:
+      - The scheduler packs too many pods on one node, so they fight for resources and get evicted under pressure
+      - Pods without requests get no CPU at all
+      - Requests are only for logging
+      - Kubernetes kills pods without requests on purpose every hour
+    answer: 0
+    explanation: |
+      Requests are reservations. Without them, the scheduler has no idea how much a pod needs.
+
+  - id: interview-zero-downtime
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you get a zero-downtime deployment?" Which answer is strongest?'
+    choices:
+      - A rolling update with `maxUnavailable` zero, a correct readiness probe so traffic only reaches ready pods, graceful shutdown of old pods, and a canary step for risky changes
+      - Deploy at night when traffic is low
+      - Delete all pods and recreate them quickly
+      - Increase replicas to 100 during deploys
+    answer: 0
+    explanation: |
+      The strong answer covers the rollout, traffic routing, shutdown and extra safety for risky changes.
+
+  - id: interview-when-not
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you not use Kubernetes?" Which answer is strongest?'
+    choices:
+      - For a small team with a few services, it can cost more than it gives, because someone must run upgrades, networking, security and monitoring; a simpler platform like Cloud Run or ECS may be enough
+      - Never; Kubernetes is always the right choice
+      - Only when using Windows
+      - When the app is written in Java
+    answer: 0
+    explanation: |
+      Kubernetes pays off when there are many services and teams.
+
+  - id: interview-deployment-rs
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between a Deployment and a ReplicaSet?" Which answer is strongest?'
+    choices:
+      - A ReplicaSet keeps N identical pods running; a Deployment manages ReplicaSets over time, creating a new one on each change, moving pods step by step, and keeping the old one for rollback
+      - They are the same object with two names
+      - A ReplicaSet is for stateful apps; a Deployment is for stateless ones
+      - A Deployment runs on one node; a ReplicaSet runs on many
+    answer: 0
+    explanation: |
+      The strong answer explains how they work together during a rollout.
+
+  - id: words-throttling
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is **throttling** in Kubernetes?
+    choices:
+      - Slowing a container down because it hit its CPU limit
+      - Killing a container that used too much memory
+      - Limiting how many pods can be stopped at once
+      - Reducing the number of replicas
+    answer: 0
+    explanation: |
+      OOMKilled is the memory version, and it kills instead of slowing.
