@@ -1,0 +1,354 @@
+topic: topic_networking_deep
+status: draft
+questions:
+  - id: rtt-def
+    type: single
+    difficulty: recall
+    source: round-trips-are-the-real-cost
+    prompt: About how long is a round trip across an ocean?
+    choices:
+      - About 100–250 ms
+      - About 1 ms
+      - About 10 ms
+      - About 2 seconds
+    answer: 0
+    explanation: |
+      Within one region it's about 1 ms.
+
+  - id: initial-window
+    type: single
+    difficulty: recall
+    source: slow-start-and-congestion-control
+    prompt: What is Linux's initial TCP congestion window?
+    choices:
+      - 10 packets, about 14 KB
+      - 1 packet
+      - 64 KB
+      - Unlimited
+    answer: 0
+    explanation: |
+      In slow start it doubles every round trip until a loss or a limit.
+
+  - id: tls13-rtt
+    type: single
+    difficulty: recall
+    source: tls-13
+    prompt: How many round trips does a full TLS 1.3 handshake take?
+    choices:
+      - One
+      - Two
+      - Three
+      - Zero
+    answer: 0
+    explanation: |
+      TLS 1.2 needed two. The client sends its key share in the first message.
+
+  - id: forward-secrecy
+    type: single
+    difficulty: recall
+    source: tls-13
+    prompt: What does **forward secrecy** protect against?
+    choices:
+      - Someone who steals the server's private key later decrypting old recorded sessions
+      - Replay of early data
+      - Expired certificates
+      - DNS spoofing
+    answer: 0
+    explanation: |
+      Each session uses fresh ECDHE keys. TLS 1.3 requires it.
+
+  - id: quic-transport
+    type: single
+    difficulty: recall
+    source: http3-and-quic
+    prompt: What does HTTP/3 run on?
+    choices:
+      - QUIC, over UDP, with TLS 1.3 built in
+      - TCP with TLS 1.3
+      - Raw IP
+      - SCTP
+    answer: 0
+    explanation: |
+      QUIC handles reliability, streams and congestion control in user space.
+
+  - id: as-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: The protocol that networks on the internet use to share routes with each other is called ____.
+    accept: ['BGP', 'Border Gateway Protocol']
+    explanation: |
+      Each autonomous system announces the IP prefixes it can reach.
+
+  - id: rpki
+    type: single
+    difficulty: recall
+    source: when-bgp-goes-wrong
+    prompt: What does **RPKI** do?
+    choices:
+      - Signs which networks may announce which IP ranges, so checking networks drop bad announcements
+      - Encrypts BGP traffic
+      - Speeds up route selection
+      - Replaces DNS
+    answer: 0
+    explanation: |
+      Adoption is growing but not complete.
+
+  - id: cold-request
+    type: order
+    difficulty: apply
+    source: round-trips-are-the-real-cost
+    prompt: Put the steps of a cold HTTPS request (TLS 1.3 over TCP) in order.
+    choices:
+      - DNS lookup
+      - TCP handshake
+      - TLS handshake
+      - HTTP request and response
+    explanation: |
+      Across an ocean, about 4 RTTs can be close to a second. A reused connection needs only the last
+      step.
+
+  - id: slow-start-math
+    type: single
+    difficulty: apply
+    source: slow-start-and-congestion-control
+    prompt: Starting from about 14 KB and doubling each round trip, about how much can TCP send in the third round trip of a fresh connection?
+    choices:
+      - About 56 KB
+      - About 14 KB
+      - About 28 KB
+      - About 1 MB
+    answer: 0
+    explanation: |
+      14, then 28, then 56 KB. Most small responses finish before TCP reaches full speed.
+
+  - id: bbr
+    type: single
+    difficulty: apply
+    source: slow-start-and-congestion-control
+    prompt: How is BBR different from CUBIC?
+    choices:
+      - BBR estimates bandwidth and delay instead of waiting for loss, which often helps on long or lossy links
+      - BBR is a TLS cipher
+      - BBR disables slow start
+      - CUBIC is newer than BBR
+    answer: 0
+    explanation: |
+      CUBIC is the Linux default.
+
+  - id: http2-hol
+    type: single
+    difficulty: apply
+    source: http2
+    prompt: An HTTP/2 connection carries 20 streams. One TCP packet is lost. What happens?
+    choices:
+      - All 20 streams stall until it's retransmitted, because TCP delivers bytes in order
+      - Only the stream that owned the packet stalls
+      - The connection closes
+      - Nothing; HTTP/2 ignores loss
+    answer: 0
+    explanation: |
+      This is TCP head-of-line blocking. QUIC fixes it.
+
+  - id: quic-wins
+    type: multi
+    difficulty: apply
+    source: http3-and-quic
+    prompt: What does QUIC improve over TCP + TLS? Select all that apply.
+    choices:
+      - One combined handshake, or 0 RTT on resume
+      - A lost packet stalls only its own stream
+      - A connection survives an IP change, using a connection ID
+      - It uses less CPU than kernel TCP
+    answer: [0, 1, 2]
+    explanation: |
+      QUIC uses more CPU, because it runs in user space.
+
+  - id: zero-rtt-safe
+    type: single
+    difficulty: apply
+    source: 0-rtt-resumption
+    prompt: Which request is safe to accept as 0-RTT early data?
+    choices:
+      - '`GET /products/42`'
+      - '`POST /payments`'
+      - '`DELETE /account`'
+      - '`POST /orders`'
+    answer: 0
+    explanation: |
+      Early data can be captured and replayed. Accept it only for idempotent requests.
+
+  - id: cert-lifetime
+    type: single
+    difficulty: apply
+    source: certificates-in-practice
+    prompt: Public certificate lifetimes are falling to 47 days by 2029. What should teams do?
+    choices:
+      - Automate renewal with ACME and alert on expiry
+      - Renew by hand more often
+      - Use self-signed certificates
+      - Turn off TLS on internal services
+    answer: 0
+    explanation: |
+      Expired certificates are a common cause of outages.
+
+  - id: ct-logs
+    type: single
+    difficulty: apply
+    source: certificates-in-practice
+    prompt: How can a company find out that a CA issued a certificate for its domain that it never asked for?
+    choices:
+      - Watch the public Certificate Transparency logs, where CAs must publish every certificate
+      - Check its own web server's certificate
+      - Ask the browser vendors
+      - It can't find out
+    answer: 0
+    explanation: |
+      Browsers require certificates to appear in CT logs.
+
+  - id: dns-failover
+    type: single
+    difficulty: apply
+    source: dns-in-more-depth
+    prompt: Why is DNS alone a slow way to fail over?
+    choices:
+      - Clients and resolvers cache records, often longer than the TTL
+      - DNS can't hold more than one IP
+      - DNSSEC blocks changes
+      - DNS only updates once a day
+    answer: 0
+    explanation: |
+      Use load balancer health checks or anycast for fast failover.
+
+  - id: anycast
+    type: single
+    difficulty: apply
+    source: anycast
+    prompt: How does anycast send users to a nearby site?
+    choices:
+      - Many sites announce the same IP prefix, and BGP routes each user to the nearest in network terms
+      - DNS returns a different IP per user
+      - The client pings every site
+      - A load balancer redirects each request
+    answer: 0
+    explanation: |
+      It also spreads DDoS traffic across sites. Public DNS resolvers and CDNs use it.
+
+  - id: shared-client
+    type: single
+    difficulty: apply
+    source: what-this-means-for-your-services
+    prompt: Why create one shared `HttpClient` instead of one per request?
+    code:
+      lang: java
+      text: |
+        HttpClient client = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_2)
+            .connectTimeout(Duration.ofSeconds(3))
+            .build();
+    choices:
+      - The shared client pools and reuses connections, skipping TCP and TLS handshakes and slow start
+      - '`HttpClient` can only be created once per JVM'
+      - Per-request clients ignore timeouts
+      - It uses less code
+    answer: 0
+    explanation: |
+      Also set a per-request timeout with `HttpRequest.newBuilder().timeout(...)`.
+
+  - id: no-timeouts
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A partner API starts hanging. Within minutes, all of a service's request threads are stuck and it stops responding. What was missing?
+    choices:
+      - Connect and read timeouts on the outgoing calls
+      - HTTP/3
+      - A bigger thread pool
+      - DNSSEC
+    answer: 0
+    explanation: |
+      Default timeouts can be very long or infinite. A slow network shouldn't hang your threads.
+
+  - id: zero-rtt-payment
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: An edge proxy accepts 0-RTT for all requests to save latency. A customer is charged twice. How?
+    choices:
+      - An attacker or the network replayed the early data, and a non-idempotent payment request ran twice
+      - TLS 1.3 sends every request twice
+      - The certificate expired
+      - QUIC retransmitted the request
+    answer: 0
+    explanation: |
+      Allow 0-RTT only for safe, idempotent requests.
+
+  - id: http3-internal
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Would you use HTTP/3 between your own backend services?" Which answer is strongest?'
+    choices:
+      - Usually not; in a data centre round trips are short and loss is rare, so QUIC gains little, it costs more CPU, and tools are more mature for HTTP/2; I'd use HTTP/3 at the edge and HTTP/2 or gRPC inside
+      - Yes, always; HTTP/3 is newer
+      - No, because HTTP/3 has no encryption
+      - Only for databases
+    answer: 0
+    explanation: |
+      The strong answer weighs the benefit against the cost for this setting.
+
+  - id: interview-first-request
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is the first request to a server slower than the rest?" Which answer is strongest?'
+    choices:
+      - A cold request may need DNS, TCP and TLS before HTTP, several round trips; then slow start limits early data; later requests reuse the connection and a bigger window, which is why pools and CDNs help
+      - The server has to start up
+      - Because of JIT compilation only
+      - The first request is always bigger
+    answer: 0
+    explanation: |
+      The strong answer counts round trips and names the fixes.
+
+  - id: interview-bgp
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is BGP, and how can it cause outages?" Which answer is strongest?'
+    choices:
+      - Networks announce which IP ranges they can reach, and routers trust them; a wrong announcement pulls traffic away, as with YouTube in 2008, and a network can withdraw its own routes, as Facebook did in 2021; RPKI helps but isn't checked everywhere
+      - BGP is a DNS feature that sometimes fails
+      - BGP only matters inside one company
+      - BGP outages only affect email
+    answer: 0
+    explanation: |
+      The strong answer gives the mechanism and real examples.
+
+  - id: interview-http3
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What problem does HTTP/3 solve that HTTP/2 doesn''t?" Which answer is strongest?'
+    choices:
+      - HTTP/2 shares one TCP connection, so one lost packet stalls every stream; QUIC recovers each stream on its own, combines the handshakes into one round trip, and survives IP changes; gains are biggest on mobile and lossy networks
+      - HTTP/3 adds header compression
+      - HTTP/3 allows more than one request per connection
+      - HTTP/3 adds server push
+    answer: 0
+    explanation: |
+      HTTP/2 already multiplexes and compresses headers.
+
+  - id: udp-blocked
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: After enabling HTTP/3 only, some corporate users can't reach the site. Why?
+    choices:
+      - Their firewalls block UDP; keep HTTP/2 as a fallback and advertise HTTP/3 with `Alt-Svc` or a DNS HTTPS record
+      - Their browsers don't support TLS
+      - HTTP/3 needs IPv6
+      - Their DNS is too slow
+    answer: 0
+    explanation: |
+      Clients try HTTP/3 when advertised and fall back to HTTP/2 when it fails.
