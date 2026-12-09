@@ -1,5 +1,5 @@
 topic: topic_probabilistic_ds
-status: draft
+status: reviewed
 questions:
   - id: bloom-answers
     type: single

@@ -1,5 +1,5 @@
 topic: topic_rest_api_design
-status: draft
+status: reviewed
 questions:
   - id: idempotent-methods
     type: multi

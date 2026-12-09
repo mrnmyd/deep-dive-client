@@ -1,5 +1,5 @@
 topic: topic_disagreement_tradeoffs
-status: draft
+status: reviewed
 questions:
   - id: disagree-commit-meaning
     type: single

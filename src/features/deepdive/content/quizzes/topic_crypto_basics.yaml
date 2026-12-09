@@ -1,5 +1,5 @@
 topic: topic_crypto_basics
-status: draft
+status: reviewed
 questions:
   - id: encoding-reversible
     type: single

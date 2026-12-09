@@ -1,5 +1,5 @@
 topic: topic_jvm
-status: draft
+status: reviewed
 questions:
   - id: jvm-pipeline-order
     type: order

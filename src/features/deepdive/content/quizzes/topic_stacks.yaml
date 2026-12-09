@@ -1,5 +1,5 @@
 topic: topic_stacks
-status: draft
+status: reviewed
 questions:
   - id: lifo
     type: single

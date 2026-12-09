@@ -1,5 +1,5 @@
 topic: topic_secure_coding
-status: draft
+status: reviewed
 questions:
   - id: untrusted-inputs
     type: multi

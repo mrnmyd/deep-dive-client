@@ -1,5 +1,5 @@
 topic: topic_js_async
-status: draft
+status: reviewed
 questions:
   - id: why-async
     type: single

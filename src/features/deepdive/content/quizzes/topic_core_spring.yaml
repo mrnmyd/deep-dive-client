@@ -1,5 +1,5 @@
 topic: topic_core_spring
-status: draft
+status: reviewed
 questions:
   - id: boot-proxy-default
     type: truefalse

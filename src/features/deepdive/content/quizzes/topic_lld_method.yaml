@@ -1,5 +1,5 @@
 topic: topic_lld_method
-status: draft
+status: reviewed
 questions:
   - id: lld-vs-hld
     type: single

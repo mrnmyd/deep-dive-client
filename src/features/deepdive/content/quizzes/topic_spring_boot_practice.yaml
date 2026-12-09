@@ -1,5 +1,5 @@
 topic: topic_spring_boot_practice
-status: draft
+status: reviewed
 questions:
   - id: config-precedence
     type: order

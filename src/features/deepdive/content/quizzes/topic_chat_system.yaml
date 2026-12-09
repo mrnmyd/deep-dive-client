@@ -1,5 +1,5 @@
 topic: topic_chat_system
-status: draft
+status: reviewed
 questions:
   - id: websocket
     type: single

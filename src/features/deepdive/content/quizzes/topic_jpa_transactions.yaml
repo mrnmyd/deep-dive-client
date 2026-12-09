@@ -1,5 +1,5 @@
 topic: topic_jpa_transactions
-status: draft
+status: reviewed
 questions:
   - id: eager-by-default
     type: multi

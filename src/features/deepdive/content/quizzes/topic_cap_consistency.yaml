@@ -1,5 +1,5 @@
 topic: topic_cap_consistency
-status: draft
+status: reviewed
 questions:
   - id: async-replication
     type: single

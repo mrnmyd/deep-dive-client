@@ -1,5 +1,5 @@
 topic: topic_state_management
-status: draft
+status: reviewed
 questions:
   - id: stale-time
     type: single

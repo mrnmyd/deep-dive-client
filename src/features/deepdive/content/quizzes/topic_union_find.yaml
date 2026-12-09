@@ -1,5 +1,5 @@
 topic: topic_union_find
-status: draft
+status: reviewed
 questions:
   - id: ops
     type: multi
