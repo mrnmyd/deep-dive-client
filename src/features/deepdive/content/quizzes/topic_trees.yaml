@@ -1,0 +1,393 @@
+topic: topic_trees
+status: draft
+questions:
+  - id: height-def
+    type: single
+    difficulty: recall
+    source: basic-terms
+    prompt: On this page, what is a node's **height**?
+    choices:
+      - The number of edges on the longest path from the node down to a leaf
+      - The number of nodes above it
+      - The number of children it has
+      - The distance from the root
+    answer: 0
+    explanation: |
+      Some problems count nodes instead of edges, so check with a single-node tree. Distance from the
+      root is depth.
+
+  - id: unbalanced-height
+    type: single
+    difficulty: recall
+    source: basic-terms
+    prompt: What height can a very unbalanced binary tree with n nodes have?
+    choices:
+      - O(n), like a linked list
+      - O(log n)
+      - O(1)
+      - O(n log n)
+    answer: 0
+    explanation: |
+      A balanced tree has height O(log n).
+
+  - id: inorder-bst
+    type: single
+    difficulty: recall
+    source: traversals
+    prompt: Which traversal of a BST gives the values in sorted order?
+    choices:
+      - In-order
+      - Pre-order
+      - Post-order
+      - Level order
+    answer: 0
+    explanation: |
+      Left, node, right visits smaller values first.
+
+  - id: treemap-rb
+    type: single
+    difficulty: recall
+    source: self-balancing-trees-avl-and-red-black
+    prompt: What kind of tree does Java's `TreeMap` use?
+    choices:
+      - A red-black tree
+      - An AVL tree
+      - A B-tree
+      - A plain BST
+    answer: 0
+    explanation: |
+      `HashMap` also turns a long bucket into a red-black tree.
+
+  - id: btree-db
+    type: single
+    difficulty: recall
+    source: self-balancing-trees-avl-and-red-black
+    prompt: Why do databases use B-trees for indexes?
+    choices:
+      - Each node has many children, so the tree is shallow and needs fewer disk reads
+      - They use less memory than a hash table
+      - They keep data unsorted
+      - They avoid rotations completely
+    answer: 0
+    explanation: |
+      A shallow tree means few page reads per lookup.
+
+  - id: lca-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: The deepest node that has both p and q below it is their lowest common ____.
+    accept: ['ancestor']
+    explanation: |
+      A node counts as below itself, so if p is above q, the LCA is p.
+
+  - id: trie-cost
+    type: single
+    difficulty: recall
+    source: trie-prefix-tree
+    prompt: What does insert or lookup cost in a trie?
+    choices:
+      - O(L), where L is the length of the word
+      - O(log n), where n is the number of words
+      - O(n)
+      - O(1)
+    answer: 0
+    explanation: |
+      The cost doesn't depend on how many words are stored.
+
+  - id: traversal-output
+    type: output
+    difficulty: apply
+    source: traversals
+    prompt: 'The tree is 1 with children 2 and 3; 2 has children 4 and 5; 3 has a left child 6. What are the pre-order, in-order and post-order sequences?'
+    code:
+      lang: java
+      text: |
+        void pre(TreeNode t)  { if (t == null) return; visit(t); pre(t.left); pre(t.right); }
+        void in(TreeNode t)   { if (t == null) return; in(t.left); visit(t); in(t.right); }
+        void post(TreeNode t) { if (t == null) return; post(t.left); post(t.right); visit(t); }
+    choices:
+      - 124536, 425163, 452631
+      - 124536, 452163, 452631
+      - 123456, 425163, 456231
+      - 124536, 425136, 452613
+    answer: 0
+    explanation: |
+      Post-order visits the root last, so it ends with 1. In-order puts the root between its two
+      subtrees.
+
+  - id: level-snapshot
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: A level-order loop uses `for (int i = 0; i < queue.size(); i++)` instead of reading the size first. What goes wrong?
+    choices:
+      - The size grows as children are added, so nodes from the next level mix into the current one
+      - Nothing; both are the same
+      - The loop skips the root
+      - It throws `ConcurrentModificationException`
+    answer: 0
+    explanation: |
+      Read `queue.size()` once at the start of each round.
+
+  - id: recursion-questions
+    type: multi
+    difficulty: apply
+    source: how-to-think-about-recursion-on-trees
+    prompt: Which questions should you answer before writing a recursive tree function? Select all that apply.
+    choices:
+      - What does the call return for a node?
+      - What is the base case?
+      - How do I combine the left and right answers?
+      - How many nodes are in the tree?
+    answer: [0, 1, 2]
+    explanation: |
+      Some problems also need a value kept outside the call, like the best path seen anywhere.
+
+  - id: lca-both-sides
+    type: single
+    difficulty: apply
+    source: lowest-common-ancestor-lca
+    prompt: In the recursive LCA, the left call and the right call both return a non-null node. What does that mean?
+    code:
+      lang: java
+      text: |
+        TreeNode left = lca(root.left, p, q);
+        TreeNode right = lca(root.right, p, q);
+        if (left != null && right != null) return root;
+        return (left != null) ? left : right;
+    choices:
+      - p and q are on different sides, so the current node is the LCA
+      - Both are in the left subtree
+      - The tree is not a BST
+      - p equals q
+    answer: 0
+    explanation: |
+      If only one side returns a node, both are on that side, and the result is passed up.
+
+  - id: lca-bst
+    type: single
+    difficulty: apply
+    source: lowest-common-ancestor-lca
+    prompt: In a BST, p = 4 and q = 7. You are at node 6. What next?
+    choices:
+      - Stop; 4 is smaller and 7 is bigger, so 6 is the LCA
+      - Go left, because 4 is smaller
+      - Go right, because 7 is bigger
+      - Search both subtrees
+    answer: 0
+    explanation: |
+      Go left only when both values are smaller, and right only when both are bigger.
+
+  - id: diameter-output
+    type: output
+    difficulty: apply
+    source: diameter
+    prompt: For the tree 1 → (2 → (4, 5), 3 → (6)), what does `diameterOfBinaryTree` return?
+    code:
+      lang: java
+      text: |
+        private int height(TreeNode node) {
+            if (node == null) return 0;
+            int left = height(node.left), right = height(node.right);
+            best = Math.max(best, left + right);
+            return 1 + Math.max(left, right);
+        }
+    choices:
+      - '4'
+      - '5'
+      - '3'
+      - '6'
+    answer: 0
+    explanation: |
+      The longest path is 4 → 2 → 1 → 3 → 6: four edges. Height counts nodes, so left + right counts
+      edges through the node.
+
+  - id: diameter-root
+    type: single
+    difficulty: apply
+    source: diameter
+    prompt: Why does the diameter code track `best` in a field instead of returning `left + right` at the root?
+    choices:
+      - The longest path may not pass through the root, so every node's path must be checked
+      - Fields are faster than return values
+      - The root has no left and right
+      - To avoid recursion
+    answer: 0
+    explanation: |
+      The function returns height to its parent, and records the path on the side.
+
+  - id: bst-parent-output
+    type: output
+    difficulty: apply
+    source: validating-a-bst
+    prompt: 'The tree is 8 → (3 → (1, 6 → (4, 9)), 10). What do `parentOnly(root)` and `isValidBST(root)` return?'
+    code:
+      lang: java
+      text: |
+        boolean parentOnly(TreeNode t) {
+            if (t == null) return true;
+            if (t.left != null && t.left.val >= t.val) return false;
+            if (t.right != null && t.right.val <= t.val) return false;
+            return parentOnly(t.left) && parentOnly(t.right);
+        }
+
+        boolean valid(TreeNode node, long low, long high) {
+            if (node == null) return true;
+            if (node.val <= low || node.val >= high) return false;
+            return valid(node.left, low, node.val) && valid(node.right, node.val, high);
+        }
+    choices:
+      - true, then false
+      - true, then true
+      - false, then false
+      - false, then true
+    answer: 0
+    explanation: |
+      9 is bigger than its parent 6, but it's in 8's left subtree, so it must be below 8. Only the
+      range check sees that.
+
+  - id: long-bounds
+    type: single
+    difficulty: apply
+    source: validating-a-bst
+    prompt: Why does `isValidBST` start with `Long.MIN_VALUE` and `Long.MAX_VALUE` instead of `int` limits?
+    choices:
+      - A node can hold `Integer.MIN_VALUE` or `Integer.MAX_VALUE`, which would fail a strict check against `int` bounds
+      - '`long` comparisons are faster'
+      - BST values are stored as `long`
+      - To allow duplicates
+    answer: 0
+    explanation: |
+      Nullable `Integer` bounds are another fix.
+
+  - id: sorted-insert
+    type: single
+    difficulty: apply
+    source: cost-of-bst-operations
+    prompt: You insert 1, 2, 3, 4, 5 in that order into a plain BST. What is search then?
+    choices:
+      - O(n), because the tree is a chain
+      - O(log n)
+      - O(1)
+      - O(n log n)
+    answer: 0
+    explanation: |
+      Self-balancing trees like AVL or red-black prevent this.
+
+  - id: rotation
+    type: single
+    difficulty: apply
+    source: self-balancing-trees-avl-and-red-black
+    prompt: What does an AVL rotation change, and what does it keep?
+    choices:
+      - It changes which node is the parent, and keeps the in-order (sorted) order
+      - It changes the values in the nodes
+      - It sorts the tree again
+      - It removes a node
+    answer: 0
+    explanation: |
+      A rotation is triggered when a balance factor reaches 2 or -2.
+
+  - id: trie-output
+    type: output
+    difficulty: apply
+    source: trie-prefix-tree
+    prompt: 'A trie holds "app" and "apple". What do `search("app")`, `search("appl")` and `startsWith("appl")` return?'
+    code:
+      lang: java
+      text: |
+        boolean search(String word) { Node n = walk(word); return n != null && n.isWord; }
+        boolean startsWith(String prefix) { return walk(prefix) != null; }
+    choices:
+      - true, false, true
+      - true, true, true
+      - false, false, true
+      - true, false, false
+    answer: 0
+    explanation: |
+      The path for "appl" exists, but no word ends there, so `isWord` is false.
+
+  - id: deep-recursion
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A recursive DFS passes tests but throws `StackOverflowError` on a production tree of 100,000 nodes. What is the likely cause and fix?
+    choices:
+      - The tree is very unbalanced, so recursion goes 100,000 calls deep; use an iterative version with your own stack
+      - The tree has a cycle
+      - Java can't recurse more than 1,000 times
+      - The node class is too big
+    answer: 0
+    explanation: |
+      Recursion depth equals height, and height can be n.
+
+  - id: inorder-rebuild
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A service stores only the in-order sequence of a binary tree and tries to rebuild it later. Why do the rebuilt trees sometimes differ?'
+    choices:
+      - Different trees can share an in-order sequence; you also need pre-order or post-order, or null markers
+      - In-order loses the values
+      - In-order only works for BSTs
+      - The rebuild must use BFS
+    answer: 0
+    explanation: |
+      Pre-order with a marker for every null child is enough on its own.
+
+  - id: interview-lca
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you find the lowest common ancestor in a binary tree?" Which answer is strongest?'
+    choices:
+      - Recurse into both children; return the node if it's null, p or q; if both sides return a node, this is the LCA; otherwise pass up the non-null one; O(n)
+      - Find the path from root to p and to q by BFS, then compare in a nested loop
+      - Return the root, since it's above everything
+      - Compare values and go left or right
+    answer: 0
+    explanation: |
+      Comparing values only works in a BST.
+
+  - id: interview-rb
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why does `TreeMap` use a red-black tree instead of AVL?" Which answer is strongest?'
+    choices:
+      - Both keep height O(log n); AVL is stricter so lookups can be slightly faster, but red-black needs fewer rotations on insert and delete, which suits general use with many writes
+      - Red-black trees are always faster at everything
+      - AVL trees can't store objects
+      - Red-black trees use less memory per node
+    answer: 0
+    explanation: |
+      The strong answer names the trade-off between read and write cost.
+
+  - id: interview-trie
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you use a trie instead of a hash set?" Which answer is strongest?'
+    choices:
+      - When I need prefix queries, like autocomplete or longest-prefix match in routing; a hash set only does exact lookups; the cost is more memory per character
+      - Always, because tries are faster
+      - When the words are long
+      - When I need sorted output only
+    answer: 0
+    explanation: |
+      The answer names the job a hash set can't do, and the cost.
+
+  - id: bfs-vs-dfs
+    type: single
+    difficulty: analyse
+    source: traversals
+    prompt: You need the minimum depth of a tree whose leftmost branch is very deep. Why is BFS a better fit than DFS here?
+    choices:
+      - BFS goes one level at a time, so it can stop at the first leaf it reaches
+      - DFS can't find leaves
+      - BFS always uses less memory
+      - DFS doesn't work on binary trees
+    answer: 0
+    explanation: |
+      DFS must explore the deep branch fully. BFS can use more memory, up to the widest level.
