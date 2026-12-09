@@ -158,7 +158,7 @@ Waves follow the path order (Game_Design §8). Optional topics come last.
 | 3    | System Design                            | 17     | Drafted, awaiting review |
 | 4    | Senior Skills                            | 6      | Drafted, awaiting review |
 | 5    | DevOps/Cloud/AI and Systems Fundamentals | 6      | Drafted, awaiting review |
-| 6    | DSA (tier 1, then tier 2)                | 11     | [ ]                      |
+| 6    | DSA (tier 1, then tier 2)                | 11     | Drafted, awaiting review |
 | 7    | Optional topics                          | 8      | [ ]                      |
 
 (Pilot topics from 2.3 count toward their waves.)
