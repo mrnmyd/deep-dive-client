@@ -1,0 +1,390 @@
+topic: topic_backtracking
+status: draft
+questions:
+  - id: bt-def
+    type: single
+    difficulty: recall
+    source: the-idea-a-tree-of-choices
+    prompt: What does backtracking do when a choice can't lead to a valid answer?
+    choices:
+      - Undoes that choice and tries the next one
+      - Restarts the whole search
+      - Saves the answer in a table
+      - Stops and returns no answer
+    answer: 0
+    explanation: |
+      Each level of recursion makes one choice. Each root-to-leaf path is one candidate.
+
+  - id: pruning-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: Skipping a branch early because it can't lead to a valid answer is called ____.
+    accept: ['pruning']
+    explanation: |
+      Good pruning separates a slow answer from a fast one.
+
+  - id: subset-count
+    type: single
+    difficulty: recall
+    source: subsets
+    prompt: How many subsets does a set of n items have?
+    choices:
+      - 2ⁿ
+      - n!
+      - n²
+      - n choose 2
+    answer: 0
+    explanation: |
+      Each item is either in or out. Permutations number n!.
+
+  - id: perm-cost
+    type: single
+    difficulty: recall
+    source: cost-of-backtracking
+    prompt: What does generating all permutations of n items cost?
+    choices:
+      - O(n × n!), because there are n! results and copying each costs O(n)
+      - O(2ⁿ)
+      - O(n²)
+      - O(n!) with no extra factor
+    answer: 0
+    explanation: |
+      No algorithm can beat the size of its output.
+
+  - id: queens-diagonals
+    type: single
+    difficulty: recall
+    source: n-queens
+    prompt: In N-Queens, which value is the same for every cell on one diagonal?
+    choices:
+      - '`row - col` on one direction, `row + col` on the other'
+      - '`row × col`'
+      - '`row / col`'
+      - '`col - row` on both directions'
+    answer: 0
+    explanation: |
+      Boolean arrays indexed by these make each conflict check O(1).
+
+  - id: sudoku-tricks
+    type: multi
+    difficulty: recall
+    source: sudoku
+    prompt: Which tricks make a Sudoku backtracking solver fast? Select all that apply.
+    choices:
+      - A bitmask per row, column and box for O(1) checks
+      - Filling the empty cell with the fewest legal digits first
+      - Returning as soon as one solution is found
+      - Trying digits in random order
+    answer: [0, 1, 2]
+    explanation: |
+      Choosing the most constrained cell first shrinks the tree the most.
+
+  - id: combination-def
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is the difference between a permutation and a combination?
+    choices:
+      - Order matters in a permutation, but not in a combination
+      - A combination uses all items
+      - A permutation can repeat items
+      - They are the same
+    answer: 0
+    explanation: |
+      [1, 2] and [2, 1] are two permutations but one combination.
+
+  - id: template-order
+    type: order
+    difficulty: apply
+    source: the-template
+    prompt: Put the steps inside the backtracking loop in order.
+    choices:
+      - Skip the choice if it isn't valid
+      - Apply the choice
+      - Recurse to explore
+      - Undo the choice
+    explanation: |
+      Check validity before recursing, so dead branches are never explored.
+
+  - id: subsets-output
+    type: output
+    difficulty: apply
+    source: subsets
+    prompt: What does `subsets` produce for `{1, 2, 3}`?
+    code:
+      lang: java
+      text: |
+        void subsets(int[] nums, int start, List<Integer> path, List<List<Integer>> out) {
+            out.add(new ArrayList<>(path));
+            for (int i = start; i < nums.length; i++) {
+                path.add(nums[i]);
+                subsets(nums, i + 1, path, out);
+                path.remove(path.size() - 1);
+            }
+        }
+    choices:
+      - '[[], [1], [1, 2], [1, 2, 3], [1, 3], [2], [2, 3], [3]]'
+      - '[[], [1], [2], [3], [1, 2], [1, 3], [2, 3], [1, 2, 3]]'
+      - '[[1, 2, 3], [1, 2], [1], []]'
+      - '[[], [1], [1, 2], [1, 2, 3], [1, 3], [2], [2, 1], [2, 3], [3]]'
+    answer: 0
+    explanation: |
+      It records at every node, depth first. The `start` index stops `[2, 1]` from appearing.
+
+  - id: dup-output
+    type: output
+    difficulty: apply
+    source: when-the-input-has-duplicates
+    prompt: For sorted input `{1, 2, 2}`, how many subsets does the code produce without the skip line, and with it?
+    code:
+      lang: java
+      text: |
+        for (int i = start; i < nums.length; i++) {
+            if (i > start && nums[i] == nums[i - 1]) continue;
+            path.add(nums[i]);
+            subsets(nums, i + 1, path, out);
+            path.remove(path.size() - 1);
+        }
+    choices:
+      - 8 without, 6 with
+      - 8 without, 8 with
+      - 6 without, 4 with
+      - 8 without, 4 with
+    answer: 0
+    explanation: |
+      Without the skip, [2] and [1, 2] each appear twice. The skip keeps one branch per distinct value
+      at each level.
+
+  - id: no-copy-output
+    type: output
+    difficulty: apply
+    source: common-mistakes
+    prompt: The first line of `subsets` is changed to `out.add(path)`. What does it produce for `{1, 2}`?
+    code:
+      lang: java
+      text: |
+        void subsets(int[] nums, int start, List<Integer> path, List<List<Integer>> out) {
+            out.add(path);
+            for (int i = start; i < nums.length; i++) {
+                path.add(nums[i]);
+                subsets(nums, i + 1, path, out);
+                path.remove(path.size() - 1);
+            }
+        }
+    choices:
+      - '[[], [], [], []]'
+      - '[[], [1], [1, 2], [2]]'
+      - '[[1, 2], [1, 2], [1, 2], [1, 2]]'
+      - A `ConcurrentModificationException`
+    answer: 0
+    explanation: |
+      All four entries are the same list, and it ends empty after the last undo.
+
+  - id: used-array
+    type: single
+    difficulty: apply
+    source: permutations
+    prompt: Why do permutations use a `used` array instead of a `start` index?
+    choices:
+      - Order matters, so any unused item can come next, including ones earlier in the array
+      - It's faster
+      - To skip duplicates
+      - '`start` only works for strings'
+    answer: 0
+    explanation: |
+      A `start` index would only produce items in their original order.
+
+  - id: combine-output
+    type: output
+    difficulty: apply
+    source: combination-sum-subset-sum
+    prompt: What does `combine` find for candidates `{2, 3, 6, 7}` and target 7?
+    code:
+      lang: java
+      text: |
+        void combine(int[] cands, int start, int remaining, List<Integer> path, List<List<Integer>> out) {
+            if (remaining == 0) { out.add(new ArrayList<>(path)); return; }
+            for (int i = start; i < cands.length; i++) {
+                if (cands[i] > remaining) break;
+                path.add(cands[i]);
+                combine(cands, i, remaining - cands[i], path, out);
+                path.remove(path.size() - 1);
+            }
+        }
+    choices:
+      - '[[2, 2, 3], [7]]'
+      - '[[7]]'
+      - '[[2, 2, 3], [2, 3, 2], [3, 2, 2], [7]]'
+      - '[[2, 2, 3], [3, 2, 2], [7]]'
+    answer: 0
+    explanation: |
+      Passing `i`, not `i + 1`, lets 2 be reused. Starting from `i` stops reordered copies.
+
+  - id: i-vs-i1
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: In combination sum, what changes if the recursive call passes `i + 1` instead of `i`?
+    choices:
+      - Each candidate can be used at most once
+      - Candidates can be reused more
+      - Results come out in reverse
+      - Nothing
+    answer: 0
+    explanation: |
+      `i` allows reuse; `i + 1` doesn't.
+
+  - id: queens-output
+    type: single
+    difficulty: apply
+    source: n-queens
+    prompt: How many solutions does `solve` count for n = 4 and n = 8?
+    choices:
+      - 2 and 92
+      - 1 and 8
+      - 4 and 64
+      - 2 and 8
+    answer: 0
+    explanation: |
+      Each row holds exactly one queen, so each level picks a column.
+
+  - id: maze-undo
+    type: single
+    difficulty: apply
+    source: rat-in-a-maze
+    prompt: In the maze solver, why is `onPath[r][c]` set back to false at a dead end?
+    choices:
+      - So another path can pass through that cell later
+      - To mark the cell as blocked
+      - To free memory
+      - It isn't needed
+    answer: 0
+    explanation: |
+      Marking on the way in also stops the path from looping back on itself.
+
+  - id: maze-shortest
+    type: single
+    difficulty: apply
+    source: rat-in-a-maze
+    prompt: You need the **shortest** path through a grid maze. What should you use?
+    choices:
+      - BFS, which finds the shortest path first
+      - Backtracking, which finds it first
+      - Backtracking with a `used` array
+      - N-Queens pruning
+    answer: 0
+    explanation: |
+      Backtracking finds a path, or all paths, but may find a long one first.
+
+  - id: subset-sum-dp
+    type: single
+    difficulty: apply
+    source: combination-sum-subset-sum
+    prompt: You only need to know **whether** some subset reaches the target. What is better than listing them all?
+    choices:
+      - DP in O(n × target)
+      - Backtracking with no pruning
+      - Generating all 2ⁿ subsets
+      - Sorting and binary search
+    answer: 0
+    explanation: |
+      Listing is exponential; a yes or no answer doesn't need that.
+
+  - id: extra-factor
+    type: single
+    difficulty: apply
+    source: cost-of-backtracking
+    prompt: Generating all subsets is O(n × 2ⁿ). Where does the extra factor of n come from?
+    choices:
+      - Copying each subset into the results, which takes up to n steps
+      - Sorting the input
+      - The recursion depth check
+      - Checking for duplicates
+    answer: 0
+    explanation: |
+      There are 2ⁿ subsets, and each copy is up to n long.
+
+  - id: missing-undo
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A permutation generator for {1, 2, 3} returns only [[1, 2, 3]] instead of six results. It removes the last item from `path` after each call. Which undo is missing?'
+    choices:
+      - '`used[i] = false` after the recursive call, so the item is free again for the next branch'
+      - '`path.add` before the call'
+      - The base case
+      - '`used[i] = true` before the call'
+    answer: 0
+    explanation: |
+      Without that undo, an item stays used in every later branch, so whole branches are lost.
+
+  - id: late-check
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A Sudoku solver fills cells freely and checks the whole board only when it's full. It never finishes. Why?
+    choices:
+      - It checks validity too late, so it explores huge numbers of dead branches; check each digit before recursing
+      - The board is too big for recursion
+      - Sudoku can't be solved by backtracking
+      - It needs memoization
+    answer: 0
+    explanation: |
+      Pruning only helps if checks happen as early as possible.
+
+  - id: bt-to-dp
+    type: single
+    difficulty: analyse
+    source: backtracking-vs-dynamic-programming
+    prompt: 'Word break backtracking times out on long strings. What''s the fix?'
+    choices:
+      - Cache whether each suffix from index i can be split; there are only n suffixes, so the search becomes about O(n²)
+      - Prune by word length only
+      - Use BFS over characters with no cache
+      - Sort the dictionary
+    answer: 0
+    explanation: |
+      Many split choices lead to the same remaining suffix. Caching turns backtracking into top-down DP.
+
+  - id: interview-dfs
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How is backtracking different from plain DFS?" Which answer is strongest?'
+    choices:
+      - Both go deep first; backtracking also builds a partial solution, undoes each choice on return, and prunes branches that can't work, so it often skips most of the tree
+      - They are the same thing
+      - Backtracking uses a queue
+      - DFS can't use recursion
+    answer: 0
+    explanation: |
+      The strong answer names the build, undo and prune steps.
+
+  - id: interview-perm
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the time complexity of generating all permutations?" Which answer is strongest?'
+    choices:
+      - O(n × n!); there are n! results and copying each is O(n); nothing can beat it because the output is that big
+      - O(n²)
+      - O(2ⁿ)
+      - O(n!), and a smarter algorithm could do better
+    answer: 0
+    explanation: |
+      Pointing out that the cost is in the output shows understanding, not just recall.
+
+  - id: interview-queens
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you make N-Queens fast?" Which answer is strongest?'
+    choices:
+      - One queen per row, so each level picks a column; three boolean arrays for columns and both diagonals, indexed by `row + col` and `row - col`, make each check O(1); pruning keeps the search far below n!
+      - Try every arrangement of n queens and check each
+      - Use DP over the board
+      - Place queens randomly and retry
+    answer: 0
+    explanation: |
+      Without the arrays, each check scans earlier rows in O(n).
