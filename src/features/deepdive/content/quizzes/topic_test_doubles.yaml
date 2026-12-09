@@ -1,0 +1,384 @@
+topic: topic_test_doubles
+status: draft
+questions:
+  - id: stub-def
+    type: single
+    difficulty: recall
+    source: the-five-kinds-of-test-double
+    prompt: What is a **stub**?
+    choices:
+      - A double that returns fixed answers so the code under test can run
+      - A double that is checked afterwards for expected calls
+      - A real object that records its calls
+      - A parameter that is never used
+    answer: 0
+    explanation: |
+      Checking calls afterwards is what a mock does.
+
+  - id: fake-def
+    type: single
+    difficulty: recall
+    source: the-five-kinds-of-test-double
+    prompt: Which is a **fake**?
+    choices:
+      - An in-memory repository that really stores and returns users
+      - '`when(repo.findById(1L)).thenReturn(user)`'
+      - '`verify(email).send(...)`'
+      - '`null` passed for an unused argument'
+    answer: 0
+    explanation: |
+      A fake is a real but simple working implementation.
+
+  - id: spy-def
+    type: single
+    difficulty: recall
+    source: the-five-kinds-of-test-double
+    prompt: What is a **spy**?
+    choices:
+      - A real object wrapped so the calls made to it are recorded
+      - A mock with no behaviour
+      - A stub that throws exceptions
+      - A test that runs in the background
+    answer: 0
+    explanation: |
+      In Mockito, `spy(realList)`.
+
+  - id: shrink-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: In property-based testing, reducing a failing input to the smallest one that still fails is called ____.
+    accept: ['shrinking']
+    explanation: |
+      A small failing case makes debugging much easier.
+
+  - id: mutant-killed
+    type: single
+    difficulty: recall
+    source: mutation-testing
+    prompt: In mutation testing, what does it mean when a mutant **survives**?
+    choices:
+      - All tests passed with the changed code, so the tests don't really check it
+      - A test failed, so the tests caught the change
+      - The code didn't compile
+      - The mutant was too slow to run
+    answer: 0
+    explanation: |
+      Each survivor points to a missing assertion or test case.
+
+  - id: mockitobean
+    type: single
+    difficulty: recall
+    source: test-doubles-in-spring-boot
+    prompt: Since Spring Framework 6.2, what replaces `@MockBean` for replacing a bean in a Spring test?
+    choices:
+      - '`@MockitoBean`'
+      - '`@Mock`'
+      - '`@InjectMocks`'
+      - '`@TestBean` only'
+    answer: 0
+    explanation: |
+      `@MockBean` was deprecated in Spring Boot 3.4 and removed in Boot 4.
+
+  - id: tools
+    type: single
+    difficulty: recall
+    source: mutation-testing
+    prompt: Which tool does mutation testing for Java?
+    choices:
+      - PIT (Pitest)
+      - jqwik
+      - Testcontainers
+      - Mockito
+    answer: 0
+    explanation: |
+      Stryker does it for JavaScript and TypeScript. jqwik is for property-based tests.
+
+  - id: stub-vs-mock-code
+    type: single
+    difficulty: apply
+    source: the-five-kinds-of-test-double
+    prompt: In this test, which line uses `userRepo` as a stub and which uses `emailClient` as a mock?
+    code:
+      lang: java
+      text: |
+        when(userRepo.findById(1L)).thenReturn(Optional.of(user));
+        service.resetPassword(1L);
+        verify(emailClient).send(eq(user.email()), contains("reset"));
+    choices:
+      - The `when` line stubs `userRepo`; the `verify` line checks `emailClient` as a mock
+      - Both are mocks
+      - Both are stubs
+      - '`userRepo` is a fake and `emailClient` is a spy'
+    answer: 0
+    explanation: |
+      A stub supplies answers. A mock is checked for calls.
+
+  - id: brittle
+    type: single
+    difficulty: apply
+    source: prefer-checking-results-over-checking-calls
+    prompt: What is the problem with this test?
+    code:
+      lang: java
+      text: |
+        service.process(order);
+        InOrder steps = inOrder(validator, payments, shipping);
+        steps.verify(validator).validate(order);
+        steps.verify(payments).charge(order);
+        steps.verify(shipping).schedule(order);
+    choices:
+      - It describes how the code works, so a refactor with the same behaviour breaks it
+      - It doesn't run the code
+      - '`InOrder` doesn''t exist in Mockito'
+      - It checks too few results
+    answer: 0
+    explanation: |
+      Prefer asserting on results, and mock-check only real outgoing side effects.
+
+  - id: mock-when
+    type: multi
+    difficulty: apply
+    source: prefer-checking-results-over-checking-calls
+    prompt: Where is a mock check (`verify`) a good fit? Select all that apply.
+    choices:
+      - Checking that an email was sent
+      - Checking that an event was published
+      - Checking that a repository's `save` was called, instead of reading the saved state
+      - Checking the order of private helper calls
+    answer: [0, 1]
+    explanation: |
+      For things you own, like repositories, use a fake and assert on the saved state.
+
+  - id: testcontainers
+    type: single
+    difficulty: apply
+    source: prefer-checking-results-over-checking-calls
+    prompt: A repository uses a Postgres-specific `ON CONFLICT` query. How should it be tested?
+    choices:
+      - An integration test with Testcontainers running real Postgres
+      - Mock the `JdbcTemplate` and verify the SQL string
+      - An in-memory `HashMap` fake only
+      - Skip tests for SQL
+    answer: 0
+    explanation: |
+      A mock can't tell you if the SQL works. The real database can.
+
+  - id: clock-output
+    type: output
+    difficulty: apply
+    source: control-time-randomness-and-ids
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.time.*;
+
+        public class ClockDemo {
+            public static void main(String[] args) {
+                Clock fixed = Clock.fixed(Instant.parse("2026-12-08T10:00:00Z"), ZoneOffset.UTC);
+                Instant a = Instant.now(fixed);
+                Instant b = Instant.now(fixed);
+                System.out.println(a.equals(b) + " " + a);
+                Clock later = Clock.offset(fixed, Duration.ofDays(30));
+                System.out.println(Instant.now(later));
+            }
+        }
+    choices:
+      - true 2026-12-08T10:00:00Z, then 2027-01-07T10:00:00Z
+      - false 2026-12-08T10:00:00Z, then 2027-01-07T10:00:00Z
+      - true 2026-12-08T10:00:00Z, then 2027-01-08T10:00:00Z
+      - true with the current time, then 30 days from now
+    answer: 0
+    explanation: |
+      A fixed clock always returns the same instant. Moving a clock forward tests expiry without
+      `Thread.sleep`.
+
+  - id: inject-clock
+    type: single
+    difficulty: apply
+    source: control-time-randomness-and-ids
+    prompt: '`OrderService` calls `Instant.now()` and `UUID.randomUUID()` directly, so its tests are flaky. What''s the fix?'
+    choices:
+      - Pass a `Clock` and a `Supplier<UUID>` into the constructor; tests use fixed ones
+      - Retry flaky tests three times
+      - Compare only the first few characters
+      - Use `Thread.sleep` to wait for the right time
+    answer: 0
+    explanation: |
+      Production passes `Clock.systemUTC()` and `UUID::randomUUID`.
+
+  - id: spring-speed
+    type: single
+    difficulty: apply
+    source: test-doubles-in-spring-boot
+    prompt: A suite has 40 Spring tests, each with a different set of `@MockitoBean` fields. Why is it slow?
+    choices:
+      - Each different set of replaced beans makes Spring start a new application context instead of reusing a cached one
+      - '`@MockitoBean` is slower than `@MockBean`'
+      - Mockito is slow
+      - Spring runs tests one at a time
+    answer: 0
+    explanation: |
+      Keep the replaced beans consistent, or move plain logic into tests without Spring.
+
+  - id: property-output
+    type: single
+    difficulty: apply
+    source: property-based-testing
+    prompt: What does this jqwik test check?
+    code:
+      lang: java
+      text: |
+        @Property
+        void encodeThenDecodeGivesTheOriginal(@ForAll String s) {
+            assertThat(decode(encode(s))).isEqualTo(s);
+        }
+    choices:
+      - A round-trip property, over hundreds of generated strings
+      - One example string chosen by the developer
+      - That `encode` is fast
+      - That `decode` never throws
+    answer: 0
+    explanation: |
+      If one input fails, jqwik shrinks it to the smallest failing string.
+
+  - id: property-types
+    type: single
+    difficulty: apply
+    source: properties-worth-looking-for
+    prompt: '`normalise(normalise(x))` equals `normalise(x)`. What type of property is this?'
+    choices:
+      - Idempotent
+      - Round trip
+      - Oracle
+      - Commutative
+    answer: 0
+    explanation: |
+      An oracle compares a fast version with a slow, simple one.
+
+  - id: mutation-survivor
+    type: single
+    difficulty: apply
+    source: mutation-testing
+    prompt: 'PIT reports: SURVIVED, `count > 0` changed to `count >= 0`. What does that tell you?'
+    choices:
+      - No test uses count = 0, so the boundary isn't checked; add a test for it
+      - The code is wrong
+      - PIT has a bug
+      - The test suite is too slow
+    answer: 0
+    explanation: |
+      The mutant behaves the same as the original for every input the tests use.
+
+  - id: mutation-cost
+    type: single
+    difficulty: apply
+    source: mutation-testing
+    prompt: Mutation testing is slow. How do teams usually run it?
+    choices:
+      - On core logic, or only on changed code in pull requests
+      - On every file on every commit
+      - Only once a year
+      - Never in CI
+    answer: 0
+    explanation: |
+      It runs the tests once per mutant.
+
+  - id: third-party
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Tests mock a third-party HTTP client''s fluent API in detail. After a library upgrade, the tests still pass but production breaks. What''s the better approach?'
+    choices:
+      - Wrap the client in your own small interface and fake that, and cover the real client with an integration test
+      - Mock the client even more carefully
+      - Pin the library version forever
+      - Remove the tests
+    answer: 0
+    explanation: |
+      Don't mock types you don't own. Mocks of them don't behave like the real thing.
+
+  - id: coverage-trap
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A module has 92% line coverage but a 40% mutation score. What does that suggest?
+    choices:
+      - Tests run the code but check little; many assertions are missing
+      - The tests are very good
+      - The mutation tool is broken
+      - Coverage is being measured wrong
+    answer: 0
+    explanation: |
+      A test that calls a method and asserts nothing still adds coverage.
+
+  - id: narrow-generator
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A property test for a money calculator has passed for months. A customer then hits an overflow bug. The generator makes amounts from 1 to 100. What went wrong?
+    choices:
+      - The generator was too narrow to reach large or negative values; widen it to cover the real range and edges
+      - Property tests can't find overflow
+      - The test should have used mocks
+      - The property was idempotent
+    answer: 0
+    explanation: |
+      Property tests only find what their generators can produce.
+
+  - id: interview-stub-mock-fake
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between a stub, a mock and a fake?" Which answer is strongest?'
+    choices:
+      - A stub returns fixed answers; a mock is checked for expected calls; a fake is a simple working implementation; I prefer fakes and stubs with result checks, and use mock checks for real side effects like email
+      - They are all the same thing in Mockito
+      - Mocks are for unit tests, fakes for production
+      - A stub is a mock without a framework
+    answer: 0
+    explanation: |
+      The strong answer defines each and says when to use it.
+
+  - id: interview-coverage
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is high code coverage not enough?" Which answer is strongest?'
+    choices:
+      - Coverage shows lines ran, not that results were checked; a test with no assertions adds coverage; mutation testing changes the code and checks a test fails, and survivors show missing assertions
+      - It is enough if it's above 90%
+      - Because coverage tools are inaccurate
+      - Because it ignores comments
+    answer: 0
+    explanation: |
+      The strong answer names the gap and a tool that measures it.
+
+  - id: interview-spring
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How would you speed up a slow Spring Boot test suite?" Which answer is strongest?'
+    choices:
+      - Move plain logic into unit tests without Spring; use slices like `@WebMvcTest` and `@DataJpaTest`; keep replaced beans consistent so contexts are reused; share one Testcontainers container
+      - Run tests less often
+      - Delete the slowest tests
+      - Use more `@SpringBootTest`
+    answer: 0
+    explanation: |
+      Each step removes a different cost.
+
+  - id: interview-property
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What is property-based testing, and when is it useful?" Which answer is strongest?'
+    choices:
+      - I state a rule for every input and the framework generates many inputs to break it, shrinking failures to the smallest case; it suits parsers, encoders, sorting and money maths, and finds edge cases I wouldn't write by hand
+      - It tests object properties with getters
+      - It replaces unit tests completely
+      - It's a way to test configuration properties
+    answer: 0
+    explanation: |
+      The strong answer covers how it works, shrinking and where it fits.
