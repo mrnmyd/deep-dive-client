@@ -1,0 +1,386 @@
+topic: topic_heaps
+status: draft
+questions:
+  - id: heap-rules
+    type: multi
+    difficulty: recall
+    source: what-a-heap-is
+    prompt: Which rules does a binary min-heap follow? Select all that apply.
+    choices:
+      - It is a complete binary tree
+      - Every parent is smaller than or equal to its children
+      - The left child is smaller than the right child
+      - An in-order walk gives sorted values
+    answer: [0, 1]
+    explanation: |
+      There is no rule between siblings, and the heap is not fully sorted.
+
+  - id: parent-index
+    type: single
+    difficulty: recall
+    source: stored-in-an-array
+    prompt: In an array heap, what is the parent index of the node at index `i`?
+    choices:
+      - '`(i - 1) / 2`'
+      - '`i / 2 + 1`'
+      - '`2 * i + 1`'
+      - '`i - 1`'
+    answer: 0
+    explanation: |
+      The children are at `2 * i + 1` and `2 * i + 2`.
+
+  - id: peek-cost
+    type: single
+    difficulty: recall
+    source: operations
+    prompt: What does reading the top of a heap cost?
+    choices:
+      - O(1)
+      - O(log n)
+      - O(n)
+      - O(n log n)
+    answer: 0
+    explanation: |
+      Push and pop are O(log n), because sift up and sift down move one level per step.
+
+  - id: heapify-cost
+    type: single
+    difficulty: recall
+    source: heapify-build-a-heap-in-on
+    prompt: What does heapify cost for n items?
+    choices:
+      - O(n)
+      - O(n log n)
+      - O(log n)
+      - O(n²)
+    answer: 0
+    explanation: |
+      Adding the items one at a time would cost O(n log n).
+
+  - id: heapsort-props
+    type: single
+    difficulty: recall
+    source: heap-sort
+    prompt: Which describes heap sort?
+    choices:
+      - O(n log n) always, O(1) extra space, not stable
+      - O(n log n) average, O(n²) worst, stable
+      - O(n), O(n) space, stable
+      - O(n log n), O(n) space, stable
+    answer: 0
+    explanation: |
+      It's slower than quick sort in practice because it uses the CPU cache poorly.
+
+  - id: sift-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: After a pop, the last item moves to the root and then moves down until its children are in order. This is called sift ____.
+    accept: ['down']
+    explanation: |
+      A push uses sift up instead.
+
+  - id: lazy-deletion
+    type: single
+    difficulty: recall
+    source: other-heap-patterns
+    prompt: What is **lazy deletion** in a heap?
+    choices:
+      - Leaving an invalid item in the heap and skipping it when it reaches the top
+      - Deleting items in a background thread
+      - Removing items only when the heap is full
+      - Deleting the whole heap at the end
+    answer: 0
+    explanation: |
+      It avoids the O(n) cost of removing an item from the middle.
+
+  - id: push-output
+    type: output
+    difficulty: apply
+    source: operations
+    prompt: You push 5, 3, 8 and 1 into an empty min-heap. What does the array hold?
+    code:
+      lang: java
+      text: |
+        void push(int val) {
+            a[size] = val;
+            int i = size++;
+            while (i > 0 && a[(i - 1) / 2] > a[i]) {
+                swap(i, (i - 1) / 2);
+                i = (i - 1) / 2;
+            }
+        }
+    choices:
+      - '[1, 3, 8, 5]'
+      - '[1, 3, 5, 8]'
+      - '[1, 5, 3, 8]'
+      - '[3, 1, 8, 5]'
+    answer: 0
+    explanation: |
+      3 swaps with 5. Then 1 starts at index 3, swaps with 5 at index 1, then with 3 at index 0.
+
+  - id: heapify-start
+    type: single
+    difficulty: apply
+    source: heapify-build-a-heap-in-on
+    prompt: Why does heapify start at index `arr.length / 2 - 1` and go down to 0?
+    choices:
+      - Nodes after that index are leaves, which have nothing to sift down
+      - The first half is already sorted
+      - To skip the root
+      - To avoid overflow
+    answer: 0
+    explanation: |
+      Going backwards means each node's subtrees are already heaps when it's sifted down.
+
+  - id: heapify-why
+    type: single
+    difficulty: apply
+    source: heapify-build-a-heap-in-on
+    prompt: Why is heapify O(n) and not O(n log n)?
+    choices:
+      - Most nodes are near the bottom and move only a few levels; half are leaves and do nothing, and the total is under 2n steps
+      - It uses a faster comparison
+      - It skips half the items
+      - It's actually O(n log n)
+    answer: 0
+    explanation: |
+      Only the few nodes near the top can move O(log n) levels.
+
+  - id: heapsort-order
+    type: order
+    difficulty: apply
+    source: heap-sort
+    prompt: Put the steps of heap sort in order.
+    choices:
+      - Heapify the array into a max-heap
+      - Swap the top with the last item in the heap
+      - Shrink the heap by one
+      - Sift down the new root, then repeat from the swap
+    explanation: |
+      Each swap puts the largest remaining item in its final place at the end.
+
+  - id: kth-output
+    type: output
+    difficulty: apply
+    source: top-k-with-a-heap
+    prompt: What does `kthLargest(new int[] {3, 2, 1, 5, 6, 4}, 2)` return?
+    code:
+      lang: java
+      text: |
+        int kthLargest(int[] nums, int k) {
+            PriorityQueue<Integer> heap = new PriorityQueue<>();
+            for (int n : nums) {
+                heap.offer(n);
+                if (heap.size() > k) heap.poll();
+            }
+            return heap.peek();
+        }
+    choices:
+      - '5'
+      - '6'
+      - '4'
+      - '2'
+    answer: 0
+    explanation: |
+      The heap ends with {5, 6}. Its top, the smaller of the two, is the 2nd largest.
+
+  - id: topk-minheap
+    type: single
+    difficulty: apply
+    source: top-k-with-a-heap
+    prompt: Why use a **min**-heap to keep the k **largest** items?
+    choices:
+      - The smallest of the kept items is the one to throw away next, so it must be at the top
+      - Java has no max-heap
+      - Min-heaps are faster
+      - It gives sorted output
+    answer: 0
+    explanation: |
+      The cost is O(n log k) time and O(k) space.
+
+  - id: median-output
+    type: output
+    difficulty: apply
+    source: median-of-a-stream-two-heaps
+    prompt: 'The numbers 5, 15, 1, 3 arrive in order. What does `findMedian()` return after each one?'
+    code:
+      lang: java
+      text: |
+        void addNum(int num) {
+            lower.offer(num);
+            upper.offer(lower.poll());
+            if (upper.size() > lower.size()) lower.offer(upper.poll());
+        }
+
+        double findMedian() {
+            if (lower.size() > upper.size()) return lower.peek();
+            return (lower.peek() + (long) upper.peek()) / 2.0;
+        }
+    choices:
+      - 5.0, 10.0, 5.0, 4.0
+      - 5.0, 10.0, 5.0, 5.0
+      - 5.0, 15.0, 5.0, 4.0
+      - 5.0, 10.0, 1.0, 3.0
+    answer: 0
+    explanation: |
+      After all four, lower is {1, 3} and upper is {5, 15}, so the median is (3 + 5) / 2.
+
+  - id: median-heaps
+    type: single
+    difficulty: apply
+    source: median-of-a-stream-two-heaps
+    prompt: In the running median, which heap holds the smaller half?
+    choices:
+      - A max-heap, so its top is the biggest of the small half
+      - A min-heap
+      - Either; it doesn't matter
+      - Neither; a sorted list is used
+    answer: 0
+    explanation: |
+      The bigger half is in a min-heap, so its top is the smallest of the big half.
+
+  - id: merge-k
+    type: single
+    difficulty: apply
+    source: other-heap-patterns
+    prompt: How does a heap help merge k sorted lists with n items in total?
+    choices:
+      - A min-heap holds the current head of each list; poll the smallest, then push that list's next item; O(n log k)
+      - Put all n items in a heap; O(n)
+      - Merge the lists two at a time with no heap; O(n)
+      - Sort each list again
+    answer: 0
+    explanation: |
+      The heap never holds more than k items.
+
+  - id: meeting-rooms
+    type: single
+    difficulty: apply
+    source: other-heap-patterns
+    prompt: For "minimum meeting rooms", meetings are sorted by start time. What does the heap hold?
+    choices:
+      - The end times of meetings in progress; pop any that ended before the next start, and the heap size is the number of rooms in use
+      - The start times
+      - The meeting lengths
+      - The room numbers
+    answer: 0
+    explanation: |
+      The largest heap size during the sweep is the answer.
+
+  - id: max-heap-java
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: How do you make a max-heap with Java's `PriorityQueue`?
+    choices:
+      - '`new PriorityQueue<>(Comparator.reverseOrder())`'
+      - '`new PriorityQueue<>(true)`'
+      - '`new MaxPriorityQueue<>()`'
+      - '`new PriorityQueue<>((a, b) -> b - a)` is the safest'
+    answer: 0
+    explanation: |
+      `b - a` overflows for large values. `Integer.compare(b, a)` is also safe.
+
+  - id: average-overflow
+    type: output
+    difficulty: apply
+    source: common-mistakes
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        int x = Integer.MAX_VALUE, y = Integer.MAX_VALUE;
+        System.out.println((x + y) / 2 + " " + (x + (long) y) / 2.0);
+    choices:
+      - '-1 2.147483647E9'
+      - 2147483647 2.147483647E9
+      - '-1 -1.0'
+      - An `ArithmeticException`
+    answer: 0
+    explanation: |
+      `x + y` overflows to -2. Casting one side to `long` first avoids it. The median code does this.
+
+  - id: mutate-item
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A scheduler lowers a job''s `priority` field while the job sits in a `PriorityQueue`. The job comes out much later than it should. Why?'
+    choices:
+      - The heap only reorders on push and pop, so a changed item stays in its old place; remove it and add it again, or push a new entry and skip the stale one
+      - '`PriorityQueue` reads priorities only once a day'
+      - The comparator must be static
+      - Jobs can't have priorities
+    answer: 0
+    explanation: |
+      Changing an item inside the heap breaks the order silently.
+
+  - id: heap-vs-treemap
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you use a heap instead of a `TreeMap`?" Which answer is strongest?'
+    choices:
+      - When I only need the min or max plus adds and removes at the top; a heap is simpler, array-based and faster; a `TreeMap` also gives search, ordered iteration and O(log n) removal of any key, which suits a sliding window
+      - Always use a heap; `TreeMap` is slow
+      - Always use a `TreeMap`; it does everything
+      - When keys are strings
+    answer: 0
+    explanation: |
+      The strong answer names what each one can do that the other can't.
+
+  - id: interview-heapify
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is heapify O(n)?" Which answer is strongest?'
+    choices:
+      - A node's work depends on how far it can move down; half are leaves, a quarter move one level, and so on, which sums to under 2n; inserting one at a time is what costs O(n log n)
+      - Because heaps are arrays
+      - Because each sift is O(1)
+      - Because it only touches half the items
+    answer: 0
+    explanation: |
+      The key idea is that most nodes are near the bottom.
+
+  - id: interview-billion
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you find the k largest in a stream of a billion numbers?" Which answer is strongest?'
+    choices:
+      - A min-heap of size k; add each number and pop the smallest when the size passes k; O(k) memory and O(n log k) time; the top is the k-th largest so far
+      - Store all numbers and sort them
+      - A max-heap of all numbers, then pop k times
+      - Keep a sorted array of all numbers
+    answer: 0
+    explanation: |
+      Storing a billion numbers is the cost the strong answer avoids.
+
+  - id: heapsort-default
+    type: single
+    difficulty: analyse
+    source: heap-sort
+    prompt: Heap sort has a guaranteed O(n log n) and O(1) space. Why don't libraries use it as the default sort?
+    choices:
+      - It jumps around the array and uses the CPU cache poorly, so it's slower than quick sort in practice, and it isn't stable
+      - It's O(n²) on sorted input
+      - It needs O(n) extra memory
+      - It can't sort integers
+    answer: 0
+    explanation: |
+      Libraries use it as a fallback when quick sort recurses too deeply.
+
+  - id: iterate-pq
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A report loops over a `PriorityQueue` with for-each to print tasks by priority, but the order looks wrong. Why?'
+    choices:
+      - Iteration follows the internal array, which is only partly ordered; only repeated `poll()` gives sorted order
+      - The comparator is ignored during iteration
+      - '`PriorityQueue` is a max-heap'
+      - The queue was modified by another thread
+    answer: 0
+    explanation: |
+      To print in order without emptying the heap, copy it and poll the copy, or sort a list.
