@@ -1,0 +1,397 @@
+topic: topic_greedy
+status: draft
+questions:
+  - id: greedy-def
+    type: single
+    difficulty: recall
+    source: how-greedy-works
+    prompt: What does a greedy algorithm do?
+    choices:
+      - Takes the best-looking choice at each step and never goes back
+      - Tries every combination and keeps the best
+      - Saves answers to sub-problems in a table
+      - Backtracks when a choice fails
+    answer: 0
+    explanation: |
+      It's only correct when local best choices lead to the best overall answer.
+
+  - id: greedy-cost
+    type: single
+    difficulty: recall
+    source: how-greedy-works
+    prompt: What is the usual cost of a greedy algorithm that sorts first?
+    choices:
+      - O(n log n) for the sort plus O(n) for the scan
+      - O(n²)
+      - O(2ⁿ)
+      - O(n × W)
+    answer: 0
+    explanation: |
+      The scan applies the rule once per item.
+
+  - id: exchange-fill
+    type: fill
+    difficulty: recall
+    source: proving-a-greedy-choice-is-safe
+    prompt: The proof that swapping the greedy choice into an optimal solution never makes it worse is called an ____ argument.
+    accept: ['exchange']
+    explanation: |
+      Repeat the swap and the optimal solution turns into the greedy one.
+
+  - id: prefix-code
+    type: single
+    difficulty: recall
+    source: huffman-coding
+    prompt: Why can Huffman codes be decoded without separators?
+    choices:
+      - No code is the start of another code; it's a prefix code
+      - Every code has the same length
+      - Codes are separated by a zero bit
+      - The decoder knows the message length
+    answer: 0
+    explanation: |
+      Huffman coding is used in DEFLATE, which ZIP, gzip and PNG use.
+
+  - id: fractional
+    type: single
+    difficulty: recall
+    source: where-greedy-works
+    prompt: Why does greedy by value per kilo work for **fractional** knapsack but not 0/1 knapsack?
+    choices:
+      - Items can be split, so the best ratio always wins; in 0/1, a whole item can waste space
+      - Fractional knapsack has no weight limit
+      - 0/1 knapsack is sorted differently
+      - It works for both
+    answer: 0
+    explanation: |
+      0/1 knapsack needs DP.
+
+  - id: heuristic
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is a **heuristic**?
+    choices:
+      - A rule that often works well but has no proof of being optimal
+      - A greedy algorithm with a proof
+      - A DP table
+      - A counterexample
+    answer: 0
+    explanation: |
+      Nearest-city routing for the travelling salesman is a heuristic.
+
+  - id: real-greedy
+    type: multi
+    difficulty: recall
+    source: where-greedy-works
+    prompt: Which of these are greedy algorithms? Select all that apply.
+    choices:
+      - Dijkstra's shortest path
+      - Kruskal's minimum spanning tree
+      - Huffman coding
+      - Edit distance
+    answer: [0, 1, 2]
+    explanation: |
+      Edit distance is DP.
+
+  - id: meetings-output
+    type: output
+    difficulty: apply
+    source: interval-scheduling
+    prompt: 'Meetings are [0,4], [1,3], [3,5], [4,6], [5,8]. What does `maxMeetings` return? And if `>=` is changed to `>`?'
+    code:
+      lang: java
+      text: |
+        Arrays.sort(intervals, Comparator.comparingInt(a -> a[1]));
+        int count = 0;
+        long lastEnd = Long.MIN_VALUE;
+        for (int[] in : intervals) {
+            if (in[0] >= lastEnd) {
+                count++;
+                lastEnd = in[1];
+            }
+        }
+        return count;
+    choices:
+      - 3, then 2
+      - 3, then 3
+      - 2, then 2
+      - 4, then 3
+    answer: 0
+    explanation: |
+      With `>=`, [1,3], [3,5] and [5,8] fit. With `>`, a meeting that starts when the last one ends
+      counts as overlapping, so only [1,3] and [4,6] fit.
+
+  - id: sort-key
+    type: single
+    difficulty: apply
+    source: interval-scheduling
+    prompt: Why does interval scheduling sort by **end** time instead of start time?
+    choices:
+      - The earliest-ending meeting leaves the most room; sorting by start lets one long early meeting block many short ones
+      - End times are always unique
+      - Sorting by start is slower
+      - It doesn't matter which key you use
+    answer: 0
+    explanation: |
+      Sorting by length also fails: a short meeting can overlap two that would both fit.
+
+  - id: remove-min
+    type: single
+    difficulty: apply
+    source: interval-scheduling
+    prompt: '"Find the fewest intervals to remove so the rest don''t overlap." How does this relate to interval scheduling?'
+    choices:
+      - It's the total count minus the most non-overlapping intervals
+      - It's a different problem that needs DP
+      - It's the number of overlapping pairs
+      - It's always one
+    answer: 0
+    explanation: |
+      Keep as many as possible; everything else is removed.
+
+  - id: merge-intervals
+    type: single
+    difficulty: apply
+    source: related-interval-problems
+    prompt: How do you merge overlapping intervals?
+    choices:
+      - Sort by start; if the next one starts before the current end, extend the end, otherwise start a new range
+      - Sort by end and take each one that fits
+      - Sort by length
+      - Use a min-heap of start times
+    answer: 0
+    explanation: |
+      Sorted by start, overlapping intervals sit next to each other.
+
+  - id: merge-output
+    type: output
+    difficulty: apply
+    source: related-interval-problems
+    prompt: 'What does `merge` return for [8,10], [1,3], [2,6], [9,12], [6,7]?'
+    code:
+      lang: java
+      text: |
+        List<int[]> merge(int[][] intervals) {
+            Arrays.sort(intervals, Comparator.comparingInt(a -> a[0]));
+            List<int[]> out = new ArrayList<>();
+            for (int[] in : intervals) {
+                if (!out.isEmpty() && in[0] <= out.get(out.size() - 1)[1]) {
+                    out.get(out.size() - 1)[1] = Math.max(out.get(out.size() - 1)[1], in[1]);
+                } else {
+                    out.add(in);
+                }
+            }
+            return out;
+        }
+    choices:
+      - '[1, 7], [8, 12]'
+      - '[1, 6], [6, 7], [8, 12]'
+      - '[1, 7], [8, 10], [9, 12]'
+      - '[1, 12]'
+    answer: 0
+    explanation: |
+      [6, 7] touches [1, 6] because `<=` counts a shared end as overlap. [9, 12] extends [8, 10].
+
+  - id: meeting-rooms
+    type: single
+    difficulty: apply
+    source: related-interval-problems
+    prompt: For "minimum meeting rooms", what does the min-heap hold?
+    choices:
+      - End times of rooms in use; reuse a room if the earliest end is at or before the new start
+      - Start times
+      - Meeting lengths
+      - Room numbers in order
+    answer: 0
+    explanation: |
+      The largest heap size during the scan is the answer.
+
+  - id: jump-output
+    type: output
+    difficulty: apply
+    source: jump-game
+    prompt: 'What do `canJump({2, 3, 1, 1, 4})`, `canJump({3, 2, 1, 0, 4})` and `jump({2, 3, 1, 1, 4})` return?'
+    code:
+      lang: java
+      text: |
+        boolean canJump(int[] nums) {
+            int farthest = 0;
+            for (int i = 0; i < nums.length; i++) {
+                if (i > farthest) return false;
+                farthest = Math.max(farthest, i + nums[i]);
+            }
+            return true;
+        }
+    choices:
+      - true, false, 2
+      - true, true, 2
+      - true, false, 3
+      - false, false, 2
+    answer: 0
+    explanation: |
+      In the second array every path lands on the 0 at index 3. For the fewest jumps, go 0 → 1 → 4.
+
+  - id: jump2-levels
+    type: single
+    difficulty: apply
+    source: jump-game
+    prompt: How does Jump Game II count the fewest jumps in O(n)?
+    choices:
+      - Like BFS by levels; all indexes reachable with k jumps form one level, and reaching the level's end means one more jump
+      - Try every path with recursion
+      - Always jump to the farthest index
+      - Use DP with O(n²) time
+    answer: 0
+    explanation: |
+      Jumping as far as possible each time can miss a better path; tracking levels doesn't.
+
+  - id: gas-output
+    type: output
+    difficulty: apply
+    source: gas-station
+    prompt: 'What does `canCompleteCircuit` return for gas {1, 2, 3, 4, 5}, cost {3, 4, 5, 1, 2}? And for gas {2, 3, 4}, cost {3, 4, 3}?'
+    code:
+      lang: java
+      text: |
+        for (int i = 0; i < gas.length; i++) {
+            int diff = gas[i] - cost[i];
+            total += diff;
+            tank += diff;
+            if (tank < 0) { start = i + 1; tank = 0; }
+        }
+        return total >= 0 ? start : -1;
+    choices:
+      - 3, then -1
+      - 4, then -1
+      - 3, then 2
+      - 0, then -1
+    answer: 0
+    explanation: |
+      The tank goes negative at stations 0, 1 and 2, so the start moves to 3. In the second case total
+      gas is 9 and total cost is 10.
+
+  - id: huffman-order
+    type: order
+    difficulty: apply
+    source: huffman-coding
+    prompt: Put the steps for building a Huffman tree in order.
+    choices:
+      - Put every symbol in a min-heap by frequency
+      - Take the two least frequent nodes
+      - Join them under a new node with their summed frequency, and put it back
+      - Repeat until one node is left, then read codes as paths from the root
+    explanation: |
+      With a heap, building the tree takes O(n log n).
+
+  - id: knapsack-counter
+    type: single
+    difficulty: apply
+    source: when-greedy-fails
+    prompt: 'Capacity 50. Items: (10 kg, 60), (20 kg, 100), (30 kg, 120). What does greedy by value per kilo give, and what is the best?'
+    choices:
+      - Greedy 160, best 220
+      - Greedy 220, best 220
+      - Greedy 180, best 220
+      - Greedy 160, best 160
+    answer: 0
+    explanation: |
+      Greedy takes the first two, then the 30 kg item doesn't fit. The best is the second and third.
+
+  - id: standard-coins
+    type: single
+    difficulty: apply
+    source: when-greedy-fails
+    prompt: Greedy coin change works for 1, 5, 10 and 25. What does that tell you?
+    choices:
+      - It's a property of those coin values, not of coin change in general
+      - Greedy always works for coin change
+      - Greedy works whenever a 1 coin exists
+      - DP is never needed for coins
+    answer: 0
+    explanation: |
+      With coins [1, 3, 4] and amount 6, greedy gives three coins instead of two.
+
+  - id: inclusive-ends
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A booking system says a meeting ending at 3 and one starting at 3 clash, and users complain. What should the team check?'
+    choices:
+      - Whether ends are exclusive in the domain, and use `>=` instead of `>` in the overlap check to match
+      - The sort key
+      - Whether the heap is a max-heap
+      - Whether greedy works at all
+    answer: 0
+    explanation: |
+      Decide if ends are inclusive or exclusive, then make the comparison match.
+
+  - id: no-reason
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A candidate solves a scheduling problem with "always pick the shortest task" and says it''s optimal. What''s the best follow-up?'
+    choices:
+      - Ask for an exchange argument, or test small tricky inputs for a counterexample; without one, it's a heuristic
+      - Accept it, since greedy is usually right
+      - Ask them to rewrite it with DP immediately
+      - Ask for the Big-O only
+    answer: 0
+    explanation: |
+      A greedy choice needs a reason to be safe.
+
+  - id: comparator-subtract
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Intervals with very large positive and negative `int` times are sorted with `(a, b) -> a[1] - b[1]`. The order is sometimes wrong. Why?'
+    choices:
+      - The subtraction overflows and flips the sign; use `Comparator.comparingInt`
+      - Sorting is unstable
+      - Intervals must be sorted by start
+      - Arrays can't be sorted with lambdas
+    answer: 0
+    explanation: |
+      `Comparator.comparingInt` and `Integer.compare` never overflow.
+
+  - id: interview-greedy-dp
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you decide between greedy and DP?" Which answer is strongest?'
+    choices:
+      - Look for a simple local rule, justify it with an exchange argument, and test small tricky inputs; if I find a counterexample or the choice depends on future decisions, I use DP
+      - Always try greedy first and submit it
+      - Use DP for anything with an array
+      - Greedy for sorted input, DP otherwise
+    answer: 0
+    explanation: |
+      The strong answer gives a test and a fallback.
+
+  - id: interview-gas
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why can the gas station solution skip every station between the start and the failure point?" Which answer is strongest?'
+    choices:
+      - Each of those stations was reached with a tank of zero or more, so starting there would arrive at the failure point with even less fuel
+      - Because those stations have no gas
+      - Because the circle is symmetric
+      - It can't; it must try every start
+    answer: 0
+    explanation: |
+      This is what makes one pass enough.
+
+  - id: interview-huffman
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is Huffman coding optimal?" Which answer is strongest?'
+    choices:
+      - The two rarest symbols can always be siblings at the deepest level of some best tree; merging them gives a smaller problem of the same kind
+      - Because it uses a heap
+      - Because codes are short
+      - Because every symbol gets the same length
+    answer: 0
+    explanation: |
+      This is an exchange argument for Huffman.
