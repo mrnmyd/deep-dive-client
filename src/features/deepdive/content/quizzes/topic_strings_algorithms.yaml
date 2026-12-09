@@ -1,0 +1,385 @@
+topic: topic_strings_algorithms
+status: draft
+questions:
+  - id: immutable
+    type: single
+    difficulty: recall
+    source: java-string-facts
+    prompt: Why is `s += c` in a loop O(n²) in Java?
+    choices:
+      - '`String` is immutable, so each `+=` makes a new string and copies all the old characters'
+      - '`+=` is a synchronised method'
+      - Strings are stored as linked lists
+      - The garbage collector runs on every step
+    answer: 0
+    explanation: |
+      `StringBuilder` keeps a growable buffer, so appending is amortised O(1).
+
+  - id: naive-cost
+    type: single
+    difficulty: recall
+    source: pattern-search-the-naive-way
+    prompt: What is the worst-case cost of naive pattern search, for text length n and pattern length m?
+    choices:
+      - O(n × m)
+      - O(n + m)
+      - O(n log m)
+      - O(m²)
+    answer: 0
+    explanation: |
+      After a failed partial match it starts again one step later and forgets what it compared.
+
+  - id: lps-def
+    type: single
+    difficulty: recall
+    source: kmp-knuth-morris-pratt
+    prompt: In KMP, what is `lps[i]`?
+    choices:
+      - The length of the longest proper prefix of pattern[0..i] that is also a suffix of it
+      - The number of times the pattern appears up to i
+      - The last position where the pattern matched
+      - The length of the longest palindrome ending at i
+    answer: 0
+    explanation: |
+      "Proper" means it is not the whole string.
+
+  - id: rolling-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: A hash that updates in O(1) when a window slides by one is called a ____ hash.
+    accept: ['rolling']
+    explanation: |
+      Rabin-Karp removes the old first character and adds the new one.
+
+  - id: z-def
+    type: single
+    difficulty: recall
+    source: z-algorithm
+    prompt: What is `z[i]` in the Z-algorithm?
+    choices:
+      - The length of the longest substring starting at i that matches the start of the string
+      - The number of zeros before i
+      - The longest palindrome centred at i
+      - The hash of the prefix ending at i
+    answer: 0
+    explanation: |
+      For "aabaab", `z[3] = 3` because "aab" at index 3 matches the start.
+
+  - id: manacher-cost
+    type: single
+    difficulty: recall
+    source: palindromes-and-manacher
+    prompt: What does Manacher's algorithm cost for the longest palindromic substring?
+    choices:
+      - O(n)
+      - O(n²)
+      - O(n log n)
+      - O(n³)
+    answer: 0
+    explanation: |
+      Expand around the centre is O(n²), and is the usual interview answer.
+
+  - id: surrogate
+    type: output
+    difficulty: recall
+    source: java-string-facts
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        String e = "a😀";
+        System.out.println(e.length() + " " + e.codePointCount(0, e.length()));
+    choices:
+      - 3 2
+      - 2 2
+      - 2 3
+      - 3 3
+    answer: 0
+    explanation: |
+      The emoji needs two `char` values, a surrogate pair. For full Unicode, loop over
+      `codePoints()`.
+
+  - id: equals-output
+    type: output
+    difficulty: apply
+    source: java-string-facts
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        String a = "hi", b = new String("hi"), c = "h" + "i";
+        System.out.println((a == b) + " " + a.equals(b) + " " + (a == c));
+    choices:
+      - false true true
+      - true true true
+      - false true false
+      - true true false
+    answer: 0
+    explanation: |
+      `new String` makes a separate object. `"h" + "i"` is joined at compile time into the same
+      constant. Compare text with `equals`, never `==`.
+
+  - id: tool-match
+    type: single
+    difficulty: apply
+    source: everyday-string-patterns
+    prompt: '"Find the longest substring with at most two different characters." Which tool fits?'
+    choices:
+      - A sliding window
+      - KMP
+      - Rabin-Karp
+      - Manacher
+    answer: 0
+    explanation: |
+      Longest or shortest substring with a rule is a sliding-window shape.
+
+  - id: anagram-key
+    type: single
+    difficulty: apply
+    source: everyday-string-patterns
+    prompt: To group anagrams, why use letter counts as the key instead of sorting each word?
+    choices:
+      - Counting is O(k) per word; sorting is O(k log k)
+      - Sorted keys don't work for anagrams
+      - Counts use less memory than any string
+      - Sorting changes the original word
+    answer: 0
+    explanation: |
+      Both give a correct key. Counting is faster for long words.
+
+  - id: lps-output
+    type: output
+    difficulty: apply
+    source: kmp-knuth-morris-pratt
+    prompt: What does `buildLps("AABAAA")` return?
+    code:
+      lang: java
+      text: |
+        int[] buildLps(String p) {
+            int[] lps = new int[p.length()];
+            for (int i = 1, len = 0; i < p.length(); ) {
+                if (p.charAt(i) == p.charAt(len)) lps[i++] = ++len;
+                else if (len > 0) len = lps[len - 1];
+                else lps[i++] = 0;
+            }
+            return lps;
+        }
+    choices:
+      - '[0, 1, 0, 1, 2, 2]'
+      - '[0, 1, 0, 1, 2, 3]'
+      - '[0, 1, 0, 0, 1, 2]'
+      - '[0, 0, 0, 1, 2, 2]'
+    answer: 0
+    explanation: |
+      At the last A, "AAB" can't extend, so it falls back to the border "A" and extends to "AA".
+
+  - id: kmp-mismatch
+    type: single
+    difficulty: apply
+    source: kmp-knuth-morris-pratt
+    prompt: In KMP, after j characters matched and then a mismatch, what happens?
+    choices:
+      - The text index stays; j becomes `lps[j - 1]`, because those characters are known to match
+      - The text index moves back j steps
+      - The search restarts from the beginning
+      - j becomes 0 always
+    answer: 0
+    explanation: |
+      The text index never moves back, which gives O(n + m).
+
+  - id: rk-confirm
+    type: single
+    difficulty: apply
+    source: rabin-karp-rolling-hash
+    prompt: In Rabin-Karp, the window hash equals the pattern hash. What next?
+    choices:
+      - Compare the characters to confirm, because different strings can have the same hash
+      - Report a match right away
+      - Compute a second rolling hash and stop
+      - Move the window by m
+    answer: 0
+    explanation: |
+      Many collisions make it O(n × m). A large prime modulus makes that very unlikely.
+
+  - id: rk-many
+    type: single
+    difficulty: apply
+    source: rabin-karp-rolling-hash
+    prompt: You must find which of 10,000 patterns of length 8 appear in a large text. What fits best?
+    choices:
+      - Rabin-Karp with all pattern hashes in a set, sliding one window over the text
+      - KMP once per pattern
+      - Naive search per pattern
+      - Manacher
+    answer: 0
+    explanation: |
+      One pass over the text checks every pattern. Aho-Corasick also handles different lengths.
+
+  - id: z-output
+    type: output
+    difficulty: apply
+    source: z-algorithm
+    prompt: 'Searching for "abab" in "ababab", you build `zArray("abab$ababab")`. Where does the pattern appear in the text?'
+    code:
+      lang: java
+      text: |
+        // zArray("abab$ababab") returns
+        // [0, 0, 2, 0, 0, 4, 0, 4, 0, 2, 0]
+    choices:
+      - At text positions 0 and 2
+      - At text positions 5 and 7
+      - Only at position 0
+      - At positions 0, 2 and 4
+    answer: 0
+    explanation: |
+      z equals 4 at indexes 5 and 7. Subtract the pattern length plus one for the `$`.
+
+  - id: z-separator
+    type: single
+    difficulty: apply
+    source: z-algorithm
+    prompt: Why must the `$` in `pattern + "$" + text` not appear in either string?
+    choices:
+      - So no match can cross from the text back into the pattern, which keeps every z value at most the pattern length
+      - Because `$` is faster to compare
+      - Because Java strings can't hold `$`
+      - To mark the end of the text
+    answer: 0
+    explanation: |
+      Any `z[i]` equal to the pattern length is then a real match.
+
+  - id: palindrome-output
+    type: output
+    difficulty: apply
+    source: palindromes-and-manacher
+    prompt: What does `longestPalindrome` return for "cbbd" and for "babad"?
+    code:
+      lang: java
+      text: |
+        for (int c = 0; c < 2 * s.length() - 1; c++) {
+            int l = c / 2, r = l + c % 2;
+            while (l >= 0 && r < s.length() && s.charAt(l) == s.charAt(r)) { l--; r++; }
+            if (r - l - 1 > bestLen) { bestStart = l + 1; bestLen = r - l - 1; }
+        }
+    choices:
+      - bb, then bab
+      - c, then bab
+      - bb, then aba
+      - cbbc, then babad
+    answer: 0
+    explanation: |
+      "bb" is centred on a gap. For "babad", "bab" and "aba" are both length 3, and "bab" is found
+      first.
+
+  - id: algorithm-order
+    type: multi
+    difficulty: apply
+    source: pattern-search-the-naive-way
+    prompt: Which pattern-search algorithms are O(n + m) even in the worst case? Select all that apply.
+    choices:
+      - KMP
+      - Z-algorithm
+      - Rabin-Karp
+      - Naive search
+    answer: [0, 1]
+    explanation: |
+      Rabin-Karp is O(n + m) on average, but O(n × m) with many collisions.
+
+  - id: even-palindromes
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A palindrome finder expands only from each character. On "abba" it returns "a". Why?'
+    choices:
+      - Even-length palindromes are centred on a gap between characters; expand from the 2n − 1 centres
+      - The loop stops too early
+      - '"abba" isn''t a palindrome'
+      - It should compare with `==`
+    answer: 0
+    explanation: |
+      Manacher avoids the two cases with separators, like `a#b#b#a`.
+
+  - id: unicode-reverse
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A "reverse the string" feature reverses `char` by `char`. Names with emoji come out as broken symbols. Why?
+    choices:
+      - Emoji are surrogate pairs of two `char` values; reversing splits and swaps the pair; work with code points
+      - Emoji can't be stored in Java strings
+      - The font is missing
+      - '`StringBuilder` can''t hold emoji'
+    answer: 0
+    explanation: |
+      `StringBuilder.reverse()` keeps surrogate pairs together.
+
+  - id: hash-trust
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A duplicate-paragraph detector reports two paragraphs as equal when their rolling hashes match. Users report false duplicates. What''s wrong?'
+    choices:
+      - Hash collisions; equal hashes don't prove equal text, so confirm with a real comparison
+      - The modulus is prime
+      - The window is too short
+      - Rolling hashes only work on numbers
+    answer: 0
+    explanation: |
+      Two different hashes make collisions rarer, but the confirm step is still needed for correctness.
+
+  - id: interview-kmp
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How does KMP avoid going back in the text?" Which answer is strongest?'
+    choices:
+      - It precomputes, for each pattern prefix, the longest proper prefix that is also a suffix; after a mismatch with j matched, it continues from `lps[j - 1]` because those characters are known; the text index only moves forward, O(n + m)
+      - It hashes the pattern
+      - It searches from the end of the text
+      - It skips m characters after every mismatch
+    answer: 0
+    explanation: |
+      Skipping ahead using the pattern's last characters is Boyer-Moore, a different idea.
+
+  - id: interview-rk
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you use Rabin-Karp instead of KMP?" Which answer is strongest?'
+    choices:
+      - For many patterns of the same length, with their hashes in a set and one rolling window; or to find repeated substrings with binary search on length; I always confirm hash matches
+      - Always, because hashing is faster
+      - Never; KMP is always better
+      - When the text is short
+    answer: 0
+    explanation: |
+      The strong answer names the case and the collision check.
+
+  - id: interview-concat
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is string concatenation in a loop slow in Java?" Which answer is strongest?'
+    choices:
+      - '`String` is immutable, so each `+=` copies all old characters, about n²/2 in total; `StringBuilder` appends in amortised O(1); the compiler only optimises simple one-line concatenation'
+      - Because Java strings are UTF-16
+      - Because of garbage collection pauses only
+      - It isn't slow; the JIT fixes it
+    answer: 0
+    explanation: |
+      The JIT doesn't turn a `+=` loop into a builder.
+
+  - id: rsync
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: How does `rsync` find matching blocks between two files quickly?
+    choices:
+      - A rolling checksum, in the same spirit as Rabin-Karp, checks every window position cheaply
+      - It compares every byte
+      - It uses KMP on each block
+      - It sorts both files
+    answer: 0
+    explanation: |
+      Rolling hashes also help find duplicate chunks for deduplication.
