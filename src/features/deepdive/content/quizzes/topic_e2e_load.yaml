@@ -1,5 +1,5 @@
 topic: topic_e2e_load
-status: draft
+status: reviewed
 questions:
   - id: soak-test
     type: single

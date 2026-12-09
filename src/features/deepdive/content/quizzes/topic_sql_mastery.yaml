@@ -1,5 +1,5 @@
 topic: topic_sql_mastery
-status: draft
+status: reviewed
 questions:
   - id: logical-order
     type: order

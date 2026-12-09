@@ -1,5 +1,5 @@
 topic: topic_cicd
-status: draft
+status: reviewed
 questions:
   - id: delivery-vs-deployment
     type: single

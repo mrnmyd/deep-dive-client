@@ -1,5 +1,5 @@
 topic: topic_kafka_messaging
-status: draft
+status: reviewed
 questions:
   - id: read-does-not-delete
     type: single

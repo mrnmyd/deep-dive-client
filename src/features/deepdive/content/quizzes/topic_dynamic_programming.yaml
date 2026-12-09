@@ -1,5 +1,5 @@
 topic: topic_dynamic_programming
-status: draft
+status: reviewed
 questions:
   - id: dp-conditions
     type: multi

@@ -1,5 +1,5 @@
 topic: topic_networking
-status: draft
+status: reviewed
 questions:
   - id: cname
     type: single

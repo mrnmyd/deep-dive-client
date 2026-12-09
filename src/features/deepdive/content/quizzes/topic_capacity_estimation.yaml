@@ -1,5 +1,5 @@
 topic: topic_capacity_estimation
-status: draft
+status: reviewed
 questions:
   - id: seconds-per-day
     type: single

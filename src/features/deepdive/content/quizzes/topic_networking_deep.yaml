@@ -1,5 +1,5 @@
 topic: topic_networking_deep
-status: draft
+status: reviewed
 questions:
   - id: rtt-def
     type: single

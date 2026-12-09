@@ -1,5 +1,5 @@
 topic: topic_os_fundamentals
-status: draft
+status: reviewed
 questions:
   - id: system-call
     type: single

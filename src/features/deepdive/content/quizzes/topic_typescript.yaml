@@ -1,5 +1,5 @@
 topic: topic_typescript
-status: draft
+status: reviewed
 questions:
   - id: declaration-merging
     type: single

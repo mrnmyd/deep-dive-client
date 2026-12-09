@@ -151,15 +151,15 @@ Each wave: draft → check code → validate → fix page errors found → revie
 
 Waves follow the path order (Game_Design §8). Optional topics come last.
 
-| Wave | Paper                                    | Topics | Status                   |
-| ---- | ---------------------------------------- | ------ | ------------------------ |
-| 1    | Backend & Java                           | 16     | Drafted, awaiting review |
-| 2    | Frontend & React                         | 12     | Drafted, awaiting review |
-| 3    | System Design                            | 17     | Drafted, awaiting review |
-| 4    | Senior Skills                            | 6      | Drafted, awaiting review |
-| 5    | DevOps/Cloud/AI and Systems Fundamentals | 6      | Drafted, awaiting review |
-| 6    | DSA (tier 1, then tier 2)                | 11     | Drafted, awaiting review |
-| 7    | Optional topics                          | 8      | Drafted, awaiting review |
+| Wave | Paper                                    | Topics | Status   |
+| ---- | ---------------------------------------- | ------ | -------- |
+| 1    | Backend & Java                           | 16     | Reviewed |
+| 2    | Frontend & React                         | 12     | Reviewed |
+| 3    | System Design                            | 17     | Reviewed |
+| 4    | Senior Skills                            | 6      | Reviewed |
+| 5    | DevOps/Cloud/AI and Systems Fundamentals | 6      | Reviewed |
+| 6    | DSA (tier 1, then tier 2)                | 11     | Reviewed |
+| 7    | Optional topics                          | 8      | Reviewed |
 
 (Pilot topics from 2.3 count toward their waves.)
 

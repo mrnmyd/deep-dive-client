@@ -1,5 +1,5 @@
 topic: topic_greedy
-status: draft
+status: reviewed
 questions:
   - id: greedy-def
     type: single

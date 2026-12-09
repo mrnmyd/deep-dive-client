@@ -1,5 +1,5 @@
 topic: topic_aws
-status: draft
+status: reviewed
 questions:
   - id: az-meaning
     type: single

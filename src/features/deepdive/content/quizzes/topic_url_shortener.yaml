@@ -1,5 +1,5 @@
 topic: topic_url_shortener
-status: draft
+status: reviewed
 questions:
   - id: hot-path
     type: single

@@ -1,5 +1,5 @@
 topic: topic_news_feed
-status: draft
+status: reviewed
 questions:
   - id: fanout-write-meaning
     type: single
