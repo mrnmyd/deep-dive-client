@@ -85,10 +85,10 @@ export function daysBetween(a: string, b: string): number
 
 ### 5.1 One store, one reducer
 
-All game data lives in a single Zustand store persisted to localStorage under **`pt_game`**. Every change goes through one pure function:
+All game data lives in a single Zustand store, saved to localStorage under **`pt_game`** as the plain `GameState` (no persist wrapper), so backups stay readable. Every change goes through one pure function:
 
 ```ts
-applyEvent(state: GameState, event: GameEvent, ctx: { now: number; config: GameConfig }):
+applyEvent(state: GameState, event: GameEvent, ctx: { now: number; config: GameConfig; catalog: Catalog }):
   { state: GameState; effects: GameEffect[] }
 ```
 
@@ -98,16 +98,17 @@ Why: finishing a quiz changes topic mastery, question stats, the attempt log, XP
 
 ### 5.2 Events
 
-| Event               | Sent by                                        | Main effects                                                                             |
-| ------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `DAY_OPENED`        | App start and on focus if the game day changed | Settle streak and freezes for missed days; generate quests; check rank risk and demotion |
-| `TOPIC_READING`     | Reader (25% scroll or 3 minutes)               | New → Reading                                                                            |
-| `TOPIC_READ_TO_END` | Reader (bottom reached)                        | Read XP (once)                                                                           |
-| `QUIZ_COMPLETED`    | Quiz page                                      | Mastery update, question stats, attempt log, XP, quests, streak, rank                    |
-| `FOCUS_MINUTES`     | Session timer on stop                          | Minutes XP (capped), Learn/Stretch quest progress                                        |
-| `PROBLEM_SOLVED`    | Problems page / related problems               | Problem XP (once), Stretch quest                                                         |
-| `QUESTION_FLAGGED`  | Quiz results                                   | Adds to the flag list                                                                    |
-| `SETTINGS_CHANGED`  | Settings (intensity)                           | Applies from the next game day's quests                                                  |
+| Event                | Sent by                                        | Main effects                                                                             |
+| -------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `DAY_OPENED`         | App start and on focus if the game day changed | Settle streak and freezes for missed days; generate quests; check rank risk and demotion |
+| `TOPIC_READING`      | Reader (25% scroll or 3 minutes)               | New → Reading                                                                            |
+| `TOPIC_READ_TO_END`  | Reader (bottom reached)                        | Read XP (once)                                                                           |
+| `QUIZ_COMPLETED`     | Quiz page                                      | Mastery update, question stats, attempt log, XP, quests, streak, rank                    |
+| `FOCUS_MINUTES`      | Session timer on stop                          | Minutes XP (capped), Learn/Stretch quest progress                                        |
+| `PROBLEM_SOLVED`     | Problems page / related problems               | Problem XP (once), Stretch quest                                                         |
+| `QUESTION_FLAGGED`   | Quiz results                                   | Adds to the flag list                                                                    |
+| `QUESTION_UNFLAGGED` | Settings                                       | Removes it from the flag list, once the question is fixed                                |
+| `SETTINGS_CHANGED`   | Settings (intensity)                           | Applies from the next game day's quests                                                  |
 
 ### 5.3 State shape
 
@@ -122,16 +123,19 @@ type GameState = {
   attempts: QuizAttempt[] // newest last, capped at 300
   xp: { total: number; awarded: Record<string, number>; daily: Record<GameDay, number> }
   quests: { day: GameDay; intensity: Intensity; items: Quest[]; bonusAwarded: boolean } | null
+  focus: Record<GameDay, { total: number; uncleared: number }> // focused minutes, for quests and minutes XP
   streak: {
     current: number
     longest: number
     lastCountedDay: GameDay | null
+    startDay: GameDay | null // first day of the current streak, for milestone ids
     freezes: number
     frozenDays: GameDay[]
   }
   rank: { current: RankId; atRiskSince: GameDay | null; history: { day: GameDay; rank: RankId }[] }
   flags: { topicId: TopicId; questionId: string; at: number; note?: string }[]
   settings: { intensity: Intensity }
+  lastOpenedDay: GameDay | null // the last game day DAY_OPENED settled
 }
 
 type TopicMastery = {
@@ -141,6 +145,7 @@ type TopicMastery = {
   clearedAt?: number
   masteredAt?: number
   lastClearAttemptAt?: number // for the 30-minute retry cooldown
+  clearFails: number // failed clear attempts; the cooldown applies only after a fail
   lapses: number
   readToEnd: boolean
 }
@@ -155,7 +160,7 @@ type TopicMastery = {
 
 ### 5.5 Derived values (selectors, not stored)
 
-`level(xp.total)`, `xpToNextLevel`, `isRusty(topic, today)`, `dueReviews(today)`, `countingMastered`, `rankEligibility`, `nextUp(today)`, `reviewForecast(14 days)`, `paperMastery(paperId)`.
+In `game/selectors.ts` and `game/srs.ts`: `level(xp.total)`, `xpToNextLevel`, `isRusty(topic, today)`, `dueReviews(today)`, `topicStatus`, `quizModeFor`, `countingMastered`, `rankEligibility`, `nextUp(today)`, `reviewForecast(14 days)`, `paperMastery(paperId)`.
 
 ### 5.6 Storage budget
 
@@ -217,7 +222,7 @@ const banks = import.meta.glob<string>('../content/quizzes/*.yaml', {
 
 `src/constants/routes.constant.ts` holds DeepDive routes only; the template routes (auth, demos) were removed in phase 0.
 
-Keyboard: existing shortcuts stay; add `q` (take quiz for the open topic), `g t` (Today), `g r` (start reviews), and `1`–`5` to pick answers in a quiz.
+Keyboard: existing shortcuts stay; add `q` (take quiz for the open topic), `g t` (Today), `g r` (start reviews), and `1`–`5` to pick answers in a quiz. `g r` used to open Progress; `g o` now opens Profile, which replaces it.
 
 ---
 
@@ -243,3 +248,8 @@ Vitest (with `jsdom` for the few React-facing tests).
 - Quiz banks load lazily per topic (§6.1).
 - Mermaid stays lazy-loaded (already the case).
 - Target: main bundle under 500 KB minified; Today screen interactive in under 1 s on a warm cache.
+- Every route is lazy, the Reader included, so the markdown stack loads with the first page that renders markdown.
+- Code highlighting uses `highlight.js/lib/core` with only the languages the content uses (`utils/highlight.ts`), not rehype-highlight, which bundles 37 grammars.
+- The command palette (with its fuzzy search) and the theme dropdown load the first time they open.
+- `describe.ts` formats dates with `Intl`, so date-fns loads only with the chart pages.
+- Measured (December 2026): main chunk 474 KB minified (154 KB gzip), down from 1,010 KB.

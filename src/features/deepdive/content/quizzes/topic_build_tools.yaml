@@ -1,0 +1,411 @@
+topic: topic_build_tools
+status: draft
+questions:
+  - id: pipeline-order
+    type: order
+    difficulty: recall
+    source: the-build-pipeline
+    prompt: Put the steps of a production build in order.
+    choices:
+      - 'Transform: remove types and turn JSX into JavaScript'
+      - 'Bundle: join modules into chunks'
+      - 'Tree-shake: remove exports nobody imports'
+      - 'Minify: remove spaces and shorten names'
+      - 'Hash: add a content hash to each file name'
+    explanation: |
+      The hash comes last because it depends on the final file content. That's what makes long
+      caching safe.
+
+  - id: vite-dev-no-bundle
+    type: single
+    difficulty: recall
+    source: vite
+    prompt: What does the Vite dev server do with your source files?
+    choices:
+      - Serves each module as a native ES module, only when the page needs it, without bundling
+      - Bundles the whole app with Rollup on every save
+      - Bundles the app once at startup with Webpack
+      - Compiles it to a single minified file
+    answer: 0
+    explanation: |
+      Skipping the bundle step is why startup and updates are fast. Vite still bundles for
+      production.
+
+  - id: prebundle-deps
+    type: single
+    difficulty: recall
+    source: why-the-dev-server-is-fast
+    prompt: What does Vite do with your `node_modules` dependencies in development?
+    choices:
+      - Pre-bundles them once with esbuild and caches the result
+      - Loads every file of every package separately on each page load
+      - Ignores them until the production build
+      - Copies them into your `src` folder
+    answer: 0
+    explanation: |
+      Some packages have hundreds of internal files. Pre-bundling turns each into one module, using
+      esbuild, a very fast tool written in Go.
+
+  - id: loaders-plugins
+    type: single
+    difficulty: recall
+    source: webpack-and-the-other-bundlers
+    prompt: In Webpack, what is the difference between a loader and a plugin?
+    choices:
+      - A loader transforms single files, like TypeScript or CSS; a plugin changes the whole build, like generating the HTML file
+      - A loader runs in the browser; a plugin runs in Node
+      - Loaders are for production and plugins for development
+      - They are two names for the same thing
+    answer: 0
+    explanation: |
+      The entry is where bundling starts, loaders handle individual file types, and plugins hook into
+      the build as a whole.
+
+  - id: flat-config
+    type: single
+    difficulty: recall
+    source: eslint
+    prompt: Since ESLint 9, where does the configuration usually live?
+    choices:
+      - One `eslint.config.js` file (the flat config)
+      - A `.eslintrc.json` file in every folder
+      - The `eslint` field of `tsconfig.json`
+      - The Prettier config file
+    answer: 0
+    explanation: |
+      The flat config is one JavaScript file that imports plugins and configs directly, instead of
+      cascading `.eslintrc` files resolved by name.
+
+  - id: hmr-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: Swapping only the changed module in the running page during development is called Hot Module ____ (HMR).
+    accept: ['Replacement']
+    explanation: |
+      With React Fast Refresh on top, component state is kept when possible, so you see changes
+      without losing your place.
+
+  - id: biome
+    type: single
+    difficulty: recall
+    source: prettier
+    prompt: Which newer tool, written in Rust, does both linting and formatting in one fast program?
+    choices:
+      - Biome
+      - Rollup
+      - Husky
+      - esbuild
+    answer: 0
+    explanation: |
+      Some teams replace ESLint and Prettier with Biome. Rollup bundles, Husky runs Git hooks, and
+      esbuild transforms code.
+
+  - id: build-passes-type-error
+    type: single
+    difficulty: apply
+    source: production-builds
+    prompt: '`vite build` succeeds, but a teammate''s editor shows a type error in the same code. What should the project add?'
+    choices:
+      - A separate `tsc --noEmit` step, locally and in CI
+      - Nothing; the build would fail if the error mattered
+      - A Vite plugin that minifies more
+      - A Prettier check
+    answer: 0
+    explanation: |
+      Vite only removes types; it never checks them. Without a type-check step, type errors reach
+      `main` unnoticed.
+
+  - id: rspack-move
+    type: single
+    difficulty: apply
+    source: webpack-and-the-other-bundlers
+    prompt: A large app with many custom Webpack loaders and Module Federation needs faster builds. What is usually the safest first move?
+    choices:
+      - Try Rspack, which accepts most Webpack config and plugins, and measure build times before and after
+      - Rewrite the build in Vite over a weekend
+      - Remove all loaders
+      - Switch to esbuild on its own for the whole app
+    answer: 0
+    explanation: |
+      Rspack is written in Rust and keeps Webpack's model, so the migration is small. For new
+      projects, Vite is the default choice.
+
+  - id: eslint-prettier-fight
+    type: single
+    difficulty: apply
+    source: prettier
+    prompt: After Prettier formats a file, ESLint reports errors about quotes and line breaks. What is the fix?
+    choices:
+      - Turn off ESLint's formatting rules, so ESLint checks correctness and Prettier owns formatting
+      - Run Prettier twice
+      - Remove Prettier and fix formatting by hand
+      - Disable ESLint in files Prettier touched
+    answer: 0
+    explanation: |
+      The two tools have different jobs. When both try to format, they fight on every save.
+
+  - id: lint-staged-run
+    type: single
+    difficulty: apply
+    source: husky-and-lint-staged
+    prompt: You commit changes to `Button.tsx` and `README.md`, and nothing else. What runs?
+    code:
+      lang: json
+      text: |
+        {
+          "lint-staged": {
+            "*.{ts,tsx}": ["eslint --fix", "prettier --write"],
+            "*.{css,md,json}": ["prettier --write"]
+          }
+        }
+    choices:
+      - ESLint and Prettier on `Button.tsx`, and Prettier on `README.md`
+      - ESLint and Prettier on every file in the project
+      - Only Prettier, on both files
+      - Nothing, until you push
+    answer: 0
+    explanation: |
+      lint-staged runs each command only on the staged files that match its pattern, which keeps the
+      pre-commit hook fast.
+
+  - id: slow-hook
+    type: single
+    difficulty: apply
+    source: husky-and-lint-staged
+    prompt: The pre-commit hook runs the full test suite and takes 4 minutes. Developers start using `--no-verify`. What is the better setup?
+    choices:
+      - Keep the hook to fast checks on staged files, and run the full suite in CI
+      - Make `--no-verify` impossible with another hook
+      - Run the tests twice to be safe
+      - Remove all hooks and checks
+    answer: 0
+    explanation: |
+      A hook that takes more than a few seconds gets skipped. CI is the real gate, because nobody can
+      skip it.
+
+  - id: markdown-code-blocks
+    type: single
+    difficulty: apply
+    source: husky-and-lint-staged
+    prompt: After the pre-commit hook runs Prettier on a Markdown file, a code block's indentation and quotes have changed. What prevents this?
+    choices:
+      - Tag each code block with its real language, because Prettier also formats code blocks it recognises inside Markdown
+      - Remove Markdown files from Git
+      - Run Prettier only on Fridays
+      - Write code blocks without backticks
+    answer: 0
+    explanation: |
+      A block tagged with the wrong language gets formatted by that language's rules. Correct tags
+      keep the code as it should be.
+
+  - id: npm-ci
+    type: single
+    difficulty: apply
+    source: ci-the-final-check
+    prompt: Why does this workflow run `npm ci` instead of `npm install`?
+    code:
+      lang: yaml
+      text: |
+        steps:
+          - uses: actions/checkout@v4
+          - uses: actions/setup-node@v4
+            with: { node-version: 22, cache: npm }
+          - run: npm ci
+          - run: npm run lint
+          - run: npx tsc --noEmit
+          - run: npm test
+          - run: npm run build
+    choices:
+      - It installs exactly what the lockfile says, on a clean machine, so builds are repeatable
+      - It is faster because it skips dev dependencies
+      - It updates every package to the latest version
+      - '`npm install` doesn''t work in GitHub Actions'
+    answer: 0
+    explanation: |
+      `npm ci` fails if `package.json` and the lockfile disagree, instead of quietly changing
+      versions. CI then tests the same dependencies developers use.
+
+  - id: size-budget
+    type: single
+    difficulty: apply
+    source: ci-the-final-check
+    prompt: A pull request added a 400 KB charting library to the main bundle, and every CI check passed. What would have caught it?
+    choices:
+      - A bundle size budget in CI that fails the build when a chunk grows too much
+      - Another ESLint rule
+      - Running Prettier in CI
+      - '`npm ci` instead of `npm install`'
+    answer: 0
+    explanation: |
+      Bundles grow slowly, one dependency at a time. A budget makes the growth visible in the pull
+      request, where it's cheap to fix, for example with lazy loading.
+
+  - id: hooks-plugin
+    type: single
+    difficulty: apply
+    source: eslint
+    prompt: In this config, what does `reactHooks.configs.flat.recommended` add?
+    code:
+      lang: javascript
+      text: |
+        export default defineConfig([
+          {
+            files: ['**/*.{ts,tsx}'],
+            extends: [
+              js.configs.recommended,
+              tseslint.configs.recommended,
+              reactHooks.configs.flat.recommended,
+            ],
+          },
+        ])
+    choices:
+      - Checks for the rules of hooks, like dependency lists, plus the React Compiler's checks
+      - Automatic formatting of JSX
+      - Type checking of props
+      - Faster builds for React components
+    answer: 0
+    explanation: |
+      `typescript-eslint` adds type-aware rules, and the hooks plugin catches missing dependencies
+      and hooks called conditionally, which are common sources of bugs.
+
+  - id: index-html-cache
+    type: single
+    difficulty: apply
+    source: the-build-pipeline
+    prompt: The JS and CSS files have content hashes and a one-year `immutable` cache. How should `index.html` be cached so users get each new release?
+    choices:
+      - With no hash and a short cache (or `no-cache`), so it always points to the newest hashed files
+      - With the same one-year `immutable` cache
+      - It can't be cached at all, ever
+      - With a hash in its name, like the other files
+    answer: 0
+    explanation: |
+      The HTML is the entry point users request by a fixed URL. If it were cached for a year, users
+      would keep loading the old bundle names.
+
+  - id: source-map-upload
+    type: single
+    difficulty: apply
+    source: source-maps
+    prompt: Production errors show unreadable stack traces like `a.b is not a function at x.js:1:48213`. How do you fix this without publishing your source code?
+    choices:
+      - Generate source maps in the build and upload them to the error tracker, like Sentry, instead of serving them
+      - Turn off minification in production
+      - Serve the source maps next to the JS files
+      - Add more `console.log` calls
+    answer: 0
+    explanation: |
+      The error tracker uses the maps to show original files and lines. The public never downloads
+      them.
+
+  - id: one-package-manager
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: Half the team uses pnpm and half uses npm. Lockfile conflicts appear in every pull request, and builds sometimes differ. What is the fix?
+    choices:
+      - Pick one package manager for the team, commit its lockfile, and remove the other one
+      - Delete all lockfiles
+      - Let CI choose a package manager at random
+      - Add both lockfiles to `.gitignore`
+    answer: 0
+    explanation: |
+      Each manager resolves versions differently, so two lockfiles describe two different apps. One
+      manager and one committed lockfile make installs repeatable.
+
+  - id: interview-precommit-ci
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What do you run before a commit and what in CI?" Which answer is strongest?'
+    choices:
+      - Before commit, only fast checks on staged files (ESLint with auto-fix and Prettier via Husky and lint-staged); in CI, everything on a clean machine (install from the lockfile, lint, type-check, tests, build), because CI is the gate nobody can skip
+      - Everything before commit, so CI isn't needed
+      - Nothing before commit; CI does everything
+      - Only tests before commit, and only lint in CI
+    answer: 0
+    explanation: |
+      The strong answer places each check where it is fast enough to be used and strong enough to be
+      trusted.
+
+  - id: disabled-rule
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A component shows an old user's data after switching users. What does this line suggest?
+    code:
+      lang: jsx
+      text: |
+        useEffect(() => {
+          loadProfile(userId)
+          // eslint-disable-next-line react-hooks/exhaustive-deps
+        }, [])
+    choices:
+      - The lint rule pointed at a real bug, a missing `userId` dependency, and disabling it hid the problem
+      - ESLint is wrong about effects, so disabling it is correct
+      - The comment slows down the effect
+      - '`loadProfile` must be async'
+    answer: 0
+    explanation: |
+      With an empty dependency list the effect runs only once, so a new `userId` is never loaded.
+      Fix the code, or discuss the rule with the team, instead of silencing it.
+
+  - id: public-source-maps
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A security review finds `.map` files served next to every production JS file. What is the risk, and the fix?
+    choices:
+      - Anyone can read your original source code, comments included; stop serving them and upload them to the error tracker instead
+      - The maps make the site slower for every user
+      - Source maps contain user passwords
+      - There is no risk; source maps are only used by browsers
+    answer: 0
+    explanation: |
+      Maps rebuild your original files, which exposes internal logic and comments. Browsers download
+      them only when DevTools is open, so the cost is exposure, not speed.
+
+  - id: dev-fast-prod-slow
+    type: single
+    difficulty: analyse
+    source: vite
+    prompt: The Vite dev server starts instantly, but the deployed app loads slowly on phones. Why can dev speed be misleading here?
+    choices:
+      - In dev, Vite doesn't bundle and runs on a fast laptop; production speed depends on the built bundle's size and splitting, so analyse the production build
+      - Production uses a different version of React
+      - The dev server caches the backend responses
+      - Phones can't run ES modules
+    answer: 0
+    explanation: |
+      Dev and production work very differently. A bundle analyser on the production build shows what
+      users really download.
+
+  - id: interview-vite-fast
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is the Vite dev server so fast?" Which answer is strongest?'
+    choices:
+      - It doesn't bundle in development; the browser loads modules as native ES modules on demand, dependencies are pre-bundled once with esbuild and cached, and HMR swaps only the changed module
+      - Vite uses a faster JavaScript engine than the browser
+      - It skips TypeScript and only supports JavaScript
+      - It caches the whole app in the browser
+    answer: 0
+    explanation: |
+      The strong answer names the three real reasons, which also explain why production still needs
+      a bundle.
+
+  - id: interview-webpack-still
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you still choose Webpack?" Which answer is strongest?'
+    choices:
+      - For a large existing app with custom loaders, plugins or Module Federation, where migrating is risky; new projects get Vite, and for faster Webpack builds I'd try Rspack first, measuring before and after
+      - Always, because it's the most popular
+      - Never; Webpack no longer works with React
+      - Only for CSS-heavy apps
+    answer: 0
+    explanation: |
+      The strong answer is about trade-offs and migration risk, not a favourite tool.

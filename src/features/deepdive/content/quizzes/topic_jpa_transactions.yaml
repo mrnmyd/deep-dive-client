@@ -1,0 +1,430 @@
+topic: topic_jpa_transactions
+status: draft
+questions:
+  - id: eager-by-default
+    type: multi
+    difficulty: recall
+    source: default-fetch-types
+    prompt: Which relationship types are `EAGER` by default? Select all that apply.
+    choices:
+      - '`@ManyToOne`'
+      - '`@OneToOne`'
+      - '`@OneToMany`'
+      - '`@ManyToMany`'
+    answer: [0, 1]
+    explanation: |
+      The "to-one" sides are eager by default and the collections are lazy. Best practice is to make
+      every relationship `LAZY` and fetch what each query needs.
+
+  - id: same-id-same-object
+    type: single
+    difficulty: recall
+    source: the-persistence-context
+    prompt: Inside one transaction you call `repo.findById(7)` twice. What do you get?
+    choices:
+      - The same Java object both times, because the persistence context holds one object per row
+      - Two equal but different objects, one per query
+      - The second call throws, because the entity is already loaded
+      - A detached copy the second time
+    answer: 0
+    explanation: |
+      The persistence context is a cache of entities for the transaction, with exactly one object
+      per database row. The second lookup is served from it, which is the first-level cache.
+
+  - id: entity-lifecycle-order
+    type: order
+    difficulty: recall
+    source: entity-lifecycle-states
+    prompt: Put an entity's states in order as it goes through this sequence of steps.
+    choices:
+      - Transient, after `new Order()`
+      - Managed, after `persist()`
+      - Detached, after the transaction ends
+      - Managed again, after `merge()`
+    explanation: |
+      A new object is unknown to JPA until `persist()`. When the persistence context closes, the
+      entity becomes detached and changes are no longer tracked; `merge()` copies it back into a
+      managed entity.
+
+  - id: mysql-default-isolation
+    type: single
+    difficulty: recall
+    source: isolation-levels
+    prompt: Which pairing of database and default isolation level is correct?
+    choices:
+      - PostgreSQL uses READ COMMITTED; MySQL (InnoDB) uses REPEATABLE READ
+      - PostgreSQL uses SERIALIZABLE; MySQL uses READ COMMITTED
+      - Both default to REPEATABLE READ
+      - Both default to READ UNCOMMITTED for speed
+    answer: 0
+    explanation: |
+      PostgreSQL and Oracle default to READ COMMITTED, MySQL InnoDB to REPEATABLE READ. Most apps
+      keep the default and add locking where it matters.
+
+  - id: default-propagation
+    type: fill
+    difficulty: recall
+    source: propagation
+    prompt: The default propagation of `@Transactional` is ____.
+    accept: ['REQUIRED', 'Propagation.REQUIRED']
+    explanation: |
+      `REQUIRED` joins the current transaction, or starts one if there's none, so nested calls
+      commit or roll back together.
+
+  - id: jpa-vs-hibernate
+    type: single
+    difficulty: recall
+    source: jpa-hibernate-and-spring-data-jpa
+    prompt: How do JPA, Hibernate and Spring Data JPA relate?
+    choices:
+      - JPA is the standard API, Hibernate implements it, and Spring Data JPA adds repositories on top
+      - Hibernate is the standard, JPA is Spring's wrapper, and Spring Data JPA is the driver
+      - They are three competing libraries; a project picks one
+      - Spring Data JPA is the standard, and JPA and Hibernate are its two implementations
+    answer: 0
+    explanation: |
+      `jakarta.persistence` (JPA) defines the annotations and `EntityManager`. Hibernate is the most
+      used implementation (Hibernate 7 in Spring Boot 4). Spring Data JPA generates repositories
+      like `JpaRepository` on top of it.
+
+  - id: flush-meaning
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What does **flush** mean in JPA?
+    choices:
+      - Sending the pending SQL for managed changes to the database, before commit
+      - Committing the transaction
+      - Clearing the persistence context so every entity is detached
+      - Deleting rows that were marked as removed, without a transaction
+    answer: 0
+    explanation: |
+      Flushing writes pending changes as SQL, but they're still part of the open transaction and can
+      be rolled back. It happens before commit and before some queries, so they see your changes.
+
+  - id: n-plus-one-count
+    type: single
+    difficulty: apply
+    source: what-n1-is
+    prompt: '`customer` is a `LAZY` `@ManyToOne`. With 1,000 orders and no fetch tuning, how many queries does this run?'
+    code:
+      lang: java
+      text: |
+        List<Order> orders = orderRepo.findAll();
+        for (Order o : orders) {
+            log.info(o.getCustomer().getName());
+        }
+    choices:
+      - About 1,001; one for the orders, then one per order's customer
+      - '1'
+      - '2'
+      - '1,000'
+    answer: 0
+    explanation: |
+      One query loads the orders; each lazy `getCustomer()` then loads one customer. That's the N+1
+      problem: each query is fast, but a thousand of them are slow. (Orders that share a customer
+      reuse the loaded one, so "up to" 1,001 is more exact.)
+
+  - id: fix-n-plus-one
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: An endpoint lists 200 orders with their customer names and runs 201 queries. What's the standard fix?
+    choices:
+      - Load orders and customers together with `JOIN FETCH` or `@EntityGraph(attributePaths = "customer")`
+      - Make `customer` `EAGER` on the entity, so every query loads it
+      - Cache every customer in a `HashMap` in the controller
+      - Raise the connection pool size so the queries run in parallel
+    answer: 0
+    explanation: |
+      Fetching the relationship in the same query turns 201 queries into one. Making it `EAGER`
+      everywhere loads customers on every query that touches orders, and can still cause N+1. A
+      bigger pool doesn't reduce the number of round trips.
+
+  - id: dirty-checking-no-save
+    type: single
+    difficulty: apply
+    source: the-persistence-context
+    prompt: There is no `repo.save(user)` call. What happens when this method returns normally?
+    code:
+      lang: java
+      text: |
+        @Transactional
+        public void rename(Long id, String name) {
+            User user = repo.findById(id).orElseThrow();
+            user.setName(name);
+        }
+    choices:
+      - The new name is written on commit, because dirty checking finds the change to the managed entity
+      - Nothing is saved, because `save()` was never called
+      - An exception is thrown, because managed entities can't be changed
+      - The change is saved only if `user` is detached first
+    answer: 0
+    explanation: |
+      `user` is managed. When the transaction ends, Hibernate compares it with its loaded state and
+      issues the `UPDATE`. Calling `save()` on a managed entity is harmless but unnecessary.
+
+  - id: lazy-init-in-controller
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: With `spring.jpa.open-in-view=false`, a controller calls `orderService.find(id)` and then `order.getItems().size()`, which throws `LazyInitializationException`. What is the clean fix?
+    choices:
+      - Load the items inside the service's transaction with `JOIN FETCH`, an entity graph, or a DTO
+      - Turn `open-in-view` back on so lazy loading works in the controller
+      - Make `items` `EAGER` on the entity
+      - Catch the exception in the controller and return an empty list
+    answer: 0
+    explanation: |
+      The persistence context closed when the service returned, so the lazy collection can't load.
+      Fetching what the response needs inside the transaction fixes it. Open-in-view works but hides
+      N+1 problems and holds a connection for the whole request.
+
+  - id: audit-requires-new
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: An audit record must be saved even when the payment it describes fails and rolls back. Which propagation fits the audit method?
+    choices:
+      - '`REQUIRES_NEW`, so it commits in its own transaction'
+      - '`REQUIRED`, so it joins the payment transaction'
+      - '`MANDATORY`, so it only runs inside the payment transaction'
+      - '`SUPPORTS`, so it saves whether or not there''s a transaction'
+    answer: 0
+    explanation: |
+      `REQUIRES_NEW` pauses the outer transaction and commits the audit separately. With `REQUIRED`
+      (or `MANDATORY`, or `SUPPORTS` inside a transaction) the audit is part of the payment
+      transaction and rolls back with it.
+
+  - id: checked-exception-no-rollback
+    type: single
+    difficulty: apply
+    source: rollback-rules
+    prompt: '`storage.upload` throws `IOException` (a checked exception) after the invoice row was saved. What happens to the row?'
+    code:
+      lang: java
+      text: |
+        @Transactional
+        public void createInvoice(Invoice invoice) throws IOException {
+            repo.save(invoice);
+            storage.upload(invoice.pdf());
+        }
+    choices:
+      - It is committed; by default Spring doesn't roll back on checked exceptions. Use `rollbackFor = Exception.class`
+      - It is rolled back, because any exception rolls back
+      - It is rolled back only if the exception reaches the controller
+      - It stays in the persistence context but is never written
+    answer: 0
+    explanation: |
+      The default rule rolls back on `RuntimeException` and `Error` only. A checked exception
+      passes through and the transaction commits, so the invoice row stays without its PDF.
+
+  - id: optimistic-for-rare-conflicts
+    type: single
+    difficulty: apply
+    source: optimistic-locking
+    prompt: Editors occasionally update the same product description, and when it happens the second should be told to reload. Which approach fits?
+    choices:
+      - Optimistic locking with a `@Version` column; the second update fails with `OptimisticLockException`
+      - Pessimistic locking with `SELECT ... FOR UPDATE` on every read
+      - SERIALIZABLE isolation for the whole application
+      - No locking; the last write winning is fine
+    answer: 0
+    explanation: |
+      Conflicts are rare and a reload is cheap, so optimistic locking holds no locks and only fails
+      the unlucky update. Last-write-wins would silently lose the first editor's change.
+
+  - id: pessimistic-for-balances
+    type: single
+    difficulty: apply
+    source: pessimistic-locking
+    prompt: Many concurrent transfers update the same popular wallet account, and retries are expensive. Which approach fits?
+    choices:
+      - Pessimistic locking (`@Lock(PESSIMISTIC_WRITE)`, `SELECT ... FOR UPDATE`), always locking accounts in the same order
+      - Optimistic locking, retrying on every conflict
+      - READ UNCOMMITTED, so transfers don't block each other
+      - A second-level cache for account balances
+    answer: 0
+    explanation: |
+      With frequent conflicts, optimistic locking would fail and retry constantly. Locking the row
+      makes other writers wait instead. Locking in a fixed order avoids deadlocks between two
+      transfers in opposite directions.
+
+  - id: lost-update-atomic-sql
+    type: single
+    difficulty: apply
+    source: the-lost-update-problem
+    prompt: Two checkouts both read `stock = 10` and both write `9`. Which single statement fixes this without loading the entity?
+    choices:
+      - '`UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0`'
+      - '`UPDATE product SET stock = 9 WHERE id = ?`'
+      - '`SELECT stock FROM product WHERE id = ?`, then update in Java'
+      - '`UPDATE product SET stock = ? WHERE id = ?` with the value computed in Java'
+    answer: 0
+    explanation: |
+      The database applies `stock - 1` to the current value atomically, so two checkouts give 8.
+      `stock > 0` stops overselling; check the affected-row count to know whether it worked. Every
+      read-then-write option can still lose an update.
+
+  - id: dto-projection-read-only
+    type: single
+    difficulty: apply
+    source: queries
+    prompt: A read-only screen shows 3 of an entity's 40 columns for 5,000 rows. What's the most efficient way to load them?
+    choices:
+      - A DTO projection (interface or record) that selects only those 3 columns
+      - Load the entities and map them in Java
+      - A native query with `SELECT *`
+      - Load the entities with `EAGER` relationships so nothing is lazy-loaded later
+    answer: 0
+    explanation: |
+      A projection reads only the needed columns, and Hibernate doesn't track the results, so there's
+      no dirty-checking cost. Full entities load all 40 columns and are tracked.
+
+  - id: readonly-transaction
+    type: single
+    difficulty: apply
+    source: transactional-in-spring
+    prompt: What does `@Transactional(readOnly = true)` give a service method that only reads?
+    choices:
+      - Hibernate skips dirty checking, and some setups can send the reads to a replica
+      - It blocks other transactions from writing the rows you read
+      - It caches the results across requests
+      - It makes the method run without any database connection
+    answer: 0
+    explanation: |
+      Read-only tells Hibernate it doesn't need to compare entities for changes, which saves work.
+      It doesn't lock rows or cache results across requests.
+
+  - id: identity-disables-batching
+    type: single
+    difficulty: apply
+    source: performance-tips
+    prompt: You set `hibernate.jdbc.batch_size=50`, but inserting 100,000 rows still sends one `INSERT` at a time. The entity uses `GenerationType.IDENTITY`. Why?
+    choices:
+      - '`IDENTITY` needs each row''s ID from the database right after its insert, which disables insert batching; a `SEQUENCE` keeps it working'
+      - '`batch_size` only applies to updates, not inserts'
+      - Batching only works inside `REQUIRES_NEW` transactions
+      - The connection pool is too small for batches of 50
+    answer: 0
+    explanation: |
+      With `IDENTITY`, the database assigns the ID during the insert, so Hibernate must run each
+      insert immediately to learn it. A sequence lets Hibernate get IDs ahead of time and batch
+      the inserts.
+
+  - id: second-level-cache-fit
+    type: single
+    difficulty: apply
+    source: caching-layers
+    prompt: Which data is the best fit for Hibernate's second-level cache?
+    choices:
+      - A list of countries and currencies that changes a few times a year
+      - Each user's shopping cart, which changes every few seconds
+      - Account balances during a busy sale
+      - The current transaction's entities, so they load faster
+    answer: 0
+    explanation: |
+      The second-level cache is shared across transactions and must be invalidated carefully, so it
+      suits reference data that rarely changes. The current transaction's entities are already in
+      the first-level cache, the persistence context.
+
+  - id: caught-exception-rollback-only
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: '`reserveStock` (in another bean, default propagation) throws a `RuntimeException`, and `placeOrder` catches it. What happens when `placeOrder` returns?'
+    code:
+      lang: java
+      text: |
+        @Transactional
+        public void placeOrder(Order order) {
+            orderRepo.save(order);
+            try {
+                inventory.reserveStock(order); // @Transactional, REQUIRED
+            } catch (RuntimeException e) {
+                log.warn("reserve failed, continuing", e);
+            }
+        }
+    choices:
+      - The commit fails with `UnexpectedRollbackException`, because the shared transaction was marked rollback-only
+      - The order is committed and only the stock change is rolled back
+      - Everything commits, because the exception was caught
+      - The exception is thrown again from the `catch` block
+    answer: 0
+    explanation: |
+      `reserveStock` joined the same transaction, and its exception marked that transaction
+      rollback-only. Catching it doesn't undo the mark, so Spring can't commit at the end. If the
+      inner work must fail independently, use `REQUIRES_NEW` (or `NESTED`) there.
+
+  - id: http-call-in-transaction
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Under load, other requests start timing out waiting for a database connection. What's the problem here?
+    code:
+      lang: java
+      text: |
+        @Transactional
+        public void confirm(Long orderId) {
+            Order order = repo.findForUpdate(orderId).orElseThrow();
+            PaymentResult result = paymentGateway.charge(order); // takes 2-5 s
+            order.markPaid(result.reference());
+        }
+    choices:
+      - The slow HTTP call runs inside the transaction, holding a pooled connection and the row lock for seconds; call it outside the transaction
+      - '`findForUpdate` should be `findById`, then it''s fine'
+      - '`markPaid` needs `save()`, so the transaction never ends'
+      - The pool is too small; set it to the number of concurrent users
+    answer: 0
+    explanation: |
+      For the whole 2–5 seconds, the transaction keeps a connection out of the pool and the row
+      locked. With enough concurrent confirms, the pool runs dry. Charge first (or after), and keep
+      the transaction to the short database work.
+
+  - id: join-fetch-pagination
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A query uses `join fetch o.items` on a collection with a `Pageable` of 20, and the app slows down and uses lots of memory. Why?
+    choices:
+      - Hibernate can't paginate rows of a collection fetch in SQL, so it loads all matching results and paginates in memory; load the page of IDs first, then fetch details
+      - '`Pageable` is ignored when there''s a `join`, so the page size defaults to 1,000'
+      - '`JOIN FETCH` turns every relationship `EAGER` for the whole app'
+      - The query runs once per item, causing N+1
+    answer: 0
+    explanation: |
+      The joined rows multiply per item, so a SQL `LIMIT` would cut orders in half. Hibernate warns
+      and pages in memory instead, which defeats paging. Two queries (page of IDs, then fetch by IDs)
+      keeps it in the database.
+
+  - id: non-repeatable-read
+    type: single
+    difficulty: analyse
+    source: isolation-levels
+    prompt: On PostgreSQL's default isolation, a report transaction reads an account balance twice and gets different values, because a transfer committed in between. What is this, and which level would prevent it?
+    choices:
+      - A non-repeatable read; REPEATABLE READ prevents it
+      - A dirty read; READ COMMITTED prevents it
+      - A phantom read; only SERIALIZABLE prevents it
+      - A lost update; optimistic locking prevents it
+    answer: 0
+    explanation: |
+      Reading the same row twice and getting different committed values is a non-repeatable read,
+      which READ COMMITTED allows. A dirty read would mean seeing uncommitted data, and a phantom is
+      about rows appearing or disappearing in a query's results.
+
+  - id: requires-new-pool
+    type: single
+    difficulty: analyse
+    source: propagation
+    prompt: Every request runs a `REQUIRED` transaction that calls a `REQUIRES_NEW` method. With a 10-connection pool and 10 concurrent requests, the service hangs. Why?
+    choices:
+      - Each request holds one connection and waits for a second for `REQUIRES_NEW`, so all 10 wait for connections that never free up
+      - '`REQUIRES_NEW` blocks until the outer transaction commits, which never happens'
+      - '`REQUIRES_NEW` can''t run inside `REQUIRED`, so Spring retries forever'
+      - The two transactions lock the same rows in opposite order
+    answer: 0
+    explanation: |
+      The outer transaction is paused, not finished, so its connection stays taken while the inner
+      one needs another. When every request is holding one and waiting for one, the pool is empty
+      and nothing moves. Use `REQUIRES_NEW` sparingly and size the pool with it in mind.

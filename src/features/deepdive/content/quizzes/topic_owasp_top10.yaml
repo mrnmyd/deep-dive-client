@@ -1,0 +1,429 @@
+topic: topic_owasp_top10
+status: draft
+questions:
+  - id: number-one-risk
+    type: single
+    difficulty: recall
+    source: the-10-risks-2025-edition
+    prompt: Which risk is number one in the OWASP Top 10:2025?
+    choices:
+      - Broken Access Control
+      - Injection
+      - Cryptographic Failures
+      - Security Misconfiguration
+    answer: 0
+    explanation: |
+      Broken Access Control stays at A01, and now includes SSRF. Injection dropped to A05, and
+      Security Misconfiguration moved up to A02.
+
+  - id: new-in-2025
+    type: multi
+    difficulty: recall
+    source: the-10-risks-2025-edition
+    prompt: Which categories are new in the OWASP Top 10:2025? Select all that apply.
+    choices:
+      - Software Supply Chain Failures
+      - Mishandling of Exceptional Conditions
+      - Injection
+      - Broken Access Control
+      - Authentication Failures
+    answer: [0, 1]
+    explanation: |
+      Supply chain failures widen the old "vulnerable components" to builds and pipelines, and
+      exceptional conditions cover errors that fail open or leak details. The list now focuses more
+      on root causes.
+
+  - id: sbom-fill
+    type: fill
+    difficulty: recall
+    source: a03-software-supply-chain-failures
+    prompt: A list of every component and version in your build, used to check quickly if a new CVE affects you, is called an ____.
+    accept: ['SBOM', 'Software Bill of Materials']
+    explanation: |
+      When a new vulnerability like Log4Shell is announced, an SBOM answers "do we use it, and where?"
+      in minutes instead of days.
+
+  - id: password-hashing
+    type: single
+    difficulty: recall
+    source: a04-cryptographic-failures
+    prompt: How should an app store user passwords?
+    choices:
+      - Hashed with BCrypt or Argon2
+      - Hashed with SHA-256
+      - Hashed with MD5 and a salt
+      - Encrypted with AES, so they can be shown to support staff
+    answer: 0
+    explanation: |
+      BCrypt and Argon2 are slow on purpose, which makes guessing leaked hashes expensive. MD5 and
+      SHA-256 are fast, and an encrypted password can be decrypted by anyone with the key.
+
+  - id: stored-xss
+    type: single
+    difficulty: recall
+    source: xss-cross-site-scripting
+    prompt: An attacker posts a comment containing a script, and it runs in the browser of everyone who views the page. Which type of XSS is this?
+    choices:
+      - Stored
+      - Reflected
+      - DOM-based
+      - CSRF
+    answer: 0
+    explanation: |
+      The script is saved and served to every visitor. Reflected XSS comes back from a URL parameter
+      in one response, and DOM-based XSS happens in front-end JavaScript.
+
+  - id: csp-meaning
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What does a Content-Security-Policy (CSP) header do?
+    choices:
+      - Controls which scripts and other resources the browser may load and run
+      - Encrypts the page content
+      - Forces the browser to use HTTPS
+      - Stops other sites from calling your API
+    answer: 0
+    explanation: |
+      A CSP that blocks inline scripts stops many XSS attacks even when bad input slips through.
+      Forcing HTTPS is the job of `Strict-Transport-Security`, and CORS controls cross-origin calls.
+
+  - id: credential-stuffing
+    type: single
+    difficulty: recall
+    source: a07-authentication-failures
+    prompt: What is **credential stuffing**?
+    choices:
+      - Trying username and password pairs leaked from other sites
+      - Guessing every possible password for one account
+      - Stealing a session cookie with XSS
+      - Putting a password in a URL
+    answer: 0
+    explanation: |
+      People reuse passwords, so leaks from one site open accounts on another. Rate limiting, MFA and
+      checking passwords against known leaks are the usual defences.
+
+  - id: idor-fix
+    type: single
+    difficulty: apply
+    source: idor-insecure-direct-object-reference
+    prompt: Any logged-in user can read any order with this endpoint. What is the right fix?
+    code:
+      lang: java
+      text: |
+        @GetMapping("/orders/{id}")
+        OrderDto get(@PathVariable long id) {
+            return orderService.get(id);
+        }
+    choices:
+      - Load the order by ID and the customer ID from the verified token, and return 404 if it isn't theirs
+      - Add a `customerId` request parameter and check it matches the order
+      - Use random UUIDs instead of numeric IDs, and keep the code as it is
+      - Hide the order IDs in the front end
+    answer: 0
+    explanation: |
+      The check must be "does this user own this object?", using identity from the token, never from
+      the request. Returning 404 doesn't even confirm the order exists. UUIDs make guessing harder,
+      but they are not access control.
+
+  - id: ssrf-image-import
+    type: single
+    difficulty: apply
+    source: ssrf-server-side-request-forgery
+    prompt: 'An "import image from URL" feature receives `http://169.254.169.254/latest/meta-data/`. What is the attack, and the main defence?'
+    choices:
+      - SSRF; allow only specific domains, block private IP ranges after resolving the host, and don't follow redirects blindly
+      - XSS; encode the URL before showing it
+      - CSRF; add a CSRF token to the form
+      - SQL injection; use a parameterized query for the URL
+    answer: 0
+    explanation: |
+      Your server makes the request from inside your network, where the cloud metadata service can
+      hand out credentials. On AWS, IMDSv2 adds another layer of protection.
+
+  - id: csrf-scope
+    type: single
+    difficulty: apply
+    source: csrf-cross-site-request-forgery
+    prompt: Which app needs CSRF protection?
+    choices:
+      - A web app that keeps users logged in with a session cookie
+      - A mobile app's API that uses `Authorization` Bearer tokens
+      - A server-to-server API with mutual TLS
+      - A public read-only API with no login
+    answer: 0
+    explanation: |
+      CSRF works because the browser adds cookies to requests by itself. It never adds a Bearer token
+      by itself, so token-based APIs aren't affected. Use CSRF tokens and `SameSite` cookies.
+
+  - id: misconfiguration
+    type: multi
+    difficulty: apply
+    source: a02-security-misconfiguration
+    prompt: Which of these are security misconfigurations? Select all that apply.
+    choices:
+      - '`server.error.include-stacktrace=always` in production'
+      - '`/actuator/heapdump` reachable from the internet'
+      - CORS allowing every origin with credentials
+      - Parameterized queries in all repositories
+      - A `Strict-Transport-Security` header on every response
+    answer: [0, 1, 2]
+    explanation: |
+      Each of the first three opens something that should be closed. The fix is secure defaults, the
+      same hardened config everywhere, and automated checks.
+
+  - id: sqli-output
+    type: output
+    difficulty: apply
+    source: sql-injection
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        public class LoginQuery {
+            public static void main(String[] args) {
+                String email = "' OR '1'='1";
+                String sql = "SELECT * FROM users WHERE email = '" + email + "'";
+                System.out.println(sql);
+            }
+        }
+    choices:
+      - SELECT * FROM users WHERE email = '' OR '1'='1'
+      - SELECT * FROM users WHERE email = '\' OR \'1\'=\'1'
+      - SELECT * FROM users WHERE email = ''' OR ''1''=''1'
+      - The program throws an exception for the quotes
+    answer: 0
+    explanation: |
+      The input closes the string and adds `OR '1'='1'`, which is true for every row, so the query
+      returns every user. With a `?` parameter, the whole input stays a value and can't change the
+      query.
+
+  - id: sort-column
+    type: single
+    difficulty: apply
+    source: sql-injection
+    prompt: '`sort` comes from a query parameter. How do you make this safe?'
+    code:
+      lang: java
+      text: |
+        String sql = "SELECT * FROM orders WHERE customer_id = ? ORDER BY " + sort;
+        jdbcTemplate.query(sql, mapper, customerId);
+    choices:
+      - Check `sort` against an allowlist of column names, because a column name can't be a `?` parameter
+      - Replace `sort` with a `?` parameter
+      - Escape the quotes in `sort`
+      - It's already safe, because `customer_id` uses a parameter
+    answer: 0
+    explanation: |
+      Parameters hold values, not names, so `ORDER BY ?` sorts by a constant. Map the input to a
+      fixed set like `created_at` and `total`, and reject anything else.
+
+  - id: react-xss
+    type: single
+    difficulty: apply
+    source: xss-cross-site-scripting
+    prompt: '`bio` is text a user wrote. Which line is an XSS risk?'
+    code:
+      lang: tsx
+      text: |
+        // A
+        <p>{user.bio}</p>
+
+        // B
+        <p dangerouslySetInnerHTML={{ __html: user.bio }} />
+    choices:
+      - B; if HTML must be shown, clean it with a sanitizer like DOMPurify first
+      - A; JSX inserts the text as HTML
+      - Both are equally risky
+      - Neither; React makes all output safe
+    answer: 0
+    explanation: |
+      JSX escapes values by default, so A shows `<script>` as text. B skips that protection on
+      purpose. A Content-Security-Policy and `HttpOnly` cookies limit the damage if XSS gets through.
+
+  - id: otp-insecure-design
+    type: single
+    difficulty: apply
+    source: a06-insecure-design
+    prompt: A 6-digit login OTP can be checked as many times as you like. The code has no bugs. Which category is this, and what fixes it?
+    choices:
+      - Insecure design; add rate limits and lock the OTP after a few wrong tries
+      - Injection; validate the OTP format
+      - Cryptographic failure; use a longer hash for the OTP
+      - Security misconfiguration; turn off debug mode
+    answer: 0
+    explanation: |
+      A million guesses is nothing for a script. The flaw is in the design, so perfect code can't fix
+      it. Threat modeling asks "how could someone abuse this?" before it's built.
+
+  - id: java-deserialization
+    type: single
+    difficulty: apply
+    source: a08-software-or-data-integrity-failures
+    prompt: A service reads a cookie value and turns it back into an object with `ObjectInputStream`. Why is this dangerous?
+    choices:
+      - Deserializing untrusted bytes can run attacker code; use JSON with fixed types instead
+      - It is slow for large cookies
+      - Cookies can't hold binary data
+      - It breaks when the class changes, but has no security impact
+    answer: 0
+    explanation: |
+      Java deserialization can call methods on classes in your classpath while it builds the object,
+      and attackers chain those calls to run code. Never trust serialized data you didn't create.
+
+  - id: alerting
+    type: single
+    difficulty: apply
+    source: a09-security-logging--alerting-failures
+    prompt: Over one weekend, 40,000 failed logins came from a few IPs. Every attempt was logged, but nobody noticed until Monday. What was missing?
+    choices:
+      - An alert on unusual failed logins, like 100 from one IP in a minute
+      - More detailed log messages
+      - Logging the passwords that were tried
+      - A longer log retention period
+    answer: 0
+    explanation: |
+      Logs only help if someone looks. Alerts turn security events into action while the attack is
+      still happening. Never log the passwords themselves.
+
+  - id: fail-open-output
+    type: output
+    difficulty: apply
+    source: a10-mishandling-of-exceptional-conditions
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        public class FailOpen {
+            static boolean checkPermission(String userId, String resource) {
+                throw new RuntimeException("permission service timed out");
+            }
+
+            static boolean canDelete(String userId, String resource) {
+                try {
+                    return checkPermission(userId, resource);
+                } catch (Exception e) {
+                    System.out.println("check failed: " + e.getMessage());
+                }
+                return true;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(canDelete("u-7", "invoice-42") ? "deleted" : "denied");
+            }
+        }
+    choices:
+      - check failed, permission service timed out, then deleted (one per line)
+      - check failed, permission service timed out, then denied (one per line)
+      - denied
+      - The exception stops the program before anything prints
+    answer: 0
+    explanation: |
+      The catch block logs, then falls through to `return true`, so a timeout grants access. That is
+      failing open. When a check can't complete, the safe default is to deny.
+
+  - id: stack-trace-response
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: 'A 500 response body contains `org.postgresql.util.PSQLException: relation "user_accounts" does not exist` and a stack trace. Why is this a problem, and what is the fix?'
+    choices:
+      - It leaks internal details to attackers; log the details and return a generic message from a global exception handler
+      - It is only a problem in production; keep it in staging and test
+      - The client can't parse it; return it as JSON instead
+      - It slows the response; trim the stack trace to 10 lines
+    answer: 0
+    explanation: |
+      Table names, library versions and code paths help an attacker plan the next step. Keep the full
+      details in your logs with a request ID, and return a safe message to the client.
+
+  - id: interview-sqli
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What is SQL injection, and how do you prevent it?" Which answer is strongest?'
+    choices:
+      - User input becomes part of the SQL, so an attacker can change the query; I use parameterized queries (`PreparedStatement`, JPA named parameters, Spring Data methods), never concatenation, and an allowlist for things like sort columns
+      - I escape quotes in user input before adding it to the query
+      - I validate input length, so long attack strings are rejected
+      - I use an ORM, so injection can't happen
+    answer: 0
+    explanation: |
+      Escaping and validation help but miss cases, and an ORM still allows concatenated JPQL or native
+      queries. Parameters keep input as data by design.
+
+  - id: client-side-check
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: The React app hides the "Delete user" button from non-admins. The `DELETE /admin/users/{id}` endpoint only checks that the caller is logged in. What is the risk?
+    choices:
+      - Any logged-in user can call the endpoint directly, for example with curl, and delete users
+      - None, because non-admins never see the button
+      - Only admins who share their screen are at risk
+      - Search engines might crawl the admin page
+    answer: 0
+    explanation: |
+      The UI is only a convenience; anyone can call your API directly. Every endpoint needs its own
+      server-side rule, denying by default.
+
+  - id: defence-in-depth
+    type: single
+    difficulty: analyse
+    source: defence-in-depth
+    prompt: Which setup best shows defence in depth against SQL injection?
+    choices:
+      - Input validation, parameterized queries, and a database user that can't drop tables or read other schemas
+      - Parameterized queries only, because they are enough
+      - A WAF in front of the app, so the code doesn't need to change
+      - Strict input validation only
+    answer: 0
+    explanation: |
+      Each layer covers the case where another one fails: a missed query, a WAF bypass, a new
+      endpoint. With least privilege, even a successful attack does limited damage.
+
+  - id: new-cve-response
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A critical CVE is announced in a popular logging library. Team A answers "are we affected?" in ten minutes; team B needs three days. What most likely explains the difference?
+    choices:
+      - Team A keeps an SBOM and scans dependencies in CI, and updates them regularly
+      - Team A writes more unit tests
+      - Team A uses a different programming language
+      - Team B has more services, so the CVE can't affect them
+    answer: 0
+    explanation: |
+      Without an inventory, you have to search every repository and image by hand, often through
+      transitive dependencies. Regular updates also make the fix a small version bump instead of a
+      risky jump.
+
+  - id: interview-fail-closed
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What does fail closed mean?" Which answer is strongest?'
+    choices:
+      - When a security check can't complete, the system denies access, for example when the permission service times out; failing open often comes from a catch block that continues by default, and OWASP 2025 covers it in Mishandling of Exceptional Conditions
+      - The system closes all connections when it fails
+      - The app shuts down when any error happens
+      - Users must log in again after an error
+    answer: 0
+    explanation: |
+      The strong answer defines it with an example, names how the opposite bug usually happens, and
+      links it to the current OWASP list.
+
+  - id: interview-owasp-2025
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is new in the OWASP Top 10 2025?" Which answer is strongest?'
+    choices:
+      - Broken Access Control is still first and now includes SSRF; Software Supply Chain Failures and Mishandling of Exceptional Conditions are new; Security Misconfiguration moved up to second; the list focuses more on root causes
+      - XSS became number one, and injection was removed
+      - Nothing important; it is the same as 2021
+      - It added AI prompt injection as number one
+    answer: 0
+    explanation: |
+      The strong answer names the concrete changes and the general direction of the new edition,
+      which shows current knowledge.

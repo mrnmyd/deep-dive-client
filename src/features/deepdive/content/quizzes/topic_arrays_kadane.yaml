@@ -1,0 +1,458 @@
+topic: topic_arrays_kadane
+status: draft
+questions:
+  - id: amortised
+    type: single
+    difficulty: recall
+    source: why-adding-is-amortised-o1
+    prompt: Why is adding to the end of an `ArrayList` called **amortised** O(1)?
+    choices:
+      - An occasional O(n) copy into a bigger array is spread over many cheap adds, so the average stays constant
+      - Every add is exactly O(1)
+      - Java stores lists as linked lists
+      - The list never grows
+    answer: 0
+    explanation: |
+      Java grows the array by about 1.5 times. If you know the final size, set the capacity up front.
+
+  - id: insert-front
+    type: single
+    difficulty: recall
+    source: static-vs-dynamic-arrays
+    prompt: What does inserting at the front of an array cost?
+    choices:
+      - O(n), because every element must shift
+      - O(1)
+      - O(log n)
+      - O(n²)
+    answer: 0
+    explanation: |
+      This is true for both static and dynamic arrays. Reading by index is O(1) for both.
+
+  - id: invariant-fill
+    type: fill
+    difficulty: recall
+    source: find-the-invariant
+    prompt: A rule that stays true at every step of a loop is called an ____.
+    accept: ['invariant', 'loop invariant']
+    explanation: |
+      For Kadane: "`best` is the largest sum of any subarray seen so far."
+
+  - id: kadane-idea
+    type: single
+    difficulty: recall
+    source: kadanes-algorithm-maximum-subarray-sum
+    prompt: What is the key idea of Kadane's algorithm?
+    choices:
+      - The best subarray ending at `i` is either `nums[i]` alone or the best one ending at `i - 1` plus `nums[i]`
+      - Sort the array and take the largest elements
+      - Try every start and end index
+      - Split the array in half and recurse
+    answer: 0
+    explanation: |
+      This gives O(n) time and O(1) space, instead of O(n²) for every start and end.
+
+  - id: boyer-moore-space
+    type: single
+    difficulty: recall
+    source: boyer-moore-voting-majority-element
+    prompt: What does Boyer-Moore voting improve over a hash map of counts?
+    choices:
+      - It uses O(1) extra space instead of O(n)
+      - It runs in O(log n) time
+      - It works without a majority
+      - It returns all frequent elements
+    answer: 0
+    explanation: |
+      Both are O(n) time. Boyer-Moore cancels pairs of different elements, and the majority remains.
+
+  - id: prefix-range
+    type: single
+    difficulty: recall
+    source: prefix-sums
+    prompt: With `prefix[i]` = sum of `nums[0..i-1]`, what is the sum of `nums[l..r]`?
+    choices:
+      - '`prefix[r + 1] - prefix[l]`'
+      - '`prefix[r] - prefix[l]`'
+      - '`prefix[r] - prefix[l - 1]`'
+      - '`prefix[r + 1] + prefix[l]`'
+    answer: 0
+    explanation: |
+      The extra leading zero makes every range sum one subtraction, with no special case for `l = 0`.
+
+  - id: words-subarray
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: Which is a **subarray** of `[3, 1, 4, 1, 5]`?
+    choices:
+      - '`[1, 4, 1]`'
+      - '`[3, 4, 5]`'
+      - '`[5, 1]`'
+      - '`[3, 1, 5]`'
+    answer: 0
+    explanation: |
+      A subarray is contiguous. `[3, 4, 5]` keeps order but skips elements, which makes it a
+      subsequence.
+
+  - id: capacity
+    type: single
+    difficulty: apply
+    source: static-vs-dynamic-arrays
+    prompt: You'll add exactly 1 million items to a list. How do you avoid repeated copying as it grows?
+    code:
+      lang: java
+      text: |
+        List<Order> orders = new ArrayList<>(1_000_000);
+    choices:
+      - Create it with that initial capacity, as shown
+      - Use a `LinkedList` instead
+      - Call `trimToSize()` after each add
+      - Add the items in reverse order
+    answer: 0
+    explanation: |
+      With the capacity set, the backing array is allocated once and never copied.
+
+  - id: kadane-trace
+    type: single
+    difficulty: apply
+    source: kadanes-algorithm-maximum-subarray-sum
+    prompt: What does Kadane's algorithm return for `[-2, 1, -3, 4, -1, 2, 1, -5, 4]`?
+    choices:
+      - '6, from `[4, -1, 2, 1]`'
+      - '5, from `[4, -1, 2]`'
+      - '4, from `[4]`'
+      - '12, the sum of all positive values'
+    answer: 0
+    explanation: |
+      At index 3, `current + 4 = 2` is less than `4` alone, so the subarray restarts there and grows
+      to a sum of 6.
+
+  - id: kadane-bug-output
+    type: output
+    difficulty: apply
+    source: common-mistakes
+    prompt: This version starts both values at 0. What does it print?
+    code:
+      lang: java
+      text: |
+        public class KadaneBug {
+            static int maxSubArray(int[] nums) {
+                int current = 0, best = 0;
+                for (int n : nums) {
+                    current = Math.max(n, current + n);
+                    best = Math.max(best, current);
+                }
+                return best;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(maxSubArray(new int[] {2, -1, 3}) + " " + maxSubArray(new int[] {-3, -1, -4}));
+            }
+        }
+    choices:
+      - 4 0
+      - 4 -1
+      - 3 -1
+      - 5 0
+    answer: 0
+    explanation: |
+      The first answer is right. For all-negative input, `best` never drops below its starting 0, but
+      the real answer is -1. Start both at `nums[0]`.
+
+  - id: vote-output
+    type: output
+    difficulty: apply
+    source: boyer-moore-voting-majority-element
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        public class Vote {
+            static int majorityElement(int[] nums) {
+                int candidate = 0, count = 0;
+                for (int n : nums) {
+                    if (count == 0) candidate = n;
+                    count += (n == candidate) ? 1 : -1;
+                }
+                return candidate;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(majorityElement(new int[] {2, 2, 1, 1, 1, 2, 2}) + " "
+                    + majorityElement(new int[] {1, 2, 3}));
+            }
+        }
+    choices:
+      - 2 3
+      - 2 1
+      - 1 3
+      - 2 0
+    answer: 0
+    explanation: |
+      `[1, 2, 3]` has no majority, yet the method still returns a candidate, 3. Without a guaranteed
+      majority, a second pass must check the count.
+
+  - id: dnf-mid
+    type: single
+    difficulty: apply
+    source: dutch-national-flag-three-way-partition
+    prompt: In Dutch National Flag, why does the `2` case not move `mid` forward?
+    code:
+      lang: java
+      text: |
+        } else {
+            swap(nums, mid, high--);
+        }
+    choices:
+      - The value swapped in from `high` hasn't been checked yet, so `mid` must look at it again
+      - Moving `mid` would go past the end of the array
+      - '`2` values must stay in the middle'
+      - It's a style choice with no effect
+    answer: 0
+    explanation: |
+      In the `0` case, both `low` and `mid` move, because the value from `low` is known to be a `1`.
+
+  - id: dnf-regions
+    type: order
+    difficulty: apply
+    source: dutch-national-flag-three-way-partition
+    prompt: Put the four regions of the Dutch National Flag array in order, from left to right.
+    choices:
+      - All `0`s, before `low`
+      - All `1`s, from `low` to `mid - 1`
+      - Not checked yet, from `mid` to `high`
+      - All `2`s, after `high`
+    explanation: |
+      The loop runs while `mid <= high`, so the unchecked region shrinks to nothing.
+
+  - id: subsum-output
+    type: output
+    difficulty: apply
+    source: prefix-sums
+    prompt: How many subarrays of `[1, -1, 1, 1]` sum to 1? What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+
+        public class SubSum {
+            static int subarraySum(int[] nums, int k) {
+                Map<Integer, Integer> seen = new HashMap<>(Map.of(0, 1));
+                int sum = 0, count = 0;
+                for (int n : nums) {
+                    sum += n;
+                    count += seen.getOrDefault(sum - k, 0);
+                    seen.merge(sum, 1, Integer::sum);
+                }
+                return count;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(subarraySum(new int[] {1, -1, 1, 1}, 1));
+            }
+        }
+    choices:
+      - '5'
+      - '3'
+      - '4'
+      - '2'
+    answer: 0
+    explanation: |
+      Each `1` alone (three), `[1, -1, 1]` and `[-1, 1, 1]`. The map counts earlier prefixes that leave
+      exactly `k`, which works with negative numbers.
+
+  - id: two-pointers-sorted
+    type: single
+    difficulty: apply
+    source: two-pointers
+    prompt: Two Sum with two pointers from both ends works on which input?
+    choices:
+      - A sorted array
+      - Any array
+      - Only arrays with no duplicates
+      - Only arrays of positive numbers
+    answer: 0
+    explanation: |
+      Sorting is what tells you which pointer to move. On an unsorted array, use a hash map of values
+      seen so far.
+
+  - id: window-output
+    type: output
+    difficulty: apply
+    source: sliding-window
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+
+        public class Window {
+            static int lengthOfLongestSubstring(String s) {
+                Map<Character, Integer> lastSeen = new HashMap<>();
+                int best = 0, left = 0;
+                for (int right = 0; right < s.length(); right++) {
+                    char c = s.charAt(right);
+                    if (lastSeen.getOrDefault(c, -1) >= left) {
+                        left = lastSeen.get(c) + 1;
+                    }
+                    lastSeen.put(c, right);
+                    best = Math.max(best, right - left + 1);
+                }
+                return best;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(lengthOfLongestSubstring("abcabcbb") + " " + lengthOfLongestSubstring("abba"));
+            }
+        }
+    choices:
+      - 3 2
+      - 3 3
+      - 4 2
+      - 3 4
+    answer: 0
+    explanation: |
+      The `>= left` check matters for "abba": when the last `a` arrives, its earlier position is
+      already left of the window, so `left` doesn't jump backwards.
+
+  - id: pick-technique
+    type: single
+    difficulty: apply
+    source: which-technique-to-try
+    prompt: '"Count subarrays whose sum equals k", where values can be negative. Which technique fits?'
+    choices:
+      - Prefix sums with a hash map
+      - A sliding window
+      - Two pointers after sorting
+      - Kadane's algorithm
+    answer: 0
+    explanation: |
+      Negative values break the window's monotonic rule, and sorting destroys contiguity.
+
+  - id: pick-technique-2
+    type: single
+    difficulty: apply
+    source: which-technique-to-try
+    prompt: '"Find the longest substring with at most 2 distinct characters." Which technique fits?'
+    choices:
+      - A sliding window
+      - Prefix sums
+      - Boyer-Moore voting
+      - Dutch National Flag
+    answer: 0
+    explanation: |
+      The rule is monotonic: if a window has too many distinct characters, any bigger window does too.
+
+  - id: max-product
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How would you find the maximum product subarray?" Which answer is strongest?'
+    choices:
+      - Like Kadane, but track both the largest and the smallest product ending at each index, because a negative number turns the smallest into the largest
+      - Use Kadane unchanged with multiplication
+      - Sort the array and multiply the largest values
+      - Count the negative numbers and drop one
+    answer: 0
+    explanation: |
+      `[-2, 3, -4]` shows why: the smallest product so far, -6, times -4 gives 24.
+
+  - id: remove-output
+    type: output
+    difficulty: analyse
+    source: common-mistakes
+    prompt: The goal is to remove all even numbers. What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+
+        public class Remove {
+            public static void main(String[] args) {
+                List<Integer> list = new ArrayList<>(List.of(2, 4, 4, 5));
+                for (int i = 0; i < list.size(); i++) {
+                    if (list.get(i) % 2 == 0) list.remove(i);
+                }
+                System.out.println(list);
+            }
+        }
+    choices:
+      - '[4, 5]'
+      - '[5]'
+      - '[4, 4, 5]'
+      - It throws `ConcurrentModificationException`
+    answer: 0
+    explanation: |
+      After removing index 0, the next 4 shifts into index 0 and the loop moves on to index 1. Loop
+      backwards, or use `removeIf`.
+
+  - id: window-negatives
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A sliding window solution for "shortest subarray with sum at least k" fails on `[2, -1, 2]`. Why?
+    choices:
+      - With negative numbers, growing the window can make the sum smaller, so the window rule isn't monotonic
+      - The array is too short
+      - Sliding windows only work on strings
+      - The window should start from the right
+    answer: 0
+    explanation: |
+      Prefix sums, sometimes with a monotonic deque, handle negative values.
+
+  - id: overflow
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A prefix sum over 10⁵ values of up to 10⁹ each gives negative totals. What is wrong?
+    choices:
+      - The sums overflow `int`; use `long`
+      - Prefix sums don't work for large arrays
+      - The input has hidden negative numbers
+      - Java can't add large numbers
+    answer: 0
+    explanation: |
+      The total can reach 10¹⁴, far above `int`'s limit of about 2.1 × 10⁹.
+
+  - id: interview-sliding-vs-prefix
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you use a sliding window, and when prefix sums?" Which answer is strongest?'
+    choices:
+      - A sliding window for longest or shortest ranges with a monotonic rule, like all-positive values; if values can be negative, growing the window can shrink the sum, so I use prefix sums with a hash map
+      - Sliding windows are always faster, so I use them everywhere
+      - Prefix sums for strings, windows for numbers
+      - They're interchangeable
+    answer: 0
+    explanation: |
+      The strong answer names the property that decides it: monotonic or not.
+
+  - id: interview-linked-list
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you choose a linked list over an array?" Which answer is strongest?'
+    choices:
+      - Rarely; when I insert or remove in the middle often and already hold the node; otherwise arrays win, with O(1) index reads and cache-friendly memory
+      - Always, because inserts are O(1)
+      - When the data is sorted
+      - When I need random access
+    answer: 0
+    explanation: |
+      Finding the middle node is O(n) anyway, and linked nodes are scattered in memory.
+
+  - id: dnf-pass
+    type: single
+    difficulty: apply
+    source: dutch-national-flag-three-way-partition
+    prompt: What are the time and extra space of the Dutch National Flag sort?
+    choices:
+      - O(n) time, one pass, and O(1) extra space
+      - O(n log n) time and O(1) space
+      - O(n) time and O(n) space
+      - O(n²) time and O(1) space
+    answer: 0
+    explanation: |
+      A counting sort is also O(n), but needs two passes. One pass is the point of this problem.

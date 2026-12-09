@@ -2,20 +2,28 @@ import { Suspense, lazy } from 'react'
 import { Navigate, createBrowserRouter } from 'react-router-dom'
 import { ROUTES } from '@/constants/routes.constant'
 import { RootLayout } from '@/app/router/RootLayout'
-import { ReaderPage } from '@/features/deepdive/components/reader/ReaderPage'
 import { DeepDiveLayout } from '@/features/deepdive/components/deepdive-layout'
-import NotFoundPage from '@/pages/NotFoundPage'
+import { HomeRoute } from '@/app/router/HomeRoute'
 
-const DashboardPage = lazy(() =>
-  import('@/features/deepdive/pages/DashboardPage').then((mod) => ({
-    default: mod.DashboardPage,
+const ReaderPage = lazy(() =>
+  import('@/features/deepdive/components/reader/ReaderPage').then((mod) => ({
+    default: mod.ReaderPage,
   }))
 )
+const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
 const ProblemsPage = lazy(() =>
   import('@/features/deepdive/pages/ProblemsPage').then((mod) => ({ default: mod.ProblemsPage }))
 )
-const ProgressPage = lazy(() =>
-  import('@/features/deepdive/pages/ProgressPage').then((mod) => ({ default: mod.ProgressPage }))
+const ProfilePage = lazy(() =>
+  import('@/features/deepdive/pages/ProfilePage').then((mod) => ({ default: mod.ProfilePage }))
+)
+const QuizPage = lazy(() =>
+  import('@/features/deepdive/pages/QuizPage').then((mod) => ({ default: mod.QuizPage }))
+)
+const ReviewSessionPage = lazy(() =>
+  import('@/features/deepdive/pages/ReviewSessionPage').then((mod) => ({
+    default: mod.ReviewSessionPage,
+  }))
 )
 const SettingsPage = lazy(() =>
   import('@/features/deepdive/pages/SettingsPage').then((mod) => ({ default: mod.SettingsPage }))
@@ -35,18 +43,18 @@ const router = createBrowserRouter([
   {
     element: <RootLayout />,
     children: [
-      { path: ROUTES.READER, element: <ReaderPage /> },
+      {
+        path: ROUTES.READER,
+        element: (
+          <Suspense fallback={fallback('the reader')}>
+            <ReaderPage />
+          </Suspense>
+        ),
+      },
       {
         element: <DeepDiveLayout />,
         children: [
-          {
-            path: ROUTES.DASHBOARD,
-            element: (
-              <Suspense fallback={fallback('Dashboard')}>
-                <DashboardPage />
-              </Suspense>
-            ),
-          },
+          { path: ROUTES.TODAY, element: <HomeRoute /> },
           {
             path: ROUTES.PROBLEMS,
             element: (
@@ -56,10 +64,26 @@ const router = createBrowserRouter([
             ),
           },
           {
-            path: ROUTES.PROGRESS,
+            path: ROUTES.PROFILE,
             element: (
-              <Suspense fallback={fallback('Progress')}>
-                <ProgressPage />
+              <Suspense fallback={fallback('Profile')}>
+                <ProfilePage />
+              </Suspense>
+            ),
+          },
+          {
+            path: ROUTES.QUIZ,
+            element: (
+              <Suspense fallback={fallback('Quiz')}>
+                <QuizPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: ROUTES.REVIEW,
+            element: (
+              <Suspense fallback={fallback('Reviews')}>
+                <ReviewSessionPage />
               </Suspense>
             ),
           },
@@ -73,10 +97,19 @@ const router = createBrowserRouter([
           },
         ],
       },
+      { path: ROUTES.DASHBOARD, element: <Navigate to={ROUTES.TODAY} replace /> },
+      { path: ROUTES.PROGRESS, element: <Navigate to={ROUTES.PROFILE} replace /> },
       { path: ROUTES.STUDY, element: <Navigate to={ROUTES.READER} replace /> },
       { path: ROUTES.SYLLABUS, element: <Navigate to={ROUTES.READER} replace /> },
       { path: ROUTES.SYLLABUS_DETAIL, element: <Navigate to={ROUTES.READER} replace /> },
-      { path: ROUTES.NOT_FOUND, element: <NotFoundPage /> },
+      {
+        path: ROUTES.NOT_FOUND,
+        element: (
+          <Suspense fallback={fallback('page')}>
+            <NotFoundPage />
+          </Suspense>
+        ),
+      },
     ],
   },
 ])

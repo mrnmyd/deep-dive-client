@@ -1,11 +1,14 @@
 import { useEffect } from 'react'
 import { Pause, Play, Square } from 'lucide-react'
 import { toast } from 'sonner'
+import { effectsSummary } from '@/features/deepdive/game/describe'
 import { Button } from '@/components/ui/button'
 import { useSessionTimer } from '@/features/deepdive/hooks/useSessionTimer'
 import { paperIdForTopic } from '@/features/deepdive/utils/progress'
 import { formatElapsed } from '@/features/deepdive/utils/session'
-import { useTopicProgress } from '@/features/deepdive/hooks/useDeepDive'
+import { gameDay } from '@/features/deepdive/game/day'
+import { isDue } from '@/features/deepdive/game/srs'
+import { useGameStore } from '@/features/deepdive/store/game.store'
 
 export type SessionTimerProps = {
   currentTopicId: string | undefined
@@ -14,7 +17,6 @@ export type SessionTimerProps = {
 export function SessionTimer({ currentTopicId }: SessionTimerProps) {
   const { session, status, liveTotalMs, start, pause, resume, stop, switchContext } =
     useSessionTimer()
-  const topicProgress = useTopicProgress()
 
   useEffect(() => {
     if (!session) return
@@ -28,7 +30,7 @@ export function SessionTimer({ currentTopicId }: SessionTimerProps) {
       return
     }
     const paperId = paperIdForTopic(currentTopicId) ?? null
-    const isReview = topicProgress.getTopicStatus(currentTopicId) === 'needs_review'
+    const isReview = isDue(useGameStore.getState().game.topics[currentTopicId], gameDay())
     start(paperId, currentTopicId, isReview)
     toast.success('Session started')
   }
@@ -37,7 +39,9 @@ export function SessionTimer({ currentTopicId }: SessionTimerProps) {
     const result = stop()
     if (result) {
       toast.success(`Session saved — ${result.minutes} min`, {
-        description: `Logged to ${result.block} block.`,
+        description: [`Logged to ${result.block} block.`, effectsSummary(result.effects)]
+          .filter(Boolean)
+          .join(' '),
       })
     } else {
       toast.info('Session discarded — no time logged')

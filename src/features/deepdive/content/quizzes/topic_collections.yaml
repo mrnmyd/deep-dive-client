@@ -1,5 +1,5 @@
 topic: topic_collections
-status: draft
+status: reviewed
 questions:
   - id: hashmap-power-of-two
     type: single

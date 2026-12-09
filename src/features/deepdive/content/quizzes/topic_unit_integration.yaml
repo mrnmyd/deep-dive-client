@@ -1,0 +1,448 @@
+topic: topic_unit_integration
+status: draft
+questions:
+  - id: pyramid-most
+    type: single
+    difficulty: recall
+    source: the-test-pyramid
+    prompt: In the test pyramid, which kind of test should you have the most of?
+    choices:
+      - Unit tests
+      - Integration tests
+      - End-to-end tests
+      - Manual tests
+    answer: 0
+    explanation: |
+      Unit tests run in milliseconds, so you can have thousands and run them on every change. The
+      general rule is to put each check at the cheapest level that can catch the bug.
+
+  - id: datajpatest
+    type: single
+    difficulty: recall
+    source: spring-boot-test-slices
+    prompt: Which test slice loads only JPA, your repositories and a test database?
+    choices:
+      - '`@DataJpaTest`'
+      - '`@WebMvcTest`'
+      - '`@JsonTest`'
+      - '`@SpringBootTest`'
+    answer: 0
+    explanation: |
+      `@DataJpaTest` is for queries and entity mappings, and rolls back each test by default.
+      `@SpringBootTest` starts the whole application, which is much slower.
+
+  - id: mockitobean-fill
+    type: fill
+    difficulty: recall
+    source: spring-boot-test-slices
+    prompt: In a Spring test, the annotation that replaces a bean in the context with a Mockito mock is @____.
+    accept: ['MockitoBean', '@MockitoBean']
+    explanation: |
+      `@MockitoBean` replaced the old `@MockBean`, which was removed in Spring Boot 4. In a plain
+      unit test with no Spring context, use Mockito's own `@Mock` instead.
+
+  - id: fake-double
+    type: single
+    difficulty: recall
+    source: mocks-stubs-and-fakes
+    prompt: An in-memory `OrderRepository` backed by a `HashMap` is which kind of test double?
+    choices:
+      - A fake
+      - A stub
+      - A mock
+      - A spy
+    answer: 0
+    explanation: |
+      A fake is a simple working implementation. A stub only returns fixed answers, a mock also checks
+      calls, and a spy wraps a real object.
+
+  - id: contract-tools
+    type: single
+    difficulty: recall
+    source: contract-testing
+    prompt: Which tools are used for consumer-driven contract testing?
+    choices:
+      - Pact and Spring Cloud Contract
+      - JaCoCo and SonarQube
+      - Awaitility and AssertJ
+      - Selenium and Playwright
+    answer: 0
+    explanation: |
+      Pact works across languages, and Spring Cloud Contract fits Spring projects. JaCoCo measures
+      coverage, Awaitility waits for async conditions, and Selenium and Playwright drive browsers.
+
+  - id: testcontainers-docker
+    type: single
+    difficulty: recall
+    source: integration-tests-with-testcontainers
+    prompt: How does Testcontainers give your tests a real PostgreSQL?
+    choices:
+      - It starts PostgreSQL in a Docker container for the test run
+      - It translates PostgreSQL SQL to H2
+      - It connects to the shared staging database
+      - It records real database responses and replays them
+    answer: 0
+    explanation: |
+      The test runs against the same database engine as production, so engine-specific SQL and
+      behaviour are tested for real.
+
+  - id: regression-term
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is a **regression**?
+    choices:
+      - A bug in something that used to work
+      - A test that passes or fails randomly
+      - A test that covers several layers at once
+      - A drop in code coverage
+    answer: 0
+    explanation: |
+      Catching regressions is the main job of an automated test suite: once a behaviour has a test,
+      a later change can't break it silently.
+
+  - id: cheapest-level
+    type: single
+    difficulty: apply
+    source: what-each-test-type-catches
+    prompt: A repository method has a wrong JPQL query, so it returns the wrong orders. Which test catches this most cheaply?
+    choices:
+      - A `@DataJpaTest` or Testcontainers test that runs the query against a database
+      - A unit test of the service with the repository mocked
+      - A contract test with the client team
+      - An E2E test through the UI
+    answer: 0
+    explanation: |
+      A mocked repository returns whatever you tell it, so the query never runs. A repository test
+      runs the real query in seconds, much cheaper than an E2E flow.
+
+  - id: coverage-meaning
+    type: single
+    difficulty: apply
+    source: coverage
+    prompt: JaCoCo shows 85% line coverage for `OrderService`. What can you conclude?
+    choices:
+      - 85% of its lines ran during tests, but not whether the tests checked the results
+      - 85% of its behaviour is correct
+      - Only 15% of its bugs are left
+      - The tests are good enough to stop writing more
+    answer: 0
+    explanation: |
+      A test with no assertions still produces coverage. Coverage is useful for finding code that no
+      test touches, not as proof that the tests are good.
+
+  - id: parameterized-rows
+    type: single
+    difficulty: apply
+    source: unit-tests-with-junit-and-mockito
+    prompt: What does this test do?
+    code:
+      lang: java
+      text: |
+        @ParameterizedTest
+        @CsvSource({
+            "0,    0",
+            "999,  0",
+            "1000, 50",
+            "5000, 250"
+        })
+        void discount(int amount, int expected) {
+            assertThat(pricing.discount(amount)).isEqualTo(expected);
+        }
+    choices:
+      - It runs 4 times, once per row, and each row passes or fails on its own
+      - It runs once and checks all 4 rows in a loop, stopping at the first failure
+      - It runs once with a random row each time
+      - It fails to compile, because a test method can't take parameters
+    answer: 0
+    explanation: |
+      Each row is a separate test case in the report. That's a short way to cover edge cases, like
+      the limit at 999 and 1000.
+
+  - id: worth-unit-testing
+    type: multi
+    difficulty: apply
+    source: what-to-test-in-unit-tests
+    prompt: Which of these are worth a unit test? Select all that apply.
+    choices:
+      - The discount rule at its limits, like 0, 999 and 1000
+      - What `pay()` does when the payment client throws
+      - The getter on the `Order` record
+      - Whether Spring injects `OrderService` into the controller
+    answer: [0, 1]
+    explanation: |
+      Unit tests are for business rules, edge cases and error paths. Getters are trivial, and
+      injection is framework behaviour, which Spring already tests.
+
+  - id: verify-side-effect
+    type: single
+    difficulty: apply
+    source: mocks-stubs-and-fakes
+    prompt: When is `verify(...)` the right check in a unit test?
+    choices:
+      - For an important side effect with no visible result, like "the confirmation email was sent"
+      - For every call the method makes, so nothing is missed
+      - Instead of checking the returned value
+      - Only for calls to private methods
+    answer: 0
+    explanation: |
+      Prefer checking results and state. Verifying every internal call makes the test repeat the code
+      and break on every refactor.
+
+  - id: http-client-test
+    type: single
+    difficulty: apply
+    source: mocks-stubs-and-fakes
+    prompt: You want to test your code that calls the Payments API through `RestClient`. What is the better approach?
+    choices:
+      - Use a fake HTTP server like WireMock, or `@RestClientTest`, and check real requests and responses
+      - Mock `RestClient` and its builder chain with Mockito
+      - Call the real Payments sandbox from every test run
+      - Skip it; HTTP code doesn't need tests
+    answer: 0
+    explanation: |
+      Don't mock types you don't own: a mocked builder chain tests nothing real and breaks easily. A
+      fake server checks the actual URL, headers and JSON mapping.
+
+  - id: webmvctest-context
+    type: single
+    difficulty: apply
+    source: spring-boot-test-slices
+    prompt: Which beans does this test's Spring context contain?
+    code:
+      lang: java
+      text: |
+        @WebMvcTest(OrderController.class)
+        class OrderControllerTest {
+
+            @Autowired MockMvcTester mvc;
+            @MockitoBean OrderService orderService;
+
+            @Test
+            void returns404_whenOrderMissing() {
+                when(orderService.get(7L)).thenThrow(new OrderNotFoundException(7L));
+                assertThat(mvc.get().uri("/orders/7")).hasStatus(HttpStatus.NOT_FOUND);
+            }
+        }
+    choices:
+      - '`OrderController`, the MVC setup (JSON, validation, controller advice) and a mock `OrderService`; no repositories or database'
+      - The whole application, with `OrderService` replaced by a mock
+      - Only `OrderController`, with no JSON or validation
+      - '`OrderController`, the real `OrderService` and an in-memory database'
+    answer: 0
+    explanation: |
+      A web slice loads the web layer only, so it tests URLs, status codes, JSON and validation fast.
+      Everything below the controller must be mocked.
+
+  - id: static-container
+    type: single
+    difficulty: apply
+    source: integration-tests-with-testcontainers
+    prompt: Why is the container field `static` here?
+    code:
+      lang: java
+      text: |
+        @SpringBootTest
+        @Testcontainers
+        class OrderRepositoryIT {
+
+            @Container
+            @ServiceConnection
+            static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17");
+
+            @Autowired OrderRepository repo;
+        }
+    choices:
+      - So the container starts once for the whole test class, not once per test method
+      - Because `@ServiceConnection` only works on static fields of type String
+      - So the container keeps running after the tests, for debugging
+      - Because Spring can't inject non-static fields in tests
+    answer: 0
+    explanation: |
+      A non-static container restarts for every test method, which is slow. `@ServiceConnection`
+      then gives Spring the container's URL and login with no extra properties.
+
+  - id: clock-output
+    type: output
+    difficulty: apply
+    source: flaky-tests
+    prompt: The code takes a `Clock`, so the test can fix the time. What does this print?
+    code:
+      lang: java
+      text: |
+        import java.time.Clock;
+        import java.time.Instant;
+        import java.time.LocalDate;
+        import java.time.ZoneId;
+
+        public class CouponExpiry {
+            static boolean isExpired(LocalDate expiry, Clock clock) {
+                return LocalDate.now(clock).isAfter(expiry);
+            }
+
+            public static void main(String[] args) {
+                Clock clock = Clock.fixed(Instant.parse("2026-03-31T22:30:00Z"), ZoneId.of("Asia/Kolkata"));
+                LocalDate expiry = LocalDate.of(2026, 3, 31);
+                System.out.println(LocalDate.now(clock));
+                System.out.println(isExpired(expiry, clock));
+            }
+        }
+    choices:
+      - 2026-04-01, then true
+      - 2026-03-31, then false
+      - 2026-03-31, then true
+      - 2026-04-01, then false
+    answer: 0
+    explanation: |
+      22:30 UTC is 04:00 the next day in India (UTC+5:30), so the coupon has expired. With
+      `LocalDate.now()` this test would depend on when and where it runs; a fixed `Clock` makes it
+      repeatable, and lets you test edges like this on purpose.
+
+  - id: test-data-order
+    type: single
+    difficulty: apply
+    source: test-data
+    prompt: '`findsPaidOrders` passes when the whole class runs, but fails when run alone. What is the most likely cause?'
+    choices:
+      - It depends on data created by another test, instead of creating its own
+      - The IDE runs single tests with a different JDK
+      - Single tests don't load the Spring context
+      - JUnit always runs tests in alphabetical order
+    answer: 0
+    explanation: |
+      Each test should create the data it needs, for example with a builder like
+      `anOrder().withStatus(PAID).build()`, and clean up after. Then order and selection don't matter.
+
+  - id: thread-sleep
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: 'A test publishes a Kafka event, waits with `Thread.sleep(2000)`, then checks the database. It sometimes fails on CI. What is the better fix?'
+    choices:
+      - Use Awaitility to wait until the condition is true, with a timeout
+      - Increase the sleep to 10 seconds
+      - Retry the whole test up to three times
+      - Mark the test as ignored on CI
+    answer: 0
+    explanation: |
+      A fixed sleep is too short on a slow machine and wastes time on a fast one. Awaitility checks
+      the condition repeatedly and continues as soon as it's true.
+
+  - id: interview-unit-vs-integration
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between unit and integration tests?" Which answer is strongest?'
+    choices:
+      - A unit test checks one class with its dependencies faked, so it's very fast and finds logic bugs; an integration test runs real parts together, like the repository with real PostgreSQL, and finds SQL and config problems. I write many unit tests and fewer integration tests on the important paths
+      - Unit tests are written by developers and integration tests by QA
+      - Unit tests use JUnit and integration tests use Mockito
+      - Integration tests are just slower unit tests
+    answer: 0
+    explanation: |
+      The strong answer covers scope, speed, what each kind catches, and how you balance them.
+
+  - id: interview-db-service
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you test a Spring Boot service that uses a database?" Which answer is strongest?'
+    choices:
+      - Unit tests with a mocked repository for the business logic; `@DataJpaTest` or `@SpringBootTest` with Testcontainers for the repository, not H2; `@WebMvcTest` with `@MockitoBean` for controllers
+      - '`@SpringBootTest` with H2 for everything, because it is simple'
+      - Mock the repository everywhere, so tests never need a database
+      - Test against the shared staging database
+    answer: 0
+    explanation: |
+      Each layer gets the cheapest test that can find its bugs. H2 has different SQL behaviour, so
+      tests can pass on H2 and still fail on PostgreSQL in production.
+
+  - id: over-mocking
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: What is the main problem with this test?
+    code:
+      lang: java
+      text: |
+        @Test
+        void pay() {
+            when(repo.findById(1L)).thenReturn(Optional.of(order));
+            when(paymentClient.charge(any())).thenReturn(PaymentResult.success("tx-9"));
+
+            service.pay(1L);
+
+            verify(repo).findById(1L);
+            verify(paymentClient).charge(any());
+            verify(repo).save(order);
+            verifyNoMoreInteractions(repo, paymentClient);
+        }
+    choices:
+      - It only repeats the method's calls and never checks the outcome, so it misses a missing status change and breaks on harmless refactors
+      - It should use `@SpringBootTest` instead of Mockito
+      - '`verify` calls are slow and should be avoided'
+      - It needs a `Thread.sleep` before the checks
+    answer: 0
+    explanation: |
+      If `pay()` forgot to set the order to `PAID`, this test would still pass. Assert the state
+      (`order.status()` is `PAID`) and the amount charged, and drop the rest.
+
+  - id: slow-suite
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'The suite has 400 `@SpringBootTest` classes, each with a different set of `@MockitoBean`s, and takes 25 minutes. What is the main cause, and fix?'
+    choices:
+      - Each different mock set starts a new Spring context; move logic tests to plain unit tests, use slices, and share one mock setup where possible
+      - JUnit is slow; switch to TestNG
+      - The machines are too small; run the suite on bigger CI agents
+      - Too many assertions; remove some
+    answer: 0
+    explanation: |
+      Spring caches a context only when the configuration is the same. Hundreds of variations mean
+      hundreds of startups. Most of those checks belong in millisecond unit tests anyway.
+
+  - id: contract-break
+    type: single
+    difficulty: analyse
+    source: contract-testing
+    prompt: 'Payments renamed `amount` to `totalAmount`. Payments'' tests and Orders'' tests (with Payments mocked) all passed, and production broke. What would have caught it before the deploy?'
+    choices:
+      - A consumer-driven contract from Orders, verified in the Payments build
+      - More unit tests in Orders
+      - Higher coverage in Payments
+      - Another mock of Payments in the Orders tests
+    answer: 0
+    explanation: |
+      Each side tested against its own idea of the API. A contract records what Orders actually
+      expects, and Payments' build fails when it no longer meets it, without starting both services.
+
+  - id: midnight-failure
+    type: single
+    difficulty: analyse
+    source: flaky-tests
+    prompt: A test passes all day but fails when CI runs it between 23:30 and midnight. What is the likely cause and fix?
+    choices:
+      - The code uses `LocalDateTime.now()`, so "today" and "tomorrow" shift near midnight; inject a `Clock` and use a fixed clock in tests
+      - CI machines are slower at night; increase the timeouts
+      - The database is backed up at night; retry the test
+      - JUnit runs tests in a different order at night
+    answer: 0
+    explanation: |
+      Time-dependent tests are a classic flaky cause. With a `Clock`, the test controls the time, and
+      can test the midnight edge deliberately.
+
+  - id: interview-mocks-vs-fakes
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Mocks vs fakes. Which do you prefer?" Which answer is strongest?'
+    choices:
+      - Mocks for external side effects I need to verify, like an email being sent; fakes or real objects elsewhere, because they don't depend on exact calls and break less on refactors
+      - Always mocks, because they can verify everything
+      - Always fakes, because mocks are never useful
+      - It doesn't matter; they do the same thing
+    answer: 0
+    explanation: |
+      The strong answer defines both, picks each for its strength, and names the trade-off: tests that
+      check calls are tied to the implementation.

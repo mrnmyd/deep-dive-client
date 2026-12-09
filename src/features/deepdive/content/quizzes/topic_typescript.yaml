@@ -1,0 +1,452 @@
+topic: topic_typescript
+status: draft
+questions:
+  - id: declaration-merging
+    type: single
+    difficulty: recall
+    source: types-and-interfaces
+    prompt: Which feature does `interface` have that `type` does not?
+    choices:
+      - Declaration merging, where two declarations with the same name combine
+      - Describing object shapes
+      - Being extended by another shape
+      - Being used in generics
+    answer: 0
+    explanation: |
+      Libraries use merging to let you add fields to their types, like `Window`. In the other
+      direction, only `type` can express unions such as `'a' | 'b'`.
+
+  - id: unknown-for-outside
+    type: multi
+    difficulty: recall
+    source: any-unknown-and-never
+    prompt: Where is `unknown` the right type? Select all that apply.
+    choices:
+      - The result of `JSON.parse` on an API response, before you check it
+      - The error in a `catch` block
+      - Raw user input from a form
+      - The return type of a function that always throws
+      - A local constant you just assigned a number to
+    answer: [0, 1, 2]
+    explanation: |
+      `unknown` is for values from outside your code, which you must check before use. A function
+      that always throws returns `never`, and a local constant is inferred as `number`.
+
+  - id: omit-password
+    type: single
+    difficulty: recall
+    source: utility-types
+    prompt: You need the `User` type without its `password` field. Which utility type fits?
+    choices:
+      - "`Omit<User, 'password'>`"
+      - "`Pick<User, 'password'>`"
+      - '`Partial<User>`'
+      - "`Exclude<User, 'password'>`"
+    answer: 0
+    explanation: |
+      `Omit` removes the listed keys, and `Pick` keeps only them. `Exclude` works on union members,
+      not object keys.
+
+  - id: bundler-no-check
+    type: single
+    difficulty: recall
+    source: strict-settings
+    prompt: Vite builds your TypeScript app with no errors, but the code has a type error. Why?
+    choices:
+      - Vite only removes types; it doesn't check them, so run `tsc --noEmit` in CI
+      - Vite ignores errors in production mode only
+      - The error must be in a `.d.ts` file
+      - Vite uses an older TypeScript version
+    answer: 0
+    explanation: |
+      Most bundlers strip types for speed. The type checker has to run as its own step, locally and
+      in CI.
+
+  - id: node-type-stripping
+    type: single
+    difficulty: recall
+    source: typescript-in-2026
+    prompt: Recent Node versions can run `.ts` files directly by stripping types. Which code can't run that way?
+    choices:
+      - Code that uses `enum` or `namespace`
+      - Code with type annotations on function parameters
+      - Code that uses interfaces
+      - Code with generic functions
+    answer: 0
+    explanation: |
+      Stripping only deletes type syntax. `enum` and `namespace` generate real JavaScript, so they
+      need compilation. The `erasableSyntaxOnly` option warns you about them.
+
+  - id: type-guard-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: A function whose return type is `value is User` is called a type ____.
+    accept: ['guard']
+    explanation: |
+      When it returns true, TypeScript narrows the value to `User` in that branch. Since TypeScript
+      5.5, simple checks like `x !== null` in `filter` narrow without writing one.
+
+  - id: children-type
+    type: single
+    difficulty: recall
+    source: typing-react
+    prompt: Which type is the usual choice for a component's `children` prop?
+    choices:
+      - '`React.ReactNode`'
+      - '`JSX.Element`'
+      - '`string`'
+      - '`HTMLElement`'
+    answer: 0
+    explanation: |
+      `ReactNode` covers elements, strings, numbers, arrays, `null` and more. `JSX.Element` accepts
+      only a single element.
+
+  - id: union-narrowing
+    type: single
+    difficulty: apply
+    source: discriminated-unions
+    prompt: Inside `case 'success'`, what can you safely read?
+    code:
+      lang: ts
+      text: |
+        type RequestState =
+          | { status: 'idle' }
+          | { status: 'loading' }
+          | { status: 'success'; data: Order[] }
+          | { status: 'error'; error: string }
+
+        function render(state: RequestState) {
+          switch (state.status) {
+            case 'success':
+              // here
+          }
+        }
+    choices:
+      - '`state.data`, because TypeScript has narrowed `state` to the success type'
+      - '`state.data` and `state.error`'
+      - Only `state.status`; the other fields need a cast
+      - Nothing; `switch` doesn't narrow types
+    answer: 0
+    explanation: |
+      Checking the shared `status` field narrows to the matching member. Reading `state.error` there
+      is a compile error, because the success state has no such field.
+
+  - id: exhaustive-never
+    type: single
+    difficulty: apply
+    source: discriminated-unions
+    prompt: 'Someone adds `{ status: ''cancelled'' }` to the union. What does this `default` branch do?'
+    code:
+      lang: ts
+      text: |
+        default: {
+          const unhandled: never = state
+          return unhandled
+        }
+    choices:
+      - It gives a compile error, because a cancelled state can reach a variable of type `never`
+      - It throws at runtime the first time a cancelled state appears
+      - Nothing; `default` catches every new state silently
+      - It changes the type of `state` to `never`
+    answer: 0
+    explanation: |
+      This is an exhaustive check. The compiler points to every `switch` that doesn't handle the new
+      status yet, before any user sees the bug.
+
+  - id: impossible-states
+    type: single
+    difficulty: apply
+    source: unions-and-narrowing
+    prompt: Which type best models a request's state?
+    choices:
+      - "A discriminated union: `{ status: 'loading' } | { status: 'success'; data: Order[] } | { status: 'error'; error: string }`"
+      - '`{ isLoading: boolean; data?: Order[]; error?: string }`'
+      - '`{ state: string; payload: any }`'
+      - '`Order[] | string | boolean`'
+    answer: 0
+    explanation: |
+      The optional-fields version allows impossible states, like loading with an error and data at
+      once. The union makes each state carry exactly its own fields.
+
+  - id: generic-inference
+    type: single
+    difficulty: apply
+    source: generics
+    prompt: What is the type of `x`?
+    code:
+      lang: ts
+      text: |
+        function first<T>(items: T[]): T | undefined {
+          return items[0]
+        }
+        const x = first(['a', 'b'])
+    choices:
+      - '`string | undefined`'
+      - '`string`'
+      - '`unknown`'
+      - '`any`'
+    answer: 0
+    explanation: |
+      `T` is inferred from the argument as `string`, and the return type keeps it. The `undefined`
+      is there because the array might be empty.
+
+  - id: generic-constraint
+    type: single
+    difficulty: apply
+    source: generics
+    prompt: What happens when you call `byId(tags, 'x')` where `tags` is `string[]`?
+    code:
+      lang: ts
+      text: |
+        function byId<T extends { id: string }>(items: T[], id: string): T | undefined {
+          return items.find((item) => item.id === id)
+        }
+    choices:
+      - A compile error, because `string` doesn't have an `id` field
+      - It returns `undefined`
+      - It works, and `T` becomes `string`
+      - A runtime error only
+    answer: 0
+    explanation: |
+      The `extends` constraint lets the function safely read `item.id`, and rejects any type that
+      doesn't have it.
+
+  - id: as-const-union
+    type: single
+    difficulty: apply
+    source: as-const-and-satisfies
+    prompt: What is `Role`?
+    code:
+      lang: ts
+      text: |
+        const ROLES = ['admin', 'editor', 'viewer'] as const
+        type Role = (typeof ROLES)[number]
+    choices:
+      - "`'admin' | 'editor' | 'viewer'`"
+      - '`string`'
+      - '`string[]`'
+      - '`number`'
+    answer: 0
+    explanation: |
+      `as const` keeps the exact literal values in a read-only tuple, and indexing with `number`
+      gives the union of its elements. It's a good replacement for an `enum`.
+
+  - id: satisfies-keeps-literal
+    type: single
+    difficulty: apply
+    source: as-const-and-satisfies
+    prompt: What is the type of `routes.orders` in each version?
+    code:
+      lang: ts
+      text: |
+        const a: Record<string, string> = { home: '/', orders: '/orders' }
+        const b = { home: '/', orders: '/orders' } satisfies Record<string, `/${string}`>
+
+        a.orders
+        b.orders
+    choices:
+      - "`a.orders` is `string`; `b.orders` is `'/orders'`, and `b` is still checked against the type"
+      - Both are `string`
+      - "Both are `'/orders'`"
+      - "`a.orders` is `'/orders'`; `b.orders` is `string`"
+    answer: 0
+    explanation: |
+      The annotation widens the value to the declared type. `satisfies` checks the shape but keeps
+      the value's own exact type, so `b.ordrs` would also be an error.
+
+  - id: record-exhaustive
+    type: single
+    difficulty: apply
+    source: utility-types
+    prompt: "`type Status = 'idle' | 'loading' | 'error'`. What happens here?"
+    code:
+      lang: ts
+      text: |
+        const labels: Record<Status, string> = {
+          idle: 'Ready',
+          loading: 'Loading…',
+        }
+    choices:
+      - A compile error, because the `error` key is missing
+      - It compiles, and `labels.error` is `undefined`
+      - It compiles, because `Record` makes all keys optional
+      - A runtime error when `labels` is created
+    answer: 0
+    explanation: |
+      `Record<Status, string>` requires every key of the union. Adding a new status later shows you
+      every map that needs a new label.
+
+  - id: component-props
+    type: single
+    difficulty: apply
+    source: typing-react
+    prompt: What does `React.ComponentProps<'button'>` give this component?
+    code:
+      lang: tsx
+      text: |
+        type ButtonProps = React.ComponentProps<'button'> & {
+          variant?: 'primary' | 'secondary'
+        }
+
+        function Button({ variant = 'primary', ...props }: ButtonProps) {
+          return <button className={variant} {...props} />
+        }
+    choices:
+      - Every normal button prop, like `onClick`, `disabled` and `type`, plus its own `variant`
+      - Only `children`
+      - The button's DOM element type
+      - Nothing; `ComponentProps` only works with class components
+    answer: 0
+    explanation: |
+      Wrapping a native element and accepting all its props keeps the component flexible, and the
+      spread passes them through.
+
+  - id: zod-boundary
+    type: single
+    difficulty: apply
+    source: types-vanish-at-runtime
+    prompt: 'The API starts returning `total` as the string `"12.50"`. What happens with this code?'
+    code:
+      lang: ts
+      text: |
+        const OrderSchema = z.object({ id: z.string(), total: z.number().nonnegative() })
+        type Order = z.infer<typeof OrderSchema>
+
+        const order: Order = OrderSchema.parse(await response.json())
+    choices:
+      - '`parse` throws a clear error at the boundary, instead of a string reaching code that expects a number'
+      - TypeScript shows a compile error
+      - '`total` is converted to a number automatically'
+      - '`order.total` is the string, and the type says number'
+    answer: 0
+    explanation: |
+      Types vanish at runtime, so only a runtime check can catch bad data. The schema also produces
+      the static type, so there is one source of truth.
+
+  - id: catch-unknown
+    type: single
+    difficulty: apply
+    source: any-unknown-and-never
+    prompt: With `strict` on, why does `err.message` give a compile error, and what is the fix?
+    code:
+      lang: ts
+      text: |
+        try {
+          await save()
+        } catch (err) {
+          showToast(err.message)
+        }
+    choices:
+      - '`err` is `unknown`, because anything can be thrown; narrow it with `if (err instanceof Error)`'
+      - '`catch` variables can''t be used in async code'
+      - '`message` is not a field of `Error`'
+      - '`err` is `never` inside a catch block'
+    answer: 0
+    explanation: |
+      A `throw` can throw a string, an object, or anything else. Narrowing makes you handle that case
+      instead of crashing inside your error handler.
+
+  - id: unchecked-index
+    type: single
+    difficulty: apply
+    source: strict-settings
+    prompt: 'With `noUncheckedIndexedAccess` on, what is the type of `names[0]` when `names` is `string[]`?'
+    choices:
+      - '`string | undefined`'
+      - '`string`'
+      - '`unknown`'
+      - '`never`'
+    answer: 0
+    explanation: |
+      The array may be empty, so the element may not exist. The option makes the type match reality
+      and forces a check before you use the value.
+
+  - id: interview-type-vs-interface
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"When do you use `interface` and when `type`?" Which answer is strongest?'
+    choices:
+      - Both work for object shapes, so it is mostly a team convention; I use `interface` for object shapes and public APIs, since it can be extended and merged, and `type` for unions, function types and mapped types, which interfaces can't express; consistency matters most
+      - Always `interface`, because `type` is deprecated
+      - Always `type`, because interfaces are slower
+      - '`interface` for classes and `type` for functions only'
+    answer: 0
+    explanation: |
+      The strong answer is honest that both work, names the real differences, and states a clear
+      convention.
+
+  - id: as-silences
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A developer writes `const user = data as User` to fix a compile error. Days later, production crashes on `user.address.city`. What went wrong?'
+    choices:
+      - '`as` only tells the compiler to trust you, with no check, so the real shape problem moved to runtime'
+      - TypeScript has a bug with nested fields
+      - '`as` deletes fields that are not in the type'
+      - The `User` type needed `Partial`
+    answer: 0
+    explanation: |
+      Validate the data with a type guard or a schema, or fix the type at its source. An assertion
+      hides the error without making the code safe.
+
+  - id: any-spreads
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: '`parseConfig()` returns `any`. A typo, `config.timout`, compiles in three different files. Why is this the typical problem with `any`?'
+    choices:
+      - '`any` turns off checking, and every value derived from it is `any` too, so errors spread silently; return `unknown` or a validated type instead'
+      - '`any` only affects the function where it is declared'
+      - TypeScript doesn't check property names
+      - The files need `strict` mode to catch typos
+    answer: 0
+    explanation: |
+      One `any` at a boundary quietly disables checking for everything that uses it. `unknown` forces
+      a check first, which is exactly what external data needs.
+
+  - id: enum-stripping
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A team runs scripts with Node''s built-in TypeScript support. A file with `enum Status { Active, Inactive }` fails to run, though `tsc` passes. What is the best fix?'
+    choices:
+      - "Replace the enum with a union of string literals or an `as const` object, and enable `erasableSyntaxOnly`"
+      - Downgrade Node
+      - Rename the file to `.js`
+      - Add `// @ts-ignore` above the enum
+    answer: 0
+    explanation: |
+      Type stripping can only delete type syntax, and an enum creates a real object. Unions and
+      `as const` give the same safety with no generated code.
+
+  - id: interview-api-data
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you make sure API data matches your types?" Which answer is strongest?'
+    choices:
+      - Types vanish at runtime, so I validate at the boundary with a schema library like Zod; `z.infer` gives the TypeScript type from the same schema, and bad data fails with a clear error right where it enters
+      - I write an `interface` for every response, so the compiler checks it
+      - I cast the response with `as`, because the backend team owns the contract
+      - I use `any` for API data, since it can't be checked anyway
+    answer: 0
+    explanation: |
+      The strong answer explains why types alone aren't enough and how one schema gives both the
+      runtime check and the static type.
+
+  - id: interview-satisfies
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What does `satisfies` do, and how is it different from `as`?" Which answer is strongest?'
+    choices:
+      - '`satisfies` checks a value against a type but keeps the value''s own exact type, so I get checking and exact keys; `as` asserts a type with no real check and can hide bugs, so I use it only when I know more than the compiler, like after a runtime check'
+      - They are the same; `satisfies` is the newer spelling
+      - '`satisfies` converts the value at runtime'
+      - '`as` is safer because it is stricter'
+    answer: 0
+    explanation: |
+      The strong answer explains both, the key difference in safety, and when each is appropriate.

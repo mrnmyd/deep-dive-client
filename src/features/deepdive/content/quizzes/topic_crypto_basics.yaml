@@ -1,0 +1,448 @@
+topic: topic_crypto_basics
+status: draft
+questions:
+  - id: encoding-reversible
+    type: single
+    difficulty: recall
+    source: encoding-vs-hashing-vs-encryption
+    prompt: Which of these can anyone reverse, with no key at all?
+    choices:
+      - Encoding, like Base64
+      - Hashing, like SHA-256
+      - Encryption, like AES
+      - Signing, like RS256
+    answer: 0
+    explanation: |
+      Encoding only changes the format, so it gives no secrecy. Hashing can't be reversed, and
+      encryption can be reversed only with the key.
+
+  - id: webhook-primitive
+    type: single
+    difficulty: recall
+    source: the-four-primitives
+    prompt: A payment provider and your service share a secret, and the provider uses it to prove a webhook is genuine and unchanged. Which primitive is this?
+    choices:
+      - HMAC
+      - A plain hash
+      - Asymmetric encryption
+      - Base64 encoding
+    answer: 0
+    explanation: |
+      HMAC is a hash combined with a shared secret: integrity plus authenticity. A plain hash anyone
+      can recompute, so it proves nothing about who sent the message.
+
+  - id: broken-hashes
+    type: multi
+    difficulty: recall
+    source: hashing
+    prompt: Which hash functions are considered broken for security use? Select all that apply.
+    choices:
+      - MD5
+      - SHA-1
+      - SHA-256
+      - SHA-3
+    answer: [0, 1]
+    explanation: |
+      Attackers can create collisions for MD5 and SHA-1: two different inputs with the same hash.
+      SHA-256 and SHA-3 are fine as general hashes, though still too fast for passwords.
+
+  - id: aes-mode
+    type: single
+    difficulty: recall
+    source: symmetric-encryption
+    prompt: Which AES mode should you use for new code?
+    choices:
+      - AES-GCM, which encrypts and also detects changes
+      - AES-ECB, because it is the simplest
+      - AES-CBC with no integrity check
+      - Any mode; AES is secure whatever the mode
+    answer: 0
+    explanation: |
+      GCM is an authenticated mode: tampered data fails to decrypt. ECB leaks patterns, and a mode
+      without an integrity check lets attackers change data unnoticed.
+
+  - id: ecc-keys
+    type: single
+    difficulty: recall
+    source: asymmetric-encryption
+    prompt: What is the main advantage of elliptic curve keys (ECDSA, X25519) over RSA?
+    choices:
+      - Much smaller keys for the same security
+      - They also work as symmetric keys
+      - They can't be stolen
+      - They need no private key
+    answer: 0
+    explanation: |
+      A 256-bit elliptic curve key gives roughly the security of a 3072-bit RSA key, so keys,
+      signatures and handshakes are smaller and faster.
+
+  - id: forward-secrecy-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: TLS 1.3 always uses ephemeral keys, so recorded traffic stays safe even if the server's private key is stolen later. This property is called ____ secrecy.
+    accept: ['forward', 'perfect forward']
+    explanation: |
+      Each session's keys come from throwaway ECDHE key shares, not from the server's long-term key.
+      Stealing that key later doesn't unlock old sessions.
+
+  - id: tls13-round-trips
+    type: single
+    difficulty: recall
+    source: important-points
+    prompt: How many round trips does a full TLS 1.3 handshake need before the client can send data?
+    choices:
+      - One
+      - Two
+      - Three
+      - Zero, always
+    answer: 0
+    explanation: |
+      TLS 1.3 needs one round trip, TLS 1.2 needed two. Zero round trips is only possible when a
+      returning client resumes a session with 0-RTT early data.
+
+  - id: jwt-decode-output
+    type: output
+    difficulty: apply
+    source: encoding-vs-hashing-vs-encryption
+    prompt: The payload part of a JWT is passed to this program. What does it print?
+    code:
+      lang: java
+      text: |
+        import java.util.Base64;
+
+        public class Decode {
+            public static void main(String[] args) {
+                String payload = "eyJzdWIiOiI0MiIsInJvbGUiOiJ1c2VyIn0";
+                byte[] bytes = Base64.getUrlDecoder().decode(payload);
+                System.out.println(new String(bytes));
+            }
+        }
+    choices:
+      - '{"sub":"42","role":"user"}'
+      - Unreadable bytes, because the payload is encrypted
+      - An exception, because a secret key is needed
+      - The same string, unchanged
+    answer: 0
+    explanation: |
+      A JWT payload is only Base64URL-encoded, so anyone holding the token can read it. Never put
+      secrets in a JWT; the signature protects it from changes, not from reading.
+
+  - id: hash-size-output
+    type: output
+    difficulty: apply
+    source: hashing
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.security.MessageDigest;
+
+        public class HashSize {
+            public static void main(String[] args) throws Exception {
+                MessageDigest sha = MessageDigest.getInstance("SHA-256");
+                byte[] small = sha.digest("a".getBytes());
+                byte[] big = sha.digest(new byte[1_000_000]);
+                System.out.println(small.length + " " + big.length);
+            }
+        }
+    choices:
+      - 32 32
+      - 1 1000000
+      - 32 1000000
+      - 256 256
+    answer: 0
+    explanation: |
+      A hash has a fixed size whatever the input: 256 bits, or 32 bytes, for SHA-256. That's why it
+      works as a fingerprint for files of any size.
+
+  - id: salt-effect
+    type: single
+    difficulty: apply
+    source: password-hashing
+    prompt: Two users both choose the password `Summer2026!`. With BCrypt, what do their stored hashes look like?
+    choices:
+      - Different, because each hash has its own random salt
+      - Identical, because the same input always gives the same hash
+      - Identical, unless the cost factor differs
+      - BCrypt rejects the second user, because the hash already exists
+    answer: 0
+    explanation: |
+      The salt is stored inside the BCrypt string, like `$2a$12$...`. Equal passwords don't show up
+      as equal hashes, and precomputed rainbow tables stop working.
+
+  - id: fast-hash-leak
+    type: single
+    difficulty: apply
+    source: password-hashing
+    prompt: A leaked table of salted SHA-256 password hashes is cracked within days. Why would Argon2id or BCrypt have held up much better?
+    choices:
+      - They are slow on purpose, with a cost factor, so each guess costs far more on a GPU
+      - Their output is longer, so it can't be stored in a table
+      - They encrypt the password, so it can't be guessed
+      - They don't need a salt
+    answer: 0
+    explanation: |
+      SHA-256 is built to be fast, so a GPU can try billions of guesses per second. A password hash
+      makes each guess slow, and you raise the cost as hardware gets faster.
+
+  - id: hmac-output
+    type: output
+    difficulty: apply
+    source: hmac
+    prompt: What does this webhook check print?
+    code:
+      lang: java
+      text: |
+        import java.nio.charset.StandardCharsets;
+        import java.security.MessageDigest;
+        import javax.crypto.Mac;
+        import javax.crypto.spec.SecretKeySpec;
+
+        public class Webhook {
+            static byte[] hmac(String body, String secret) throws Exception {
+                Mac mac = Mac.getInstance("HmacSHA256");
+                mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+                return mac.doFinal(body.getBytes(StandardCharsets.UTF_8));
+            }
+
+            public static void main(String[] args) throws Exception {
+                String secret = "whsec_demo";
+                byte[] sent = hmac("{\"amount\":500}", secret);   // the provider's signature
+
+                byte[] same = hmac("{\"amount\":500}", secret);
+                byte[] tampered = hmac("{\"amount\":5000}", secret);
+                byte[] wrongKey = hmac("{\"amount\":500}", "guess");
+
+                System.out.println(MessageDigest.isEqual(sent, same) + " "
+                    + MessageDigest.isEqual(sent, tampered) + " "
+                    + MessageDigest.isEqual(sent, wrongKey));
+            }
+        }
+    choices:
+      - true false false
+      - true false true
+      - true true false
+      - false false false
+    answer: 0
+    explanation: |
+      A changed body or a different key gives a completely different HMAC, so only an unchanged
+      message from someone with the secret passes. `MessageDigest.isEqual` compares in constant time.
+
+  - id: signature-for-many
+    type: single
+    difficulty: apply
+    source: digital-signatures
+    prompt: Only the auth server issues tokens, but 12 services must verify them. Which signing approach fits best?
+    choices:
+      - A signature like RS256 or ES256; the auth server keeps the private key, and services verify with the public key
+      - HMAC (HS256), with the secret copied to all 12 services
+      - No signature; services call the auth server for every request instead
+      - Encrypt the token with AES and share the key
+    answer: 0
+    explanation: |
+      With HMAC, every service holding the secret could also create tokens, and one leak breaks
+      everything. With a signature, the verifiers only hold a public key, which is safe to share.
+
+  - id: hybrid-file
+    type: single
+    difficulty: apply
+    source: hybrid-encryption
+    prompt: You must encrypt a 2 GB file for a partner, using their RSA public key. What is the right way?
+    choices:
+      - Generate a random AES key, encrypt the file with AES-GCM, and encrypt only the AES key with the partner's RSA public key
+      - Encrypt the whole file with RSA in small chunks
+      - Encrypt the file with your RSA private key
+      - Base64-encode the file and send it over HTTPS
+    answer: 0
+    explanation: |
+      RSA is slow and limited to small inputs, while AES is fast. This hybrid pattern is exactly how
+      TLS works: asymmetric for the key, symmetric for the data.
+
+  - id: certificate-checks
+    type: multi
+    difficulty: apply
+    source: tls-handshake
+    prompt: During the TLS handshake, what does the client check about the server's certificate? Select all that apply.
+    choices:
+      - It chains up to a trusted Certificate Authority
+      - It hasn't expired
+      - It's issued for the hostname the client is connecting to
+      - It was issued in the same country as the server
+      - The server's IP address is public
+    answer: [0, 1, 2]
+    explanation: |
+      If any check fails, the client can't be sure it's talking to the right server. The server also
+      signs the handshake to prove it holds the certificate's private key.
+
+  - id: zero-rtt
+    type: single
+    difficulty: apply
+    source: important-points
+    prompt: TLS 1.3 0-RTT lets a returning client send early data with its first message. Which request is safe to send that way?
+    choices:
+      - '`GET /products/42`'
+      - '`POST /payments`'
+      - '`DELETE /cart/items/7`'
+      - '`POST /transfers`'
+    answer: 0
+    explanation: |
+      An attacker can record and replay early data. Replaying a read is harmless; replaying a payment
+      or transfer is not. Only safe, idempotent requests belong in 0-RTT.
+
+  - id: mtls-services
+    type: single
+    difficulty: apply
+    source: certificates-and-mtls
+    prompt: Inside your cluster, each service must prove its identity to the services it calls, not only the server to the client. What is commonly used?
+    choices:
+      - Mutual TLS, often handled by a service mesh like Istio
+      - Plain HTTP inside the cluster, since the network is private
+      - A shared password in a header for all services
+      - Base64-encoded service names in a header
+    answer: 0
+    explanation: |
+      With mTLS, both sides present certificates, so each knows who is calling. A mesh issues and
+      rotates the certificates, so the services don't have to.
+
+  - id: field-level-encryption
+    type: single
+    difficulty: apply
+    source: encryption-at-rest
+    prompt: Aadhaar numbers must be unreadable even to people with database access. The disks already use volume encryption. What else is needed?
+    choices:
+      - Field-level encryption in the application, accepting that the field becomes hard to search or index
+      - Nothing; disk encryption already covers this
+      - Transparent Data Encryption in the database
+      - Base64-encoding the column
+    answer: 0
+    explanation: |
+      Disk encryption and TDE are transparent: anyone who can query the database still sees plain
+      data. Only encrypting in the app keeps the values secret from DBAs and from SQL injection.
+
+  - id: random-output
+    type: output
+    difficulty: apply
+    source: random-numbers
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.Random;
+
+        public class Tokens {
+            public static void main(String[] args) {
+                Random server = new Random(1733650000000L);    // seeded with the start time
+                Random attacker = new Random(1733650000000L);  // attacker guesses the same time
+
+                int token = server.nextInt(1_000_000);
+                int guess = attacker.nextInt(1_000_000);
+                System.out.println(token == guess);
+            }
+        }
+    choices:
+      - 'true'
+      - 'false'
+      - It depends on the machine
+      - It throws, because two `Random` objects can't share a seed
+    answer: 0
+    explanation: |
+      `Random` is predictable: the same seed always gives the same numbers. Use `SecureRandom` for
+      tokens, salts and keys; `UUID.randomUUID()` already uses it.
+
+  - id: interview-envelope
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What is envelope encryption?" Which answer is strongest?'
+    choices:
+      - Data is encrypted with a data key, and the data key is encrypted by a master key that never leaves the KMS; I store both encrypted, ask the KMS to unwrap the data key to read, which keeps the master key safe, audited and easy to rotate
+      - Encrypting the data twice with the same key
+      - Putting encrypted files inside a zip archive
+      - Encrypting only the database backups
+    answer: 0
+    explanation: |
+      The strong answer explains the two layers and why they help: the master key is protected and
+      logged, and rotating it doesn't mean re-encrypting all data.
+
+  - id: ecb-pattern
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'An encrypted company logo still shows the logo''s outline when viewed as an image. What went wrong?'
+    choices:
+      - The data was encrypted with AES in ECB mode, which turns equal blocks into equal output
+      - The key was too short
+      - AES can't encrypt images
+      - The image was only Base64-encoded
+    answer: 0
+    explanation: |
+      ECB encrypts each block independently, so repeated patterns stay visible. AES-GCM, with a fresh
+      nonce every time, hides them; reusing a GCM nonce is its own serious mistake.
+
+  - id: equals-timing
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Why is this signature check a problem?
+    code:
+      lang: java
+      text: |
+        String expected = hex(hmac(body, secret));
+        if (!expected.equals(request.getHeader("X-Signature"))) {
+            throw new InvalidSignatureException();
+        }
+    choices:
+      - '`equals` stops at the first different character, so response timing can leak the correct signature byte by byte; use `MessageDigest.isEqual`'
+      - '`equals` is case-sensitive, so valid signatures fail'
+      - Strings can't hold HMAC values
+      - HMAC should be compared after Base64-encoding, not hex
+    answer: 0
+    explanation: |
+      An attacker who measures many requests can learn how many characters matched. A constant-time
+      comparison takes the same time whatever the input.
+
+  - id: trust-all-certs
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: To get past a certificate error in staging, someone added a "trust all certificates" `TrustManager` to the HTTP client. It later reached production. What is the risk?
+    choices:
+      - Anyone on the network path can impersonate the remote service and read or change the traffic
+      - Requests become slower
+      - Only expired certificates are accepted
+      - Nothing, because the traffic is still encrypted
+    answer: 0
+    explanation: |
+      Encryption to an unverified party protects nothing: a man in the middle completes the handshake
+      with their own certificate. Fix staging with a proper certificate or a trusted internal CA.
+
+  - id: interview-webhook
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you verify a webhook from a payment provider?" Which answer is strongest?'
+    choices:
+      - Compute HMAC-SHA256 of the raw body with the shared secret, compare it with the header in constant time, check the timestamp to block replays, and process the event idempotently
+      - Check that the request comes from the provider's IP address
+      - Check that the body is valid JSON with the expected fields
+      - Decode the signature header with Base64 and compare it with the body
+    answer: 0
+    explanation: |
+      IP checks and format checks don't prove who sent it. The strong answer covers authenticity,
+      replays and duplicate delivery, which is what real webhook handling needs.
+
+  - id: interview-tls
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Explain the TLS 1.3 handshake." Which answer is strongest?'
+    choices:
+      - The client sends a hello with ciphers and a key share; the server replies with its key share, certificate and a signature proving it owns the private key; both derive the same session keys without sending them; the client checks the certificate chain and hostname; then data flows with symmetric encryption after one round trip
+      - The client sends its password, and the server returns an encryption key
+      - The server sends its private key to the client, which uses it to encrypt traffic
+      - The client and server agree on an RSA key, and every request is encrypted with RSA
+    answer: 0
+    explanation: |
+      The key points are: key shares, not keys, cross the network; the certificate and signature prove
+      the server's identity; and bulk data uses fast symmetric encryption.

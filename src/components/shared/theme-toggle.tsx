@@ -1,41 +1,28 @@
-import { Check, Moon, Sun } from "lucide-react"
+import { Suspense, lazy, useState, type ComponentProps } from 'react'
+import { Moon, Sun } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
-import { Button } from "@/components/ui/button"
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { useThemeStore } from "@/stores/theme.store"
+// The dropdown (Radix menu and its positioning) loads on first use, which
+// keeps it out of the main bundle.
+const ThemeMenu = lazy(() => import('@/components/shared/theme-menu'))
+
+/** The sun/moon button. Forwards props so it can be the menu's trigger. */
+export function ThemeButton(props: ComponentProps<typeof Button>) {
+  return (
+    <Button variant="outline" size="icon" {...props}>
+      <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+      <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+      <span className="sr-only">Toggle theme</span>
+    </Button>
+  )
+}
 
 export function ThemeToggle() {
-    const theme = useThemeStore((s) => s.theme)
-    const setTheme = useThemeStore((s) => s.setTheme)
-
-    return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon">
-                    <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
-                    <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
-                    <span className="sr-only">Toggle theme</span>
-                </Button>
-            </DropdownMenuTrigger>
-
-            <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setTheme("light")} className="flex justify-between">
-                    Light {theme === "light" && <Check size={14} />}
-                </DropdownMenuItem>
-
-                <DropdownMenuItem onClick={() => setTheme("dark")} className="flex justify-between">
-                    Dark {theme === "dark" && <Check size={14} />}
-                </DropdownMenuItem>
-
-                <DropdownMenuItem onClick={() => setTheme("system")} className="flex justify-between">
-                    System {theme === "system" && <Check size={14} />}
-                </DropdownMenuItem>
-            </DropdownMenuContent>
-        </DropdownMenu>
-    )
+  const [wanted, setWanted] = useState(false)
+  if (!wanted) return <ThemeButton aria-haspopup="menu" onClick={() => setWanted(true)} />
+  return (
+    <Suspense fallback={<ThemeButton aria-haspopup="menu" aria-busy />}>
+      <ThemeMenu />
+    </Suspense>
+  )
 }

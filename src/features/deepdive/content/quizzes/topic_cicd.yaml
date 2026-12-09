@@ -1,0 +1,355 @@
+topic: topic_cicd
+status: draft
+questions:
+  - id: delivery-vs-deployment
+    type: single
+    difficulty: recall
+    source: the-terms
+    prompt: What is the difference between continuous **delivery** and continuous **deployment**?
+    choices:
+      - With delivery, every passing change can be released with one click; with deployment, it goes to production automatically
+      - They are the same thing
+      - Delivery is for frontend code; deployment is for backend code
+      - Deployment means merging often; delivery means testing
+    answer: 0
+    explanation: |
+      Most teams do continuous delivery. Continuous deployment needs very good tests and monitoring.
+
+  - id: pr-time
+    type: single
+    difficulty: recall
+    source: speed-matters
+    prompt: What is a good target for pull request checks?
+    choices:
+      - Under about 10 minutes
+      - Under about 2 hours
+      - Exactly 1 minute
+      - Speed doesn't matter if the tests are good
+    answer: 0
+    explanation: |
+      Slow pipelines make people batch changes, and big changes are riskier.
+
+  - id: blast-radius-fill
+    type: fill
+    difficulty: recall
+    source: canary
+    prompt: How many users a bad release can hurt is called the blast ____.
+    accept: ['radius']
+    explanation: |
+      Canary releases keep the blast radius small by starting with a small share of traffic.
+
+  - id: strategies
+    type: single
+    difficulty: recall
+    source: release-strategies
+    prompt: Which release strategy needs double capacity during the release?
+    choices:
+      - Blue-green
+      - Rolling
+      - Canary
+      - Recreate
+    answer: 0
+    explanation: |
+      Blue-green runs a full new copy next to the old one. In return, switching and rolling back are
+      instant.
+
+  - id: gitops
+    type: single
+    difficulty: recall
+    source: gitops
+    prompt: In GitOps, how does a new version reach the cluster?
+    choices:
+      - The pipeline updates the image tag in a Git repo, and a tool like Argo CD or Flux applies it
+      - The pipeline runs `kubectl apply` directly
+      - An engineer copies files to each node
+      - The cluster rebuilds the image from source
+    answer: 0
+    explanation: |
+      Git becomes the record of what runs where, and rollback is a `git revert`.
+
+  - id: trunk-based
+    type: single
+    difficulty: recall
+    source: branching
+    prompt: Which branching style fits CI/CD best?
+    choices:
+      - Trunk-based development, with small branches merged to main within a day or two
+      - Long-lived feature branches merged at the end of each quarter
+      - One branch per developer that is never merged
+      - No branches; commit directly to production
+    answer: 0
+    explanation: |
+      Hide unfinished work with feature flags instead of long-lived branches.
+
+  - id: kill-switch
+    type: single
+    difficulty: recall
+    source: feature-flags
+    prompt: What is a **kill switch**?
+    choices:
+      - A feature flag used to turn a broken feature off in seconds, without a rollback
+      - A command that stops the CI pipeline
+      - A button that shuts down production
+      - A test that fails the build on purpose
+    answer: 0
+    explanation: |
+      Feature flags separate deploy, when code is in production, from release, when users can see it.
+
+  - id: pipeline-order
+    type: order
+    difficulty: apply
+    source: a-typical-pipeline
+    prompt: Put the pipeline stages in order.
+    choices:
+      - 'Pull request: lint and unit tests'
+      - Merge to main
+      - Build and scan the image
+      - Deploy to staging and run smoke tests
+      - Release to production and watch metrics
+    explanation: |
+      Fast checks run first, so feedback on pull requests is quick.
+
+  - id: build-once
+    type: single
+    difficulty: apply
+    source: build-once-deploy-many
+    prompt: The pipeline builds one image for staging and rebuilds it for production. What is the problem?
+    choices:
+      - Production runs an image that was never tested; build once, tag it with the commit SHA, and deploy the same image everywhere
+      - Two builds use more disk space, which is the only issue
+      - Nothing; rebuilding guarantees freshness
+      - Production images must always be rebuilt
+    answer: 0
+    explanation: |
+      A rebuild can pull different dependency versions or base images. The tested image is the one to
+      ship.
+
+  - id: slow-tests
+    type: single
+    difficulty: apply
+    source: speed-matters
+    prompt: A full end-to-end suite takes 50 minutes. Where should it run?
+    choices:
+      - On main or every night, not on every pull request
+      - On every pull request, blocking merge
+      - Never
+      - Only on developers' laptops
+    answer: 0
+    explanation: |
+      Pull requests get quick checks; slow suites still run, just less often.
+
+  - id: pin-actions
+    type: single
+    difficulty: apply
+    source: github-actions-example
+    prompt: Why pin third-party GitHub Actions to a full commit SHA instead of a tag like `@v3`?
+    choices:
+      - A tag can be moved to point at an attacker's code, as in the 2025 tj-actions attack; a SHA can't change
+      - SHAs make the workflow run faster
+      - GitHub doesn't allow tags
+      - Tags only work on public repos
+    answer: 0
+    explanation: |
+      Your pipeline has access to secrets and registries, so what it runs must not change silently.
+
+  - id: oidc
+    type: single
+    difficulty: apply
+    source: github-actions-example
+    prompt: The workflow deploys to AWS using an access key stored in repository secrets. What is the safer approach?
+    choices:
+      - OIDC; the workflow gets a short-lived token from AWS for each run
+      - Rotate the key once a year
+      - Store the key in the workflow file
+      - Use the root account key so permissions never fail
+    answer: 0
+    explanation: |
+      No long-lived key means nothing useful to steal. Also set `permissions` to least privilege.
+
+  - id: gh-permissions
+    type: single
+    difficulty: apply
+    source: github-actions-example
+    prompt: What does this block in a workflow do?
+    code:
+      lang: yaml
+      text: |
+        permissions: { contents: read, packages: write }
+    choices:
+      - It limits the job token to reading the repo and pushing packages, following least privilege
+      - It gives the token admin rights
+      - It makes the repository public
+      - It lets anyone push packages
+    answer: 0
+    explanation: |
+      If a step is compromised, the token can only do what it was allowed to.
+
+  - id: canary-metrics
+    type: single
+    difficulty: apply
+    source: canary
+    prompt: How should a canary decide whether to continue?
+    choices:
+      - Compare its error rate, p99 latency and key business numbers with the current version, using automatic rules
+      - Wait for a user to complain
+      - Check that the pods are running
+      - Continue after a fixed 10 minutes whatever happens
+    answer: 0
+    explanation: |
+      Tools like Argo Rollouts or Flagger promote or roll back automatically.
+
+  - id: blue-green-rollback
+    type: single
+    difficulty: apply
+    source: blue-green
+    prompt: After a blue-green switch to green, errors rise. What is the rollback?
+    choices:
+      - Switch the load balancer back to blue, which is still running
+      - Redeploy the old version from scratch
+      - Scale green to zero and wait
+      - Restore the database from backup
+    answer: 0
+    explanation: |
+      Keeping blue running for a while is what makes rollback instant.
+
+  - id: expand-contract
+    type: order
+    difficulty: apply
+    source: database-changes-during-a-rollout
+    prompt: Put the expand and contract steps for renaming a column in order.
+    choices:
+      - Add the new column
+      - Write to both columns
+      - Backfill old rows
+      - Read from the new column
+      - Stop writing the old column
+      - Drop the old column
+    explanation: |
+      Each step is its own release, so old and new code always work with the schema in between.
+
+  - id: big-table-index
+    type: single
+    difficulty: apply
+    source: database-changes-during-a-rollout
+    prompt: You need a new index on a large Postgres table during business hours. What should the migration use?
+    choices:
+      - '`CREATE INDEX CONCURRENTLY`, to avoid locking writes'
+      - A plain `CREATE INDEX`
+      - Drop and recreate the table
+      - Take the site down for maintenance
+    answer: 0
+    explanation: |
+      Also backfill large tables in small batches. Tools like Flyway or Liquibase run migrations before
+      the new code starts.
+
+  - id: flag-rollout
+    type: multi
+    difficulty: apply
+    source: feature-flags
+    prompt: What are feature flags good for? Select all that apply.
+    choices:
+      - Releasing a feature to staff first, then 1%, then everyone
+      - Turning off a broken feature in seconds
+      - Deploying unfinished work hidden from users
+      - Replacing tests, since flags can be turned off
+    answer: [0, 1, 2]
+    explanation: |
+      The cost is more code paths to test. Each flag needs an owner and an end date.
+
+  - id: drop-same-release
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A release renames `email` to `email_address` in the same deploy as the code change. During the rolling update, half the requests fail. Why?'
+    choices:
+      - Old pods still running during the rollout query `email`, which no longer exists
+      - The new pods were slow to start
+      - The load balancer cached the old schema
+      - Rolling updates don't support database changes
+    answer: 0
+    explanation: |
+      Old and new code run together during a rollout. Use expand and contract.
+
+  - id: flaky-tests
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'The team''s habit is "re-run CI until it''s green". What is the long-term damage?'
+    choices:
+      - People learn to ignore failures, so real failures slip through; flaky tests should be quarantined and fixed
+      - CI costs a little more money, nothing else
+      - Tests get faster over time
+      - It improves reliability through repetition
+    answer: 0
+    explanation: |
+      A test suite people don't trust is close to having no tests.
+
+  - id: no-auto-rollback
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A bad release ran for 40 minutes at full traffic before someone noticed the dashboards. What would have reduced the damage most?'
+    choices:
+      - A canary with automatic rollback on error rate and latency
+      - A longer staging phase
+      - Releasing on Fridays only
+      - More manual approvals
+    answer: 0
+    explanation: |
+      Automatic decisions react in minutes, at a small share of traffic.
+
+  - id: interview-daily
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How would you move a team from monthly to daily releases?" Which answer is strongest?'
+    choices:
+      - Make each release cheap and safe; a fast pipeline with good tests, automated rollouts with metrics and automatic rollback, feature flags to separate deploy from release, and small pull requests
+      - Tell the team to release more often
+      - Add a release manager to approve each change
+      - Release monthly, but in smaller announcements
+    answer: 0
+    explanation: |
+      The strong answer reduces the cost and risk of each release, so frequency follows.
+
+  - id: interview-bg-canary
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between blue-green and canary?" Which answer is strongest?'
+    choices:
+      - Blue-green switches all traffic to a full new copy with instant switch-back, but needs double capacity and a problem hits everyone; canary sends a small share first and grows it while metrics stay healthy, but needs good metrics and tooling
+      - They are the same strategy with different names
+      - Blue-green is for databases; canary is for frontends
+      - Canary needs double capacity; blue-green doesn't
+    answer: 0
+    explanation: |
+      The strong answer gives how each works and the trade-offs.
+
+  - id: interview-errors-after
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"A release passed all checks but users report errors. What do you do?" Which answer is strongest?'
+    choices:
+      - Roll back or turn off the flag first, then compare metrics, the diff and logs; add a test that would have caught it, and improve the checks that missed it
+      - Investigate the cause fully before rolling back
+      - Wait to see if it fixes itself
+      - Ship a hotfix immediately without testing
+    answer: 0
+    explanation: |
+      Mitigate first, then learn, then improve the safety net.
+
+  - id: words-artifact
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: In CI/CD, what is an **artifact**?
+    choices:
+      - The built output, like an image, that gets deployed
+      - A leftover test file
+      - A bug found in production
+      - A pipeline configuration file
+    answer: 0
+    explanation: |
+      Build the artifact once and promote the same one through every environment.

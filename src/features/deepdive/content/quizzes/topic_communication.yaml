@@ -1,0 +1,390 @@
+topic: topic_communication
+status: draft
+questions:
+  - id: grpc-stack
+    type: single
+    difficulty: recall
+    source: grpc
+    prompt: What does gRPC use for its messages and transport?
+    choices:
+      - Protocol Buffers over HTTP/2
+      - JSON over HTTP/1.1
+      - XML over SOAP
+      - Plain text over WebSockets
+    answer: 0
+    explanation: |
+      Protobuf is a compact, typed binary format, and HTTP/2 carries many calls over one connection.
+      Both make gRPC fast for service-to-service calls.
+
+  - id: grpc-call-types
+    type: multi
+    difficulty: recall
+    source: grpc
+    prompt: Which of these are gRPC call types? Select all that apply.
+    choices:
+      - Unary
+      - Server streaming
+      - Client streaming
+      - Bidirectional streaming
+      - Broadcast to all clients
+    answer: [0, 1, 2, 3]
+    explanation: |
+      One or many requests, one or many responses. Broadcasting to every client isn't a call type;
+      that's a job for pub/sub.
+
+  - id: sse-direction
+    type: single
+    difficulty: recall
+    source: sse
+    prompt: In which direction do Server-Sent Events flow?
+    choices:
+      - Only from server to client
+      - Only from client to server
+      - Both ways, like WebSockets
+      - Between two servers only
+    answer: 0
+    explanation: |
+      SSE is a long HTTP response the server keeps writing to. The browser's `EventSource` reconnects
+      by itself and can resume from the last event id.
+
+  - id: usual-guarantee
+    type: single
+    difficulty: recall
+    source: delivery-guarantees
+    prompt: Which delivery guarantee is the usual default for message queues?
+    choices:
+      - At-least-once, so consumers must expect duplicates
+      - At-most-once, so messages are never repeated
+      - Exactly-once, for every consumer
+      - No guarantee at all
+    answer: 0
+    explanation: |
+      A lost acknowledgement leads to a redelivery. That's why consumers must be idempotent.
+
+  - id: dataloader-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: In GraphQL, the tool that collects many small loads into one batch query is called ____.
+    accept: ['DataLoader']
+    explanation: |
+      Without batching, a list of 100 users that each load their orders becomes 1 + 100 database
+      queries.
+
+  - id: resolver
+    type: single
+    difficulty: recall
+    source: graphql
+    prompt: What is a **resolver** in GraphQL?
+    choices:
+      - A function that loads the data for one field
+      - The single `/graphql` endpoint
+      - A tool that fixes merge conflicts in the schema
+      - The client library that sends queries
+    answer: 0
+    explanation: |
+      Each field in the schema has a resolver. Many resolvers running per item is exactly where N+1
+      queries come from.
+
+  - id: rest-caching
+    type: single
+    difficulty: recall
+    source: rest
+    prompt: Which strength does REST have that GraphQL lacks by default?
+    choices:
+      - Normal HTTP caching by CDNs and browsers
+      - A typed schema
+      - Getting exactly the fields you need
+      - One request for many resources
+    answer: 0
+    explanation: |
+      REST reads are `GET` requests on stable URLs, which caches understand. GraphQL sends most
+      queries as `POST` to one URL, so it needs persisted queries to get the same benefit.
+
+  - id: choose-graphql
+    type: single
+    difficulty: apply
+    source: choosing-a-style
+    prompt: A web app, an iOS app and an Android app each need different fields from the same product data. One team owns the apps and the API. Which style fits best?
+    choices:
+      - GraphQL
+      - REST with a new endpoint per screen
+      - gRPC from the browser
+      - A message queue
+    answer: 0
+    explanation: |
+      Each client asks for exactly the shape it needs, with one request. With one team owning both
+      sides, the server-side costs are manageable.
+
+  - id: choose-sse
+    type: single
+    difficulty: apply
+    source: choosing-a-style
+    prompt: The order page must show live status changes ("packed", "shipped"). The browser never sends anything back on that channel. What fits best?
+    choices:
+      - Server-Sent Events
+      - WebSockets
+      - Polling every 100 ms
+      - gRPC bidirectional streaming from the browser
+    answer: 0
+    explanation: |
+      Only the server sends, so SSE is enough. It's plain HTTP, reconnects by itself and is simpler to
+      run than WebSockets.
+
+  - id: choose-websockets
+    type: single
+    difficulty: apply
+    source: websockets
+    prompt: A chat app needs both the client and the server to send messages at any time, with low delay. What fits?
+    choices:
+      - WebSockets
+      - Server-Sent Events
+      - REST with long caching
+      - A nightly batch job
+    answer: 0
+    explanation: |
+      WebSockets give a two-way connection that stays open. The cost is that you must handle
+      reconnects and route messages between servers yourself.
+
+  - id: sync-or-async
+    type: single
+    difficulty: apply
+    source: sync-and-async
+    prompt: During checkout, which call should stay synchronous?
+    choices:
+      - Checking stock before confirming the order
+      - Sending the confirmation email
+      - Updating the search index
+      - Recording analytics events
+    answer: 0
+    explanation: |
+      The user waits for the stock answer, so it's sync. The others are side effects that can happen
+      a moment later through a queue, keeping checkout fast.
+
+  - id: graphql-n-plus-1
+    type: single
+    difficulty: apply
+    source: risks-to-plan-for
+    prompt: For 100 users, this query makes 101 database queries. What is the usual fix?
+    code:
+      lang: graphql
+      text: |
+        query {
+          users(first: 100) {
+            name
+            orders {
+              id
+              total
+            }
+          }
+        }
+    choices:
+      - Use DataLoader in the `orders` resolver to batch the 100 lookups into one query
+      - Remove the `orders` field from the schema
+      - Cache the whole response in the browser
+      - Split it into 100 separate GraphQL requests
+    answer: 0
+    explanation: |
+      Each user's `orders` resolver runs on its own. DataLoader collects their keys during one tick
+      and loads them together.
+
+  - id: query-cost-limits
+    type: single
+    difficulty: apply
+    source: risks-to-plan-for
+    prompt: An attacker sends a GraphQL query nested 15 levels deep (friends of friends of friends...). What protects the server?
+    choices:
+      - Limit query depth and give fields a cost, rejecting queries over a cost limit
+      - Rate limiting by IP alone
+      - A larger database server
+      - Turning off the GraphQL schema documentation
+    answer: 0
+    explanation: |
+      One small request can create an enormous amount of work. Depth and cost limits reject it before
+      it runs.
+
+  - id: persisted-queries
+    type: single
+    difficulty: apply
+    source: risks-to-plan-for
+    prompt: You want a CDN to cache a popular GraphQL query. What helps?
+    choices:
+      - Persisted queries, so the client sends a known query id with `GET`
+      - Sending the query in a custom header
+      - Making every query a `POST` with `Cache-Control`
+      - Using WebSockets for GraphQL
+    answer: 0
+    explanation: |
+      A known id on a `GET` URL is cacheable like a REST endpoint. It also lets the server reject
+      queries it doesn't know.
+
+  - id: protobuf-field-number
+    type: single
+    difficulty: apply
+    source: trade-offs
+    prompt: A developer changes `string name = 2;` to `string name = 3;` and adds `string email = 2;`. What happens to old clients?
+    code:
+      lang: protobuf
+      text: |
+        message User {
+          string id = 1;
+          string name = 2;
+        }
+    choices:
+      - They read the email as the name, because field numbers are the contract on the wire
+      - Nothing; protobuf matches fields by name
+      - They fail to start
+      - gRPC converts the fields automatically
+    answer: 0
+    explanation: |
+      The binary format stores numbers, not names. Never reuse or change a field number; add new fields
+      with new numbers.
+
+  - id: grpc-browser
+    type: single
+    difficulty: apply
+    source: trade-offs
+    prompt: A React app needs to call an internal gRPC service directly. What is needed?
+    choices:
+      - gRPC-Web or Connect, through a proxy like Envoy
+      - Nothing; browsers support gRPC natively
+      - A WebSocket for each call
+      - Converting the service to SOAP
+    answer: 0
+    explanation: |
+      Browsers don't give JavaScript the low-level HTTP/2 control gRPC needs. A proxy translates
+      between the browser-friendly protocol and gRPC.
+
+  - id: ws-cross-server
+    type: single
+    difficulty: apply
+    source: the-cost-of-open-connections
+    prompt: User A is connected to WebSocket server 1, and user B to server 3. A sends B a message. How does it reach B?
+    choices:
+      - Server 1 publishes it through a shared channel like Redis pub/sub or Kafka, and server 3, which holds B's connection, delivers it
+      - Server 1 opens a new WebSocket to B's browser
+      - The load balancer moves B to server 1
+      - It can't; both users must be on the same server
+    answer: 0
+    explanation: |
+      Each connection lives on one server. A shared store or bus tells the servers where each user is
+      and carries messages between them.
+
+  - id: reconnect-jitter
+    type: single
+    difficulty: apply
+    source: the-cost-of-open-connections
+    prompt: After every deploy, 200,000 clients reconnect in the same second and overload the new servers. What helps?
+    choices:
+      - Clients wait a random delay (jitter) with backoff before reconnecting
+      - Deploy only at night
+      - Turn off reconnects
+      - Use shorter WebSocket messages
+    answer: 0
+    explanation: |
+      Spreading reconnects over time turns one spike into a manageable stream. Draining servers
+      slowly during deploys helps too.
+
+  - id: broker-choice
+    type: single
+    difficulty: apply
+    source: message-queues
+    prompt: You need very high throughput, and new consumers must be able to replay the last 7 days of events. Which broker fits best?
+    choices:
+      - Kafka
+      - RabbitMQ
+      - Redis pub/sub
+      - SQS standard queues
+    answer: 0
+    explanation: |
+      Kafka keeps a log with history that consumers can read from any offset. RabbitMQ and SQS
+      remove a message once it's acknowledged.
+
+  - id: interview-idempotent-consumer
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you make a queue consumer idempotent?" Which answer is strongest?'
+    choices:
+      - Each message has a unique id; in the same transaction as the business change, I insert that id into a table with a unique constraint, and if the insert fails, I skip the message
+      - I make sure the broker never sends a message twice
+      - I process messages as fast as possible so duplicates can't arrive
+      - I keep the handled ids in a local in-memory set
+    answer: 0
+    explanation: |
+      Doing the dedupe and the change in one transaction means a crash can't leave one without the
+      other. An in-memory set is lost on restart and isn't shared between consumers.
+
+  - id: sync-chain
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Checkout makes synchronous calls to six services, including email and analytics. When the email service slows down, checkout times out. What is the best design change?
+    choices:
+      - Keep only what the user waits for (stock, payment) sync, and publish an event for email and analytics to handle through a queue
+      - Add more retries to the email call
+      - Make the checkout timeout longer
+      - Merge all six services into one
+    answer: 0
+    explanation: |
+      In a sync chain, the slowest service sets the latency and every failure spreads. A queue
+      decouples the side effects from the user's request.
+
+  - id: missing-timeout
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A downstream service starts hanging. Within minutes, your service stops answering every endpoint. Your HTTP client has no timeouts. What happened?
+    choices:
+      - Requests waiting on the hung service held threads forever until the pool was empty
+      - The downstream service sent too much data
+      - The load balancer marked your service as down for no reason
+      - The JVM ran out of heap because of logging
+    answer: 0
+    explanation: |
+      Every outgoing call needs a timeout. Add a circuit breaker so you stop calling a dependency that
+      keeps failing.
+
+  - id: duplicate-emails
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: After a consumer restart, some customers get two "order shipped" emails. What is the root cause?
+    choices:
+      - The consumer is not idempotent, and at-least-once delivery redelivered messages that were handled but not yet acknowledged
+      - The broker has a bug that sends random duplicates
+      - The email provider retried by mistake
+      - The producer always sends each message twice
+    answer: 0
+    explanation: |
+      A crash between "send email" and "acknowledge" means a redelivery. Recording the message id
+      before acting lets the consumer skip the repeat.
+
+  - id: interview-exactly-once
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What does exactly-once delivery really mean?" Which answer is strongest?'
+    choices:
+      - An acknowledgement can always be lost, so a message can arrive twice; in practice it's at-least-once plus an idempotent consumer; Kafka transactions give exactly-once inside Kafka, but calls to outside systems still need idempotency
+      - The broker guarantees each message is delivered once, so consumers need no extra work
+      - It means messages are delivered in order
+      - It is impossible, so duplicates must be accepted
+    answer: 0
+    explanation: |
+      The strong answer explains why true exactly-once delivery can't exist, what people really mean,
+      and where Kafka's guarantee stops.
+
+  - id: interview-graphql-vs-rest
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you choose GraphQL over REST?" Which answer is strongest?'
+    choices:
+      - When several clients need different shapes of the same data, so one query replaces many calls with exactly the needed fields; it costs server work (DataLoader, cost limits, per-field access checks), so for a public API with unknown users I stay with REST
+      - Always, because GraphQL is newer
+      - Never, because GraphQL is slower than REST
+      - When I need HTTP caching
+    answer: 0
+    explanation: |
+      The strong answer gives the use case, the costs, and when the other option wins.

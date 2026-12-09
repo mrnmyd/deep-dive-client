@@ -1,0 +1,354 @@
+topic: topic_failure_growth
+status: draft
+questions:
+  - id: story-shape
+    type: order
+    difficulty: recall
+    source: the-shape-of-a-good-failure-story
+    prompt: Put the parts of a good failure story in order.
+    choices:
+      - What you owned
+      - What went wrong
+      - What you missed
+      - What you changed
+      - Proof it worked
+    explanation: |
+      The last step is the one most people skip, and it matters most. A lesson with no proof is just an
+      apology.
+
+  - id: blameless-meaning
+    type: single
+    difficulty: recall
+    source: blameless-postmortems
+    prompt: What does **blameless** mean in a postmortem?
+    choices:
+      - It looks for causes in systems and processes, not for a person to blame
+      - Nobody is responsible for anything
+      - The postmortem is never written down
+      - Only managers can see it
+    answer: 0
+    explanation: |
+      People still own their work. The review asks "how did our system allow this?", not "who did
+      this?"
+
+  - id: trigger-vs-root
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is the difference between a **trigger** and a **root cause**?
+    choices:
+      - The trigger is the event that started the incident; the root cause is the real reason it could happen
+      - They are the same thing
+      - The trigger is always a person; the root cause is always a machine
+      - The root cause comes first in the timeline, the trigger last
+    answer: 0
+    explanation: |
+      Stopping at the first "why" usually gives you a trigger, not a root cause.
+
+  - id: five-whys-fill
+    type: fill
+    difficulty: recall
+    source: five-whys
+    prompt: Asking "why?" again and again until you reach a cause in the system you can fix is called the five ____.
+    accept: ['whys']
+    explanation: |
+      Real incidents often have several causes, so you may follow more than one chain.
+
+  - id: retro-questions
+    type: single
+    difficulty: recall
+    source: retrospectives
+    prompt: Which three questions does a simple retrospective ask?
+    choices:
+      - What went well, what didn't, and what will we try next?
+      - Who made mistakes, how many, and why?
+      - What's the budget, the deadline and the scope?
+      - Which tickets are done, in progress and blocked?
+    answer: 0
+    explanation: |
+      Then pick one or two changes with owners, and check them at the next retro.
+
+  - id: postmortem-parts
+    type: multi
+    difficulty: recall
+    source: the-postmortem-document
+    prompt: Which sections belong in a postmortem document? Select all that apply.
+    choices:
+      - A timeline with times
+      - The impact in numbers
+      - Action items with owners and dates
+      - The name of the person who caused it
+    answer: [0, 1, 2]
+    explanation: |
+      Also the root cause and what went well and what didn't. Naming a person as the cause makes people
+      hide problems.
+
+  - id: action-count
+    type: single
+    difficulty: recall
+    source: action-items-that-get-done
+    prompt: How many action items should a postmortem usually have?
+    choices:
+      - About three to five
+      - As many as possible
+      - Exactly one
+      - None; the discussion is enough
+    answer: 0
+    explanation: |
+      Long lists don't get done. Track the items like normal work and check them after about 30 days.
+
+  - id: weak-story
+    type: single
+    difficulty: apply
+    source: a-weak-and-a-strong-story
+    prompt: '"We had a bug in production once. It was hard to find. I learned to write better tests." What is wrong with this story?'
+    choices:
+      - No specific facts, no clear ownership, a lesson that's too general and no proof
+      - It's too long
+      - It mentions production
+      - It admits a mistake
+    answer: 0
+    explanation: |
+      Compare: a wrong flag setting, the most active users affected for six hours, new integration tests
+      and a checklist that later caught the same mistake.
+
+  - id: proof
+    type: single
+    difficulty: apply
+    source: the-shape-of-a-good-failure-story
+    prompt: Which ending gives the strongest proof that the change worked?
+    choices:
+      - '"Six months later, a colleague used the checklist and caught the same kind of mistake before release."'
+      - '"I feel much better about releases now."'
+      - '"I promised it would never happen again."'
+      - '"My manager forgave me."'
+    answer: 0
+    explanation: |
+      Proof shows the lesson changed outcomes, not just feelings.
+
+  - id: choose-failure
+    type: single
+    difficulty: apply
+    source: which-failure-to-choose
+    prompt: Which failure is the best choice for an interview story?
+    choices:
+      - You underestimated a migration and raised the risk too late
+      - You deleted a production database through carelessness
+      - '"I work too hard"'
+      - A project that failed because another team was slow
+    answer: 0
+    explanation: |
+      Choose a failure of judgement or process. Avoid carelessness disasters, fake failures and stories
+      where others were at fault.
+
+  - id: core-skill
+    type: single
+    difficulty: apply
+    source: which-failure-to-choose
+    prompt: You're interviewing for a senior backend role. Why avoid a story about not understanding how database indexes work?
+    choices:
+      - It's a weakness in a core skill for the role, which can disqualify you
+      - Database stories are boring
+      - Indexes are too technical for behavioural rounds
+      - Interviewers never ask about databases
+    answer: 0
+    explanation: |
+      A failure of judgement, like releasing without enough monitoring, teaches the same humility
+      without raising doubts about the basics.
+
+  - id: tone
+    type: single
+    difficulty: apply
+    source: which-failure-to-choose
+    prompt: How should you sound when telling a failure story?
+    choices:
+      - Calm and factual, spending more time on the change than on the mistake
+      - Very sorry, to show you care
+      - Defensive, to show it wasn't your fault
+      - Joking, to lighten the mood
+    answer: 0
+    explanation: |
+      Mistakes happen. What matters is what you did next.
+
+  - id: blameless-rewrite
+    type: single
+    difficulty: apply
+    source: why-blameless
+    prompt: 'A draft postmortem says "Bob ignored the alert." Which blameless rewrite is best?'
+    choices:
+      - '"The alert fired 50 times that day, mostly false, so the real one was easy to miss."'
+      - '"Someone ignored the alert."'
+      - '"The alert was ignored."'
+      - Delete the sentence
+    answer: 0
+    explanation: |
+      The rewrite finds the system cause, a noisy alert, which you can fix for everyone.
+
+  - id: five-whys-chain
+    type: single
+    difficulty: apply
+    source: five-whys
+    prompt: 'A release crashed because an environment variable existed in staging but not production. Which is the root cause worth fixing?'
+    choices:
+      - Nothing checks that staging and production config match
+      - The release crashed at startup
+      - The developer forgot to add the variable
+      - The variable had a long name
+    answer: 0
+    explanation: |
+      The action: a CI step that fails the release if the two lists differ. That prevents the whole
+      class of problem.
+
+  - id: action-item
+    type: single
+    difficulty: apply
+    source: action-items-that-get-done
+    prompt: Which action item is strongest?
+    choices:
+      - '"Alice: add a p99 latency alert for checkout, by 15 March"'
+      - '"Improve monitoring"'
+      - '"Everyone: be more careful"'
+      - '"Look into alerts at some point"'
+    answer: 0
+    explanation: |
+      Specific, one owner and a date. It either happens or it doesn't, which you can check.
+
+  - id: timeline
+    type: single
+    difficulty: apply
+    source: the-postmortem-document
+    prompt: Which timestamps matter most in a postmortem timeline?
+    choices:
+      - When it started, when it was detected, when it was mitigated, and when it was fully fixed
+      - When each person joined the call
+      - When the postmortem meeting was scheduled
+      - Only when it was fully fixed
+    answer: 0
+    explanation: |
+      The gaps between them show where to improve: detection, response or repair.
+
+  - id: went-well
+    type: single
+    difficulty: apply
+    source: the-postmortem-document
+    prompt: Why does a postmortem include a "what went well" section?
+    choices:
+      - So the team keeps doing what helped, like an alert that fired within two minutes
+      - To balance out the bad news for managers
+      - To give credit to the person who caused it
+      - It's optional filler
+    answer: 0
+    explanation: |
+      Good practices can quietly disappear if nobody names them. Naming them protects them.
+
+  - id: senior-retro
+    type: single
+    difficulty: apply
+    source: retrospectives
+    prompt: In retros, junior engineers rarely speak. What can a senior engineer do?
+    choices:
+      - Name their own mistakes first, which makes it safe for others to speak
+      - Ask juniors to list their mistakes
+      - Cancel retros
+      - Speak for the juniors
+    answer: 0
+    explanation: |
+      Psychological safety starts with people who have the most standing showing it's okay.
+
+  - id: fake-failure
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Asked for a failure, a candidate says, "I''m a perfectionist, so I sometimes spend too long polishing." How does this usually land?'
+    choices:
+      - As a fake failure that avoids the question, which sounds dishonest
+      - As a strong, humble answer
+      - As proof of high standards
+      - As neutral
+    answer: 0
+    explanation: |
+      Interviewers want ownership and learning. A real, modest failure does that; this does not.
+
+  - id: blame-others
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A candidate''s failure story is mostly about how the QA team missed the bug. What is the problem?'
+    choices:
+      - It shows no ownership; even if others played a part, the story should be about your part
+      - QA stories are not allowed
+      - It's too technical
+      - Nothing; it's honest
+    answer: 0
+    explanation: |
+      What could you have done differently? That's the part the interviewer is listening for.
+
+  - id: blame-culture
+    type: single
+    difficulty: analyse
+    source: why-blameless
+    prompt: 'After postmortems that name the engineer at fault, incident reports drop sharply, but customer complaints don''t. What is happening?'
+    choices:
+      - People fear blame and hide mistakes, so problems aren't reported and the real causes stay
+      - The system became more reliable
+      - Customers complain too much
+      - Engineers are fixing things faster
+    answer: 0
+    explanation: |
+      Fewer reports isn't fewer problems. Blameless reviews keep information flowing.
+
+  - id: undone-actions
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: The same incident happened three times in a year. Each postmortem listed "improve deployment checks". What went wrong?
+    choices:
+      - The action item had no owner or date and was never tracked, so it never happened
+      - The incident was unavoidable
+      - Postmortems don't work
+      - The team needed more meetings
+    answer: 0
+    explanation: |
+      The most common postmortem failure is action items that never happen.
+
+  - id: interview-failed
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Tell me about a time you failed." Which answer plan is strongest?'
+    choices:
+      - A real story in about two minutes; what I owned, what went wrong with facts, what I should have noticed, what I changed, and proof that the change later helped
+      - A short story with a general lesson like "test more"
+      - A story where the failure was really someone else's
+      - Saying I haven't really failed at work
+    answer: 0
+    explanation: |
+      The strong plan follows the shape and ends on proof.
+
+  - id: interview-postmortem
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you run a postmortem?" Which answer is strongest?'
+    choices:
+      - Blameless, asking how the system allowed it; a timeline with times, impact in numbers and a root cause from five whys; three to five action items with one owner and a date each; a check after about 30 days
+      - Find out who caused it and make sure they know
+      - Have a quick chat and move on
+      - Write a long document and file it
+    answer: 0
+    explanation: |
+      The strong answer covers culture, content, actions and follow-through.
+
+  - id: interview-not-bad
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you talk about failure without looking bad?" Which answer is strongest?'
+    choices:
+      - Choose a failure of judgement or process, not a core skill; tell it calmly with facts and own my part; spend more time on the change and proof than on the mistake
+      - Pick the smallest failure I can think of
+      - Avoid details so it doesn't sound serious
+      - Blame circumstances
+    answer: 0
+    explanation: |
+      The interviewer is really asking how you learn. The strong answer shows that.

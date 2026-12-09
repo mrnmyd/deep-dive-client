@@ -1,0 +1,405 @@
+topic: topic_sql_mastery
+status: draft
+questions:
+  - id: logical-order
+    type: order
+    difficulty: recall
+    source: how-a-query-runs-logical-order
+    prompt: Put the parts of a query in the order the database logically processes them.
+    choices:
+      - '`FROM` and `JOIN`'
+      - '`WHERE`'
+      - '`GROUP BY`'
+      - '`HAVING`'
+      - '`SELECT`'
+      - '`ORDER BY`'
+      - '`LIMIT`'
+    explanation: |
+      You write `SELECT` first, but it runs after the rows are found, filtered and grouped. That's
+      why `WHERE` can't see a `SELECT` alias, but `ORDER BY` can.
+
+  - id: count-star-vs-column
+    type: single
+    difficulty: recall
+    source: null-rules
+    prompt: 'A table has 10 rows, and `discount` is `NULL` in 4 of them. What do `COUNT(*)` and `COUNT(discount)` return?'
+    choices:
+      - 10 and 6
+      - 10 and 10
+      - 6 and 6
+      - 10 and 4
+    answer: 0
+    explanation: |
+      `COUNT(*)` counts rows. `COUNT(column)` counts only the non-null values in that column. Use
+      `COALESCE(discount, 0)` when you want a default instead of `NULL`.
+
+  - id: truncate-facts
+    type: single
+    difficulty: recall
+    source: delete-vs-truncate-vs-drop
+    prompt: Which statement about `TRUNCATE` is correct?
+    choices:
+      - It removes all rows at once, takes no `WHERE`, and can be rolled back in PostgreSQL but not in MySQL
+      - It removes rows one by one, so it is slow on big tables
+      - It removes the table and its structure
+      - It accepts a `WHERE` clause, like `DELETE`
+    answer: 0
+    explanation: |
+      `DELETE` removes rows one at a time and can filter. `TRUNCATE` empties the whole table fast.
+      `DROP` removes the table itself. In PostgreSQL even `TRUNCATE` and `DROP` are transactional.
+
+  - id: gin-jsonb
+    type: single
+    difficulty: recall
+    source: index-types-postgresql
+    prompt: In PostgreSQL, which index type suits searching inside a JSONB column or an array?
+    choices:
+      - GIN
+      - B-tree
+      - Hash
+      - BRIN
+    answer: 0
+    explanation: |
+      GIN indexes the values inside JSONB, arrays and full-text documents. B-tree is the default for
+      equality, ranges and sorting; Hash is equality only; BRIN is for huge, naturally ordered tables.
+
+  - id: explain-vs-analyze
+    type: single
+    difficulty: recall
+    source: explain
+    prompt: What is the difference between `EXPLAIN` and `EXPLAIN ANALYZE`?
+    choices:
+      - '`EXPLAIN ANALYZE` actually runs the query and shows real times and row counts'
+      - '`EXPLAIN ANALYZE` also updates the table statistics'
+      - '`EXPLAIN` runs the query, and `EXPLAIN ANALYZE` only estimates'
+      - There is no difference in PostgreSQL
+    answer: 0
+    explanation: |
+      `EXPLAIN` shows the plan with estimates only. `EXPLAIN ANALYZE` runs it, so you can compare
+      estimated and actual rows. Careful: on an `UPDATE` or `DELETE`, it really changes the data.
+
+  - id: mvcc-readers
+    type: single
+    difficulty: recall
+    source: mvcc
+    prompt: In PostgreSQL, a long report is reading the `orders` table while another transaction updates one of its rows. What happens?
+    choices:
+      - Neither waits; the report keeps seeing the old committed version of the row
+      - The update waits until the report finishes
+      - The report waits until the update commits
+      - The report fails with a serialization error
+    answer: 0
+    explanation: |
+      With MVCC, an update writes a new row version. Readers see their snapshot, so readers and
+      writers don't block each other. Only two writers on the same row conflict.
+
+  - id: bloat-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: Wasted space from old PostgreSQL row versions that VACUUM hasn't cleaned up yet is called table ____.
+    accept: ['bloat']
+    explanation: |
+      Every update leaves an old version behind. Autovacuum normally cleans them; if it falls behind,
+      tables grow and scans slow down.
+
+  - id: where-alias
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: What happens when you run this query?
+    code:
+      lang: sql
+      text: |
+        SELECT id, price * quantity AS line_total
+        FROM order_items
+        WHERE line_total > 1000;
+    choices:
+      - An error, because `line_total` doesn't exist yet when `WHERE` runs
+      - It works and returns items over 1000
+      - It works, but ignores the `WHERE` clause
+      - It works only if there's an index on `price`
+    answer: 0
+    explanation: |
+      `WHERE` runs before `SELECT`, so the alias isn't defined yet. Repeat the expression
+      (`WHERE price * quantity > 1000`) or wrap the query in a subquery or CTE.
+
+  - id: left-join-where-output
+    type: output
+    difficulty: apply
+    source: common-join-trap
+    prompt: 'Asha has a `PAID` order, Ben has a `PENDING` order, and Chen has no orders. Which names does this return?'
+    code:
+      lang: sql
+      text: |
+        SELECT c.name
+        FROM customers c
+        LEFT JOIN orders o ON o.customer_id = c.id
+        WHERE o.status = 'PAID';
+    choices:
+      - Asha
+      - Asha, Ben, Chen
+      - Asha, Chen
+      - Ben, Chen
+    answer: 0
+    explanation: |
+      For Chen, `o.status` is `NULL`, and `NULL = 'PAID'` isn't true, so `WHERE` drops him; Ben's
+      row is `PENDING`. The `LEFT JOIN` has become an inner join. Move the condition into `ON` to keep
+      every customer.
+
+  - id: not-in-null-output
+    type: output
+    difficulty: apply
+    source: null-rules
+    prompt: '`users` has ids 1 to 4. `referred_by` is 1 for users 2 and 3, and `NULL` for users 1 and 4. What does this return?'
+    code:
+      lang: sql
+      text: |
+        -- Users who never referred anyone
+        SELECT id FROM users
+        WHERE id NOT IN (SELECT referred_by FROM users);
+    choices:
+      - No rows
+      - 2, 3, 4
+      - 1, 4
+      - 2, 3
+    answer: 0
+    explanation: |
+      The subquery returns a `NULL`, so for every row `id NOT IN (1, NULL)` is unknown, not true.
+      `NOT EXISTS` with a correlated subquery returns the intended 2, 3 and 4.
+
+  - id: rank-output
+    type: output
+    difficulty: apply
+    source: window-functions
+    prompt: 'Salaries are 100, 90, 90 and 80. What `RANK()` and `DENSE_RANK()` does the 80 row get, ordered by salary descending?'
+    code:
+      lang: sql
+      text: |
+        SELECT name, salary,
+               RANK()       OVER (ORDER BY salary DESC) AS rnk,
+               DENSE_RANK() OVER (ORDER BY salary DESC) AS drnk
+        FROM employees;
+    choices:
+      - RANK 4, DENSE_RANK 3
+      - RANK 3, DENSE_RANK 3
+      - RANK 4, DENSE_RANK 4
+      - RANK 3, DENSE_RANK 4
+    answer: 0
+    explanation: |
+      Both give the tied 90s rank 2. `RANK` then skips to 4, like positions in a race; `DENSE_RANK`
+      continues at 3 with no gap. `ROW_NUMBER` would give 4, with unique numbers for the ties.
+
+  - id: recursive-cte
+    type: single
+    difficulty: apply
+    source: subqueries-and-ctes
+    prompt: You need every employee under manager 1, at any depth of the org chart. What fits best?
+    choices:
+      - A recursive CTE (`WITH RECURSIVE`) that starts at manager 1 and joins employees to the previous level
+      - A self join of `employees` with itself, once
+      - '`GROUP BY manager_id`'
+      - A window function with `PARTITION BY manager_id`
+    answer: 0
+    explanation: |
+      One self join only reaches direct reports. A recursive CTE repeats the join until no new rows
+      appear, so it walks a tree of any depth.
+
+  - id: second-highest
+    type: single
+    difficulty: apply
+    source: classic-interview-queries
+    prompt: 'Salaries are 100, 100 and 90. Which query returns the second highest salary, 90?'
+    choices:
+      - '`SELECT MAX(salary) FROM employees WHERE salary < (SELECT MAX(salary) FROM employees);`'
+      - '`SELECT salary FROM employees ORDER BY salary DESC LIMIT 1 OFFSET 1;`'
+      - '`SELECT MAX(salary) - 1 FROM employees;`'
+      - '`SELECT salary FROM employees ORDER BY salary DESC LIMIT 2;`'
+    answer: 0
+    explanation: |
+      The `OFFSET 1` version returns the second row, which is the tied 100. Taking the max below the
+      max handles ties, and returns `NULL` when there's no second value. For the Nth or per
+      department, filter on `DENSE_RANK()`.
+
+  - id: composite-index-use
+    type: multi
+    difficulty: apply
+    source: composite-index-column-order
+    prompt: 'There is an index on `orders (customer_id, status, created_at)`. Which `WHERE` clauses can use it? Select all that apply.'
+    choices:
+      - '`customer_id = 42`'
+      - '`customer_id = 42 AND status = ''PAID''`'
+      - '`customer_id = 42 AND status = ''PAID'' AND created_at >= ''2026-01-01''`'
+      - '`status = ''PAID''`'
+      - '`created_at >= ''2026-01-01''`'
+    answer: [0, 1, 2]
+    explanation: |
+      A composite index works from the left, like a phone book sorted by last name and then first
+      name. Without `customer_id`, the database can't jump to the right part of the index.
+
+  - id: covering-index
+    type: single
+    difficulty: apply
+    source: covering-index
+    prompt: 'A hot query is `SELECT total FROM orders WHERE customer_id = ?`. How can PostgreSQL answer it from the index alone?'
+    choices:
+      - '`CREATE INDEX ON orders (customer_id) INCLUDE (total);`'
+      - '`CREATE INDEX ON orders (total);`'
+      - Use `SELECT *` so the planner has more columns to work with
+      - Add a Hash index on `customer_id`
+    answer: 0
+    explanation: |
+      When the index holds every column the query needs, PostgreSQL can do an index-only scan and
+      skip the table. `SELECT *` prevents this, which is one reason to avoid it.
+
+  - id: lower-email-index
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: '`users.email` has a B-tree index, but `WHERE LOWER(email) = ?` still does a full table scan. What is the fix?'
+    choices:
+      - Create an expression index on `LOWER(email)`
+      - Rebuild the index on `email`
+      - Use `LIKE '%'` around the value
+      - Add `ORDER BY email`
+    answer: 0
+    explanation: |
+      The index stores `email`, not `LOWER(email)`, so a function on the column hides it. An index on
+      the same expression the query uses lets the planner use it again.
+
+  - id: skip-locked-queue
+    type: single
+    difficulty: apply
+    source: row-locks
+    prompt: Several workers take jobs from a `jobs` table. They keep picking the same row and waiting on each other. What helps?
+    choices:
+      - '`SELECT ... FOR UPDATE SKIP LOCKED`, so each worker takes rows nobody else has locked'
+      - '`SELECT ... FOR UPDATE`, so the second worker waits'
+      - Raise the isolation level to `SERIALIZABLE`
+      - Add an index on the `status` column
+    answer: 0
+    explanation: |
+      `FOR UPDATE` alone makes the other workers queue behind the first. `SKIP LOCKED` lets them move
+      past locked rows, which turns a plain table into a simple job queue.
+
+  - id: normalization-3nf
+    type: single
+    difficulty: apply
+    source: normalization-short
+    prompt: '`orders` has `id`, `customer_id` and `customer_city`. `customer_city` depends on `customer_id`, not on the order. Which rule does this break?'
+    choices:
+      - 3NF, because a column depends on another non-key column
+      - 1NF, because a column has more than one value
+      - 2NF, because the key has more than one column
+      - None; this is fully normalized
+    answer: 0
+    explanation: |
+      When a customer moves, every one of their orders needs updating. 3NF moves the city to
+      `customers`. Copying it on purpose (denormalizing) can be fine for read-heavy reports, if you
+      keep the copies in sync.
+
+  - id: interview-where-having
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between `WHERE` and `HAVING`?" Which answer is strongest?'
+    choices:
+      - '`WHERE` filters rows before grouping and can''t use aggregates; `HAVING` filters groups after `GROUP BY` and can. I filter as much as possible in `WHERE`, so less data gets grouped'
+      - '`HAVING` is the same as `WHERE`, but newer'
+      - '`WHERE` is for numbers and `HAVING` is for text'
+      - '`HAVING` filters rows before grouping, and `WHERE` filters after'
+    answer: 0
+    explanation: |
+      The strong answer ties the difference to the logical order of the query, and adds the
+      practical performance point.
+
+  - id: interview-composite-index
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you decide the column order in a composite index?" Which answer is strongest?'
+    choices:
+      - Equality columns first and the range column last, because the index works left to right; I check the most frequent queries so one index serves several, then confirm with `EXPLAIN ANALYZE`
+      - The most selective column always goes first, whatever the queries do
+      - Alphabetical order, so the team can remember it
+      - Order doesn't matter; the database reorders the columns
+    answer: 0
+    explanation: |
+      Column order follows the leftmost prefix rule, so it depends on how the queries filter. A range
+      on a middle column stops the index from using the columns after it.
+
+  - id: join-explosion
+    type: single
+    difficulty: analyse
+    source: join-explosion
+    prompt: 'Order 7 has 2 items and 3 payments of 100 each. A report joins `orders`, `order_items` and `payments`, and shows a paid total of 600 for order 7. Why?'
+    choices:
+      - Joining two one-to-many tables gives 2 × 3 = 6 rows, so each payment is counted twice
+      - '`SUM` counts `NULL` values as 100'
+      - One payment was recorded twice in the table
+      - The report is missing a `DISTINCT` on the order ID only
+    answer: 0
+    explanation: |
+      Every item row pairs with every payment row. Aggregate each child table in its own subquery
+      first (total paid per order, item count per order), then join those results.
+
+  - id: deadlock-transfers
+    type: single
+    difficulty: analyse
+    source: deadlocks
+    prompt: 'Transfer A locks account 1 then account 2. At the same time, transfer B locks account 2 then account 1. One of them fails with a deadlock error. What is the best fix?'
+    choices:
+      - Always lock accounts in the same order, like by ID, and retry the transaction if a deadlock still happens
+      - Turn off deadlock detection in the database
+      - Use `READ UNCOMMITTED` so the transfers don't lock
+      - Run all transfers in one global transaction
+    answer: 0
+    explanation: |
+      Each one waits for a row the other holds, so the database kills one. If every transaction locks
+      the lower ID first, the cycle can't form. A retry handles the rare cases that are left.
+
+  - id: estimate-vs-actual
+    type: single
+    difficulty: analyse
+    source: explain
+    prompt: 'In `EXPLAIN ANALYZE`, a step shows `rows=10` estimated but `rows=480000` actual, and the planner chose a Nested Loop. What is the likely problem?'
+    choices:
+      - The table statistics are out of date, so the planner chose a plan for small inputs; run `ANALYZE`
+      - The query needs `SELECT *`
+      - A Nested Loop is always wrong, so the query must be rewritten
+      - The index is too big to fit in memory
+    answer: 0
+    explanation: |
+      The planner picks joins from its row estimates. Thinking 10 rows will come, a Nested Loop looks
+      cheap; with 480,000 it's slow, and a Hash Join would be better. Fresh statistics fix the
+      estimates.
+
+  - id: offset-pagination
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: '`ORDER BY id LIMIT 20 OFFSET 200000` takes seconds, while page 1 is instant. What is happening, and what helps?'
+    choices:
+      - The database still reads the 200,000 skipped rows; use keyset pagination like `WHERE id > :lastSeenId ORDER BY id LIMIT 20`
+      - The index on `id` stopped working after 100,000 rows; rebuild it
+      - '`LIMIT` is slow in general; fetch all rows and page in the application'
+      - The query cache is full; restart the database
+    answer: 0
+    explanation: |
+      `OFFSET` throws rows away after reading them, so later pages get slower. Starting from the last
+      seen key lets the index jump straight to the next page.
+
+  - id: interview-slow-query
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"A query is slow. How do you investigate?" Which answer is strongest?'
+    choices:
+      - Run `EXPLAIN ANALYZE`, look for sequential scans on large tables, estimate vs actual gaps and sorts on disk, then fix with an index, a rewrite or fresh statistics; also check the app isn't running it in a loop (N+1)
+      - Add an index on every column in the `WHERE` clause and check again
+      - Ask the DBA to give the database more memory
+      - Rewrite the query with a CTE, because CTEs are faster
+    answer: 0
+    explanation: |
+      The strong answer measures first, knows what to look for in the plan, and remembers that the
+      real problem is sometimes how often the app calls the query.

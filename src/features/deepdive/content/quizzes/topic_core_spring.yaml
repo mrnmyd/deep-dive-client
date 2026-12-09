@@ -1,0 +1,525 @@
+topic: topic_core_spring
+status: draft
+questions:
+  - id: boot-proxy-default
+    type: truefalse
+    difficulty: recall
+    source: jdk-proxy-vs-cglib-proxy
+    prompt: Spring Boot uses a JDK dynamic proxy whenever a bean implements an interface.
+    answer: false
+    explanation: |
+      Spring Boot uses CGLIB by default, even when the bean has an interface. CGLIB creates a
+      subclass, so the proxy works whether callers use the interface or the class.
+
+  - id: repository-stereotype
+    type: single
+    difficulty: recall
+    source: stereotype-annotations
+    prompt: Which stereotype annotation adds behaviour beyond marking the class as a bean?
+    choices:
+      - '`@Repository`, which translates database exceptions into Spring''s `DataAccessException`'
+      - '`@Service`, which starts a transaction for every public method'
+      - '`@Component`, which makes the bean thread-safe'
+      - '`@Controller`, which turns every return value into JSON'
+    answer: 0
+    explanation: |
+      `@Repository` translates database exceptions. `@Service` only shows intent, and transactions
+      come from `@Transactional`. It's `@RestController` (`@Controller` + `@ResponseBody`) that
+      writes return values as the response body.
+
+  - id: default-scope
+    type: fill
+    difficulty: recall
+    source: bean-scopes
+    prompt: The default scope of a Spring bean is ____.
+    accept: ['singleton', 'singleton scope']
+    explanation: |
+      One instance per container, shared by everything that injects it. That's why a singleton
+      must not keep request data in fields.
+
+  - id: lifecycle-order
+    type: order
+    difficulty: recall
+    source: bean-lifecycle
+    prompt: Put these steps of a bean's startup in order.
+    choices:
+      - Create the instance (constructor)
+      - Inject dependencies
+      - '`BeanPostProcessor` before-init hooks'
+      - Run `@PostConstruct`
+      - '`BeanPostProcessor` after-init hooks, where proxies are created'
+    explanation: |
+      The proxy for `@Transactional`, `@Async` or `@Cacheable` is created in the last post-processor
+      step, after `@PostConstruct`. So code inside `@PostConstruct` runs on the real object, not
+      through the proxy.
+
+  - id: springbootapplication-parts
+    type: multi
+    difficulty: recall
+    source: springbootapplication
+    prompt: '`@SpringBootApplication` combines which annotations? Select all that apply.'
+    choices:
+      - '`@Configuration`'
+      - '`@EnableAutoConfiguration`'
+      - '`@ComponentScan`'
+      - '`@EnableTransactionManagement`'
+      - '`@EnableWebMvc`'
+    answer: [0, 1, 2]
+    explanation: |
+      It's a configuration class, it turns on auto-configuration, and it scans its own package and
+      sub-packages. Transactions and MVC are set up by auto-configuration when their starters are on
+      the classpath, not by this annotation.
+
+  - id: starter-meaning
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is a Spring Boot **starter**?
+    choices:
+      - One dependency that brings a set of libraries plus their auto-configuration
+      - The `main` class annotated with `@SpringBootApplication`
+      - A bean that runs once when the app starts
+      - A condition that decides whether an auto-configuration applies
+    answer: 0
+    explanation: |
+      For example, `spring-boot-starter-data-jpa` brings JPA, Hibernate and the auto-configuration
+      that sets them up. Conditions such as `@ConditionalOnClass` live inside the auto-configuration
+      classes.
+
+  - id: boot-4-minimum-java
+    type: fill
+    difficulty: recall
+    source: spring-boot-4-and-spring-framework-7
+    prompt: Spring Boot 4 requires at least Java ____.
+    accept: ['17', 'Java 17', 'JDK 17']
+    explanation: |
+      Java 17 is the minimum and Java 25 is fully supported. Boot 4 runs on Spring Framework 7 and
+      uses `jakarta.*` packages, as Boot 3 already did.
+
+  - id: two-payment-clients
+    type: single
+    difficulty: apply
+    source: when-there-are-two-beans-of-the-same-type
+    prompt: There are two `PaymentClient` beans, `stripeClient` and `razorpayClient`, and startup fails because the refund service doesn't know which one to inject. It must use `razorpayClient`. What fixes it?
+    choices:
+      - Add `@Qualifier("razorpayClient")` to the constructor parameter
+      - Make the refund service `@Lazy`
+      - Give the refund service `prototype` scope
+      - Declare the field as `Object` and cast it at runtime
+    answer: 0
+    explanation: |
+      `@Qualifier` picks a specific bean at the injection point. `@Primary` would also work if
+      Razorpay should be the default everywhere, and injecting `List<PaymentClient>` gives you all
+      of them. Laziness and scope don't resolve which bean to use.
+
+  - id: constructor-injection-testing
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: You rewrite this service to use constructor injection. What do you gain in a plain unit test?
+    code:
+      lang: java
+      text: |
+        @Service
+        public class OrderService {
+            @Autowired
+            private PaymentClient paymentClient;
+            @Autowired
+            private OrderRepository repo;
+        }
+    choices:
+      - You can call `new OrderService(fakeClient, fakeRepo)` without starting Spring, and the fields can be `final`
+      - The test runs faster because constructor injection skips proxies
+      - Spring can then inject mocks into private fields automatically
+      - Constructor injection makes the bean `prototype`, so each test gets a fresh one
+    answer: 0
+    explanation: |
+      With field injection, only Spring (or reflection) can set the private fields, so tests need
+      the container or a mocking trick. With constructor injection, the dependencies are visible
+      and you pass fakes directly. Proxies and scope don't change.
+
+  - id: singleton-state
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: Is this bean safe when many requests use it at once?
+    code:
+      lang: java
+      text: |
+        @Service
+        public class ReportService {
+            private List<Row> rows;
+
+            public Report build(Long userId) {
+                rows = repo.findRows(userId);
+                return Report.of(rows);
+            }
+        }
+    choices:
+      - No; the singleton is shared by every request, so one request can replace `rows` while another is building its report. Use a local variable
+      - Yes; Spring gives each request its own copy of a singleton
+      - Yes; `@Service` beans are synchronized by Spring
+      - No, but only because `rows` isn't `volatile`
+    answer: 0
+    explanation: |
+      A singleton bean is safe only if it has no mutable state. Two requests interleaving here can
+      mix users' data. Making `rows` a local variable fixes it; `volatile` would still let requests
+      overwrite each other.
+
+  - id: prototype-in-singleton
+    type: single
+    difficulty: apply
+    source: prototype-inside-a-singleton
+    prompt: '`CsvBuilder` has `prototype` scope, but every export shares the same instance. Why, and what fixes it?'
+    code:
+      lang: java
+      text: |
+        @Service
+        public class ExportService {
+            private final CsvBuilder builder;
+
+            public ExportService(CsvBuilder builder) {
+                this.builder = builder;
+            }
+
+            public String export(List<Row> rows) {
+                return builder.build(rows);
+            }
+        }
+    choices:
+      - The singleton gets one prototype instance, created once at injection; inject `ObjectProvider<CsvBuilder>` and call `getObject()` per export
+      - Prototype scope only works on `@Component`, not on `@Service`
+      - The constructor must be annotated with `@Autowired` for scope to apply
+      - Spring caches prototype beans for an hour by default
+    answer: 0
+    explanation: |
+      Scope decides what happens each time the bean is requested from the container. Here it's
+      requested only once, when the singleton is built. `ObjectProvider.getObject()` asks the
+      container again each time, so you get a new instance.
+
+  - id: self-invocation-output
+    type: output
+    difficulty: apply
+    source: the-self-invocation-trap
+    prompt: This plain-Java proxy works like Spring's transaction proxy. What does it print?
+    code:
+      lang: java
+      text: |
+        import java.lang.reflect.Proxy;
+
+        public class SelfCall {
+            interface OrderService {
+                void placeAll();
+                void saveOne();
+            }
+
+            static class RealOrderService implements OrderService {
+                public void placeAll() {
+                    saveOne();
+                    saveOne();
+                }
+
+                public void saveOne() {
+                    System.out.println("save");
+                }
+            }
+
+            public static void main(String[] args) {
+                OrderService real = new RealOrderService();
+                OrderService proxy = (OrderService) Proxy.newProxyInstance(
+                    OrderService.class.getClassLoader(),
+                    new Class<?>[] {OrderService.class},
+                    (p, method, methodArgs) -> {
+                        System.out.println("begin " + method.getName());
+                        return method.invoke(real, methodArgs);
+                    });
+                proxy.placeAll();
+            }
+        }
+    choices:
+      - begin placeAll, save, save (one per line)
+      - begin placeAll, begin saveOne, save, begin saveOne, save (one per line)
+      - save, save (one per line)
+      - begin saveOne, save, begin saveOne, save (one per line)
+    answer: 0
+    explanation: |
+      Only the outside call goes through the proxy. Inside `placeAll`, `saveOne()` means
+      `this.saveOne()` on the real object, so the proxy never sees it. That's exactly why a
+      `@Transactional` method called from the same class gets no transaction.
+
+  - id: jdk-proxy-cast-output
+    type: output
+    difficulty: apply
+    source: jdk-proxy-vs-cglib-proxy
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.lang.reflect.Proxy;
+
+        public class CastProxy {
+            interface Greeter {
+                String greet();
+            }
+
+            static class EnglishGreeter implements Greeter {
+                public String greet() {
+                    return "hello";
+                }
+            }
+
+            public static void main(String[] args) {
+                Greeter real = new EnglishGreeter();
+                Object proxy = Proxy.newProxyInstance(
+                    Greeter.class.getClassLoader(),
+                    new Class<?>[] {Greeter.class},
+                    (p, method, methodArgs) -> method.invoke(real, methodArgs));
+                System.out.println(((Greeter) proxy).greet());
+                try {
+                    EnglishGreeter asClass = (EnglishGreeter) proxy;
+                    System.out.println(asClass.greet());
+                } catch (ClassCastException e) {
+                    System.out.println("ClassCastException");
+                }
+            }
+        }
+    choices:
+      - hello, then ClassCastException
+      - hello, then hello
+      - ClassCastException, then hello
+      - ClassCastException twice
+    answer: 0
+    explanation: |
+      A JDK dynamic proxy implements the interface, but it isn't an `EnglishGreeter`, so the cast to
+      the class fails. That's why JDK proxies only work through interfaces, and why a CGLIB proxy,
+      a subclass, can be injected where the class itself is expected.
+
+  - id: transactional-ignored-methods
+    type: multi
+    difficulty: apply
+    source: common-mistakes
+    prompt: '`@Transactional` is put on these methods of a Spring bean, and each is called from another bean. On which does it have **no** effect? Select all that apply.'
+    choices:
+      - A `private` method
+      - A `final` method
+      - A `public` method of a non-final class
+      - A `public` method of a class that implements an interface
+    answer: [0, 1]
+    explanation: |
+      The CGLIB proxy works by overriding methods, and it can't override `private` or `final` ones,
+      so those calls go straight to the real object with no transaction. Public, non-final methods
+      are proxied whether or not the class has an interface.
+
+  - id: own-bean-backs-off
+    type: single
+    difficulty: apply
+    source: how-auto-configuration-works
+    prompt: You define your own `DataSource` bean in a `@Configuration` class. What does Spring Boot's `DataSource` auto-configuration do?
+    choices:
+      - It backs off, because it's guarded by `@ConditionalOnMissingBean`
+      - It creates a second `DataSource`, and startup fails with two candidates
+      - It replaces your bean with its own default
+      - It wraps your bean in a pooled proxy
+    answer: 0
+    explanation: |
+      Boot's defaults only apply when you haven't defined your own. `@ConditionalOnMissingBean` is
+      what makes your bean win, so customising usually means just declaring the bean.
+
+  - id: why-autoconfig-applied
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: An auto-configured bean you didn't expect is being created. How do you find out why?
+    choices:
+      - Start with `--debug` or check `/actuator/conditions` to see each condition and whether it matched
+      - Read the `@SpringBootApplication` annotation's source code
+      - Remove starters one at a time until the bean disappears
+      - Set the log level of `org.springframework` to `ERROR`
+    answer: 0
+    explanation: |
+      The conditions report lists every auto-configuration, which conditions matched, and why.
+      Removing starters by trial and error is slow, and lowering the log level hides information.
+
+  - id: circular-dependency-fix
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: Startup fails because `OrderService` needs `InvoiceService` and `InvoiceService` needs `OrderService`. A teammate proposes adding `@Lazy` to both. What's the better fix?
+    choices:
+      - Move the logic both need into a third bean (or use events), so the cycle disappears
+      - Turn on `spring.main.allow-circular-references` and keep the design
+      - Make both beans `prototype`
+      - Switch both to field injection, since cycles only fail with constructor injection
+    answer: 0
+    explanation: |
+      Since Boot 2.6, cycles fail by default because they usually mean a design problem. `@Lazy`
+      and the allow flag hide it, and field injection only moves it. Extracting the shared logic
+      removes the cycle.
+
+  - id: postconstruct-cache
+    type: single
+    difficulty: apply
+    source: bean-lifecycle
+    prompt: A bean must load reference data into a cache once all its dependencies are injected, before it handles any request. Where should that code go?
+    choices:
+      - A `@PostConstruct` method
+      - A `@PreDestroy` method
+      - The first line of every public method
+      - A `static` initialiser block
+    answer: 0
+    explanation: |
+      `@PostConstruct` runs after dependencies are injected, so the repository is ready to use.
+      `@PreDestroy` runs at shutdown, and a static block runs before Spring has injected anything.
+
+  - id: boot4-http-service-client
+    type: single
+    difficulty: apply
+    source: spring-boot-4-and-spring-framework-7
+    prompt: In Spring Boot 4, you want a client for a partner's REST API by only writing a Java interface. Which feature fits?
+    choices:
+      - HTTP service clients, with `@HttpExchange` methods on the interface
+      - A `@RestController` interface
+      - A `@Repository` interface with derived query names
+      - A JDK proxy you create by hand for each endpoint
+    answer: 0
+    explanation: |
+      You declare the interface with `@HttpExchange` (or `@GetExchange` and similar) methods, and
+      Spring creates the implementation. A `@RestController` serves requests; it doesn't make them.
+
+  - id: restcontroller-json
+    type: single
+    difficulty: apply
+    source: stereotype-annotations
+    prompt: A class annotated `@Controller` returns an `OrderDto` from a handler, and Spring tries to find a view template instead of writing JSON. What's the simplest fix?
+    choices:
+      - Use `@RestController`, which adds `@ResponseBody` to every handler
+      - Use `@Service`, which serialises return values
+      - Use `@Component`, which skips view resolution
+      - Make `OrderDto` a record
+    answer: 0
+    explanation: |
+      `@Controller` is for views, so a return value is treated as a view name. `@RestController` is
+      `@Controller` plus `@ResponseBody`, so return values become the response body.
+
+  - id: proxy-bean-methods-false
+    type: single
+    difficulty: analyse
+    source: how-configuration-and-bean-work
+    prompt: With `proxyBeanMethods = false`, how many `Clock` objects exist after startup?
+    code:
+      lang: java
+      text: |
+        @Configuration(proxyBeanMethods = false)
+        public class AppConfig {
+            @Bean
+            public Clock clock() { return Clock.systemUTC(); }
+
+            @Bean
+            public InvoiceService invoiceService() {
+                return new InvoiceService(clock());
+            }
+        }
+    choices:
+      - Two; the `clock` bean, plus a separate one created by the direct `clock()` call
+      - One; `@Bean` methods always return the same singleton
+      - None; `Clock` beans are created lazily
+      - One, but only because `Clock.systemUTC()` caches its result
+    answer: 0
+    explanation: |
+      Normally Spring makes a CGLIB subclass of the `@Configuration` class, so calling `clock()`
+      returns the existing bean. With `proxyBeanMethods = false` there's no subclass, so the call is
+      a plain Java call that creates a new object. Inject the bean as a method parameter instead:
+      `invoiceService(Clock clock)`.
+
+  - id: field-injection-in-constructor
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Startup fails with a `NullPointerException` in this constructor. Why?
+    code:
+      lang: java
+      text: |
+        @Service
+        public class RateService {
+            @Autowired
+            private RateRepository repo;
+
+            private final Map<String, BigDecimal> rates;
+
+            public RateService() {
+                this.rates = repo.loadAll();
+            }
+        }
+    choices:
+      - Field injection happens after the constructor runs, so `repo` is still `null`; use constructor injection (or `@PostConstruct`)
+      - '`RateRepository` beans are created after all services'
+      - '`@Autowired` doesn''t work on `private` fields'
+      - '`final` fields can''t be set from a constructor in a Spring bean'
+    answer: 0
+    explanation: |
+      Spring must create the object before it can set its fields, so the constructor always sees
+      `null`. Constructor injection makes the dependency available in the constructor and lets
+      the field be `final`. This is one of the reasons field injection is a common mistake.
+
+  - id: partial-save-without-transaction
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '`placeOrders` is called from a controller with three orders, and the third `saveOne` throws. What is in the database afterwards?'
+    code:
+      lang: java
+      text: |
+        @Service
+        public class OrderService {
+            public void placeOrders(List<Order> orders) {
+                orders.forEach(this::saveOne);
+            }
+
+            @Transactional
+            public void saveOne(Order order) {
+                repo.save(order);
+                ledger.record(order);
+            }
+        }
+    choices:
+      - The first two orders, and possibly half of the third, because none of these calls ran in a transaction
+      - Nothing; the exception rolls back all three orders
+      - The first two orders only; the third rolls back on its own
+      - Nothing; `forEach` skips methods annotated with `@Transactional`
+    answer: 0
+    explanation: |
+      `this::saveOne` calls the real object, not the proxy, so no transaction starts at all. Each
+      save commits on its own, and the third order's `repo.save` can stay even though
+      `ledger.record` failed. Moving `saveOne` to another bean gives each order its own transaction;
+      putting `@Transactional` on `placeOrders` makes all three one unit.
+
+  - id: async-self-invocation
+    type: single
+    difficulty: analyse
+    source: the-self-invocation-trap
+    prompt: '`sendWelcomeEmail` is annotated `@Async`, but signup still waits for the email to be sent. The call is `this.sendWelcomeEmail(user)` inside `SignupService.register`. Why?'
+    choices:
+      - The call skips the proxy, so `@Async` never runs and the method executes on the caller's thread
+      - '`@Async` only works on methods that return `CompletableFuture`'
+      - '`@Async` needs the bean to be `prototype` scoped'
+      - The thread pool for `@Async` is full, so it runs synchronously
+    answer: 0
+    explanation: |
+      `@Async` is added by a proxy just like `@Transactional`, so it has the same self-invocation
+      trap. Moving `sendWelcomeEmail` to its own bean makes the call go through the proxy.
+
+  - id: prototype-predestroy
+    type: single
+    difficulty: analyse
+    source: bean-lifecycle
+    prompt: A `prototype` bean opens a file in `@PostConstruct` and closes it in `@PreDestroy`. After many requests, the app runs out of file handles. Why?
+    choices:
+      - Spring doesn't track prototype beans after creating them, so `@PreDestroy` is never called; the caller must close them
+      - '`@PostConstruct` runs twice for prototype beans'
+      - '`@PreDestroy` only runs for prototype beans when the JVM exits'
+      - Prototype beans are cached, so the same file is opened again and again
+    answer: 0
+    explanation: |
+      Spring hands a prototype bean to the caller and forgets it, so destroy callbacks never run.
+      Whoever gets the bean owns its cleanup, or the resource should be managed differently, for
+      example with try-with-resources.

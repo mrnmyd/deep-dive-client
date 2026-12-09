@@ -1,0 +1,387 @@
+topic: topic_lld_method
+status: draft
+questions:
+  - id: lld-vs-hld
+    type: single
+    difficulty: recall
+    source: lld-and-hld
+    prompt: Which is the output of a **low-level** design, rather than a high-level one?
+    choices:
+      - A class diagram and code for one module
+      - A box-and-arrow diagram of services, databases and queues
+      - A capacity estimate in QPS
+      - A list of cloud regions
+    answer: 0
+    explanation: |
+      HLD is about scale, availability and data flow across the system. LLD is about responsibilities,
+      extensibility and correctness inside one module.
+
+  - id: method-order
+    type: order
+    difficulty: recall
+    source: the-method
+    prompt: Put the steps of the LLD method in order.
+    choices:
+      - Requirements
+      - Entities
+      - Classes and relations
+      - APIs
+      - Key flows
+      - Extensibility
+    explanation: |
+      Requirements first, so you design the right thing. Extensibility last, when the interviewer adds a
+      new requirement.
+
+  - id: nouns-verbs
+    type: single
+    difficulty: recall
+    source: step-2-entities
+    prompt: When finding entities, what do the **verbs** in the requirements usually become?
+    choices:
+      - Methods, like park, leave and pay
+      - Classes
+      - Enums
+      - Database tables
+    answer: 0
+    explanation: |
+      Nouns usually become classes, enums, records or fields.
+
+  - id: composition-meaning
+    type: single
+    difficulty: recall
+    source: relations
+    prompt: What does **composition** mean in a class diagram?
+    choices:
+      - The part can't exist without the whole, like a spot that belongs to one floor
+      - The part can exist on its own, like a player in a team
+      - One class inherits from another
+      - Two classes share a database table
+    answer: 0
+    explanation: |
+      Aggregation is the looser form, where the part can exist on its own.
+
+  - id: cas-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: An atomic "change it only if it still has the old value" operation is called compare-and-____.
+    accept: ['set', 'swap']
+    explanation: |
+      `AtomicReference.compareAndSet` is Java's version. It lets one thread win without a lock.
+
+  - id: out-of-scope
+    type: single
+    difficulty: recall
+    source: step-1-requirements
+    prompt: Why say clearly what is **out of scope** at the start?
+    choices:
+      - It keeps the round focused on the core, and the interviewer can correct you early
+      - Interviewers mark you down for asking questions
+      - It makes the design look bigger
+      - It's required by UML
+    answer: 0
+    explanation: |
+      For example: "No reservations, no payment provider, data in memory."
+
+  - id: state-pattern
+    type: single
+    difficulty: recall
+    source: common-lld-problems
+    prompt: Which pattern is the core idea in a vending machine design?
+    choices:
+      - State, because behaviour depends on the machine's status
+      - Singleton
+      - Adapter
+      - Builder
+    answer: 0
+    explanation: |
+      The same button does different things when the machine is idle, has money in it, or is
+      dispensing.
+
+  - id: parking-questions
+    type: multi
+    difficulty: apply
+    source: step-1-requirements
+    prompt: Which are good requirement questions for a parking lot? Select all that apply.
+    choices:
+      - Which vehicle types are there?
+      - How is the fee calculated?
+      - Can two entrances assign spots at the same time?
+      - Which Java version should the classes use?
+    answer: [0, 1, 2]
+    explanation: |
+      The first two shape the entities and rules. The third tells you that you need thread safety.
+
+  - id: noun-to-type
+    type: single
+    difficulty: apply
+    source: step-2-entities
+    prompt: '"Vehicle type" can only be CAR, BIKE or TRUCK, and has no behaviour of its own. What should it become?'
+    choices:
+      - An enum `VehicleType`
+      - A class hierarchy with `Car`, `Bike` and `Truck` subclasses
+      - A `String` field
+      - An interface
+    answer: 0
+    explanation: |
+      A fixed set of values with no behaviour is what enums are for. A `String` allows typos like
+      "Cra".
+
+  - id: record-fit
+    type: single
+    difficulty: apply
+    source: step-4-apis
+    prompt: Which is the best fit for a Java **record**?
+    choices:
+      - '`Ticket`: an id, a vehicle, a spot and an entry time that never change'
+      - '`Spot`: can be occupied and released'
+      - '`ParkingLot`: coordinates floors and pricing'
+      - '`PricingStrategy`: a rule that can be swapped'
+    answer: 0
+    explanation: |
+      Records are for simple immutable data. Classes with changing state or behaviour stay classes, and
+      swappable rules are interfaces.
+
+  - id: behaviour-with-data
+    type: single
+    difficulty: apply
+    source: rules-that-keep-the-design-clean
+    prompt: '`ParkingManager` checks `spot.isFree` fields, sets them, calculates fees and prints receipts. What is the better design?'
+    choices:
+      - Put behaviour next to its data, like `Spot.tryOccupy()`, move pricing into its own class, and let the lot only coordinate
+      - Make `ParkingManager` a singleton
+      - Split `ParkingManager` into two files with the same methods
+      - Make all fields public so any class can help
+    answer: 0
+    explanation: |
+      A god class is hard to change and to test. Each class should have one job and hide its state.
+
+  - id: library-relation
+    type: single
+    difficulty: apply
+    source: step-3-classes-and-relations
+    prompt: In a library system, a `Loan` refers to a `Book` and a `Member`. Books and members exist before and after the loan. Which relation is it?
+    choices:
+      - Association; the loan refers to them, but doesn't own them
+      - Composition; the book can't exist without the loan
+      - Inheritance; a loan is a book
+      - None; they shouldn't be connected
+    answer: 0
+    explanation: |
+      Composition would mean deleting the loan deletes the book. Here the loan only points at things
+      that live on their own.
+
+  - id: api-first
+    type: single
+    difficulty: apply
+    source: step-4-apis
+    prompt: Why write the public methods, with inputs, outputs and errors, before any code?
+    code:
+      lang: java
+      text: |
+        public interface ParkingService {
+            Ticket park(Vehicle vehicle);        // throws NoSpotAvailableException
+            Receipt leave(String ticketId);      // throws UnknownTicketException
+            int freeSpots(VehicleType type);
+        }
+    choices:
+      - It fixes the contract and error style early, so the interviewer can check it before you spend time on code
+      - Interfaces run faster than classes
+      - Spring requires an interface for every class
+      - It avoids the need for requirements
+    answer: 0
+    explanation: |
+      Use domain types instead of plain `String` and `int` everywhere, and one error style throughout.
+
+  - id: spot-output
+    type: output
+    difficulty: apply
+    source: concurrency
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.util.concurrent.atomic.AtomicReference;
+
+        public class SpotDemo {
+            static class Spot {
+                private final AtomicReference<String> occupant = new AtomicReference<>();
+                boolean tryOccupy(String plate) { return occupant.compareAndSet(null, plate); }
+                void release() { occupant.set(null); }
+            }
+
+            public static void main(String[] args) {
+                Spot spot = new Spot();
+                boolean a = spot.tryOccupy("KA-01");
+                boolean b = spot.tryOccupy("MH-02");
+                spot.release();
+                boolean c = spot.tryOccupy("MH-02");
+                System.out.println(a + " " + b + " " + c);
+            }
+        }
+    choices:
+      - true false true
+      - true true true
+      - true false false
+      - false false true
+    answer: 0
+    explanation: |
+      The second call fails because the spot isn't `null` any more. After `release`, the spot can be
+      taken again.
+
+  - id: cas-vs-lock
+    type: single
+    difficulty: apply
+    source: concurrency
+    prompt: Two entrances can pick the same free spot at once. Why use compare-and-set on each spot instead of one global lock?
+    choices:
+      - Entrances don't block each other; if `tryOccupy` fails, the floor just tries the next spot
+      - A global lock can't work in Java
+      - Compare-and-set is easier to read than a lock
+      - A global lock would let two cars take the same spot
+    answer: 0
+    explanation: |
+      A global lock is simpler and also correct, but makes every entrance wait for the others. Say the
+      trade-off out loud.
+
+  - id: key-flow
+    type: single
+    difficulty: apply
+    source: step-5-key-flows
+    prompt: Why walk through the main use case step by step after drawing the classes?
+    choices:
+      - To check that each class has the data and methods it needs, and find gaps before writing code
+      - To fill time in the interview
+      - Because sequence diagrams are required
+      - To decide the database schema
+    answer: 0
+    explanation: |
+      Tracing `park(vehicle)` through the lot, floor and spot quickly shows missing methods or unclear
+      ownership.
+
+  - id: weekend-prices
+    type: single
+    difficulty: apply
+    source: step-6-extensibility
+    prompt: The interviewer adds "weekend prices are different". Where should the change go?
+    choices:
+      - A new `PricingStrategy` implementation, chosen by day
+      - An `if (isWeekend)` inside `ParkingLot.leave`
+      - A new `WeekendParkingLot` subclass
+      - A new field on every `Spot`
+    answer: 0
+    explanation: |
+      A good design changes in one place. Pricing was already behind an interface because it's likely to
+      change.
+
+  - id: lot-full
+    type: single
+    difficulty: apply
+    source: step-6-extensibility
+    prompt: '"Show a sign and notify the app when the lot is full." Which pattern fits?'
+    choices:
+      - Observer, or an event that listeners react to
+      - Builder
+      - Adapter
+      - Singleton
+    answer: 0
+    explanation: |
+      The lot doesn't need to know who listens. New listeners, like an SMS alert, don't change it.
+
+  - id: no-strategy-floors
+    type: single
+    difficulty: apply
+    source: step-6-extensibility
+    prompt: A candidate adds a `FloorStrategy` interface "in case floors change". The problem says nothing about floors varying. What should they say instead?
+    choices:
+      - Floors stay a simple class because they won't vary; patterns go where change is likely
+      - Every class should have a strategy
+      - Floors should use inheritance instead
+      - Floors should be a singleton
+    answer: 0
+    explanation: |
+      Each pattern must answer a likely change. Saying why you didn't add one shows judgement too.
+
+  - id: inheritance-explosion
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A design has `CarSpot`, `BikeSpot`, `ElectricCarSpot`, `ElectricBikeSpot` and `CoveredElectricCarSpot`. What is the problem?'
+    choices:
+      - Inheritance for every variation grows with each combination; use a spot with a size enum and features like charging as fields or strategies
+      - There aren't enough subclasses yet
+      - The class names are too long
+      - Spots should be records
+    answer: 0
+    explanation: |
+      Composition lets you combine features without a new class for every mix.
+
+  - id: public-fields
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: '`Spot` has a public `occupant` field. A bug in the exit gate sets it to `null` while a car is still parked. What principle was broken?'
+    choices:
+      - Encapsulation; state should be private and changed only through methods that keep the rules
+      - Single Responsibility
+      - Liskov Substitution
+      - YAGNI
+    answer: 0
+    explanation: |
+      With `release()` as the only way to free a spot, you can add checks in one place.
+
+  - id: starts-coding
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A candidate starts writing a `ParkingLot` class in the first minute. Halfway through, they learn the lot has reservations and many entrances. What went wrong?'
+    choices:
+      - They skipped requirements, so they designed the wrong thing and now face a rewrite
+      - They should have typed faster
+      - They should have used Kotlin
+      - Nothing; coding early always saves time
+    answer: 0
+    explanation: |
+      Five minutes of questions saves much more time later, and interviewers judge the process.
+
+  - id: interview-start
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you start a low-level design question?" Which answer is strongest?'
+    choices:
+      - Ask about use cases, variations and concurrency, then state what's out of scope; turn the nouns into classes, enums and records; then write method signatures, and only then the core code
+      - Start coding the main class right away
+      - Draw a database schema first
+      - Pick the design patterns to use, then fit the problem to them
+    answer: 0
+    explanation: |
+      The strong answer follows the method and shows why the order matters.
+
+  - id: interview-new-req
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"The interviewer adds a new requirement at the end. What do you do?" Which answer is strongest?'
+    choices:
+      - Say where it fits in the current design; ideally it's one new class, like a pricing strategy; if it touches many classes, explain why and what I'd refactor
+      - Start the design again from scratch
+      - Say it's out of scope
+      - Add an `if` wherever it's needed
+    answer: 0
+    explanation: |
+      Interviewers want to see this reasoning more than a perfect first design.
+
+  - id: interview-inheritance
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"When do you use inheritance in LLD?" Which answer is strongest?'
+    choices:
+      - Only for a real "is a" relation where the subclass keeps all the parent's promises; for variations like vehicle types or pricing I use enums and strategies, because inheritance trees grow quickly
+      - Whenever two classes share code
+      - For every entity, so the design looks object-oriented
+      - Never, inheritance is banned in modern Java
+    answer: 0
+    explanation: |
+      The strong answer gives the narrow case for inheritance and the usual alternative.

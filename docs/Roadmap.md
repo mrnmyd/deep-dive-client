@@ -104,8 +104,8 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 
 - [x] **2.1** Zod schema in `quiz/schema.ts` matching Quiz_Authoring §3–4.
 - [x] **2.2** `content.test.ts`: schema, file/topic match, ids, answer ranges, `source` slugs against real headings, composition warnings, mermaid parse check, coverage report.
-- [ ] **2.3** Pilot banks (draft → check code → validate → review): `topic_collections` (Java with code), `topic_react_hooks` (frontend, after 1B), `topic_caching` (system design), `topic_star_method` (behavioural). _Drafted (95 questions, all validated, output answers run); waiting for review._
-- [ ] **2.4** Review the pilots together and adjust Quiz_Authoring.md (question types, mix, size) before writing more.
+- [x] **2.3** Pilot banks (draft → check code → validate → review): `topic_collections` (Java with code), `topic_react_hooks` (frontend, after 1B), `topic_caching` (system design), `topic_star_method` (behavioural). _Done: 95 questions, output answers run, reviewed._
+- [x] **2.4** Review the pilots together and adjust Quiz_Authoring.md (question types, mix, size) before writing more.
 
 **Done when:** four reviewed banks pass validation and the authoring guide reflects what was learned.
 
@@ -113,14 +113,14 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 
 ## Phase 3 — Mastery engine
 
-- [ ] **3.1** `game/config.ts`, `game/types.ts`, `game/srs.ts` with tests.
-- [ ] **3.2** `game/reducer.ts` for `TOPIC_READING`, `TOPIC_READ_TO_END`, `QUIZ_COMPLETED` (mastery, stats, attempts; XP comes in phase 4), with scenario tests.
-- [ ] **3.3** `store/game.store.ts` (Zustand + persist to `pt_game`).
-- [ ] **3.4** `game/migrate.ts` (v2 → v3 per Game_Design §12), the `2 → 3` import step, `pt_game` in backups, import replaces instead of merging; tests with a v2 fixture.
-- [ ] **3.5** `quiz/load.ts`, `select.ts`, `score.ts` with tests.
-- [ ] **3.6** Quiz page: one question per screen, all six types, `sessionStorage` recovery, results with explanations, section links and flags; clear-retry cooldown.
-- [ ] **3.7** Review session page.
-- [ ] **3.8** Reader: replace "Mark done" with **Take the clear quiz / Practice**; state and stage in the header; state, due and rusty icons in the syllabus tree; `q` shortcut; route move to `/read`.
+- [x] **3.1** `game/config.ts`, `game/types.ts`, `game/srs.ts` with tests.
+- [x] **3.2** `game/reducer.ts` for `TOPIC_READING`, `TOPIC_READ_TO_END`, `QUIZ_COMPLETED` (mastery, stats, attempts; XP comes in phase 4), with scenario tests.
+- [x] **3.3** `store/game.store.ts` (Zustand + persist to `pt_game`).
+- [x] **3.4** `game/migrate.ts` (v2 → v3 per Game_Design §12), the `2 → 3` import step, `pt_game` in backups, import replaces instead of merging; tests with a v2 fixture.
+- [x] **3.5** `quiz/load.ts`, `select.ts`, `score.ts` with tests.
+- [x] **3.6** Quiz page: one question per screen, all six types, `sessionStorage` recovery, results with explanations, section links and flags; clear-retry cooldown.
+- [x] **3.7** Review session page.
+- [x] **3.8** Reader: replace "Mark done" with **Take the clear quiz / Practice**; state and stage in the header; state, due and rusty icons in the syllabus tree; `q` shortcut; route move to `/read`.
 
 **Done when:** on the four pilot topics you can read → clear → see the review come due the next game day → pass it → stage 2, and v2 data migrates as specified.
 
@@ -128,18 +128,20 @@ The rest of the pages get an accuracy pass as their banks are drafted (phase 5):
 
 ## Phase 4 — Game layer
 
-- [ ] **4.1** XP ledger and every rule in Game_Design §6.1 (`game/xp.ts`), levels, with tests including "same event twice pays once".
-- [ ] **4.2** Ranks, at-risk and demotion (`game/ranks.ts`) with tests.
-- [ ] **4.3** Daily quests per intensity (`game/quests.ts`) and `DAY_OPENED` handling.
-- [ ] **4.4** Streak and freezes (`game/streak.ts`).
-- [ ] **4.5** `recommend.ts`: path order and Next up.
-- [ ] **4.6** Session timer sends `FOCUS_MINUTES`; problems send `PROBLEM_SOLVED`.
-- [ ] **4.7** **Today** page (new home).
-- [ ] **4.8** **Profile** page: rank ladder and next-rank checklist, XP history, mastery by paper, 14-day review forecast, heatmap.
-- [ ] **4.9** Results screen effects: XP breakdown, level-up, rank change, topic mastered, quests completed.
-- [ ] **4.10** Settings: intensity, flagged-question list with export.
+- [x] **4.1** XP ledger and every rule in Game_Design §6.1 (`game/xp.ts`), levels, with tests including "same event twice pays once".
+- [x] **4.2** Ranks, at-risk and demotion (`game/ranks.ts`) with tests.
+- [x] **4.3** Daily quests per intensity (`game/quests.ts`) and `DAY_OPENED` handling.
+- [x] **4.4** Streak and freezes (`game/streak.ts`).
+- [x] **4.5** `recommend.ts`: path order and Next up.
+- [x] **4.6** Session timer sends `FOCUS_MINUTES`; problems send `PROBLEM_SOLVED`.
+- [x] **4.7** **Today** page (new home).
+- [x] **4.8** **Profile** page: rank ladder and next-rank checklist, XP history, mastery by paper, 14-day review forecast, heatmap.
+- [x] **4.9** Results screen effects: XP breakdown, level-up, rank change, topic mastered, quests completed.
+- [x] **4.10** Settings: intensity, flagged-question list with export.
 
 **Done when:** a full simulated month (test fixture driving events day by day) produces the expected XP, level, rank, quests and streak, and the screens show it correctly.
+
+_Status: done. `game/simulation.test.ts` drives May 2026 day by day (one missed day, covered by a freeze) and checks XP rule by rule, level, rank, quests and streak; `pages/SimulatedMonth.test.tsx` renders Today and Profile from the final state._
 
 ---
 
@@ -149,15 +151,15 @@ Each wave: draft → check code → validate → fix page errors found → revie
 
 Waves follow the path order (Game_Design §8). Optional topics come last.
 
-| Wave | Paper                                    | Topics | Status |
-| ---- | ---------------------------------------- | ------ | ------ |
-| 1    | Backend & Java                           | 16     | [ ]    |
-| 2    | Frontend & React                         | 12     | [ ]    |
-| 3    | System Design                            | 17     | [ ]    |
-| 4    | Senior Skills                            | 6      | [ ]    |
-| 5    | DevOps/Cloud/AI and Systems Fundamentals | 6      | [ ]    |
-| 6    | DSA (tier 1, then tier 2)                | 11     | [ ]    |
-| 7    | Optional topics                          | 8      | [ ]    |
+| Wave | Paper                                    | Topics | Status                   |
+| ---- | ---------------------------------------- | ------ | ------------------------ |
+| 1    | Backend & Java                           | 16     | Drafted, awaiting review |
+| 2    | Frontend & React                         | 12     | Drafted, awaiting review |
+| 3    | System Design                            | 17     | Drafted, awaiting review |
+| 4    | Senior Skills                            | 6      | Drafted, awaiting review |
+| 5    | DevOps/Cloud/AI and Systems Fundamentals | 6      | Drafted, awaiting review |
+| 6    | DSA (tier 1, then tier 2)                | 11     | Drafted, awaiting review |
+| 7    | Optional topics                          | 8      | Drafted, awaiting review |
 
 (Pilot topics from 2.3 count toward their waves.)
 
@@ -167,8 +169,11 @@ Waves follow the path order (Game_Design §8). Optional topics come last.
 
 ## Phase 6 — Polish, ship, tune
 
-- [ ] **6.1** Accessibility pass on quiz and Today (keyboard-only quiz, screen-reader labels, reduced motion).
-- [ ] **6.2** Bundle check against the Technical_Design §10 targets.
+- [x] **6.1** Accessibility pass on quiz and Today (keyboard-only quiz, screen-reader labels, reduced motion).
+
+  _Covered by tests: radio groups are one tab stop with arrow keys, order moves keep focus and are announced, focus moves to each new screen (first question, results, next review), progress bars and card headings are labelled. Reduced motion is a global CSS rule. Still to do by hand: one pass with VoiceOver._
+
+- [x] **6.2** Bundle check against the Technical_Design §10 targets.
 - [ ] **6.3** Deploy to Vercel; check Chrome, Firefox and Safari; export from one browser and import in another.
 - [ ] **6.4** Use it daily for two weeks. Record the numbers that felt wrong (quiz size, pass mark, XP pacing, quest sizes) and tune `game/config.ts`. Answer the open questions in Game_Design §13.
 - [ ] **6.5** Tag `v3.0.0`.

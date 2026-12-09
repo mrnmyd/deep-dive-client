@@ -1,3 +1,6 @@
+import { CATALOG } from '@/features/deepdive/game/catalog'
+import { GAME_CONFIG } from '@/features/deepdive/game/config'
+import { migrateFromV2 } from '@/features/deepdive/game/migrate'
 import {
   SCHEMA_VERSION,
   STORAGE_KEYS,
@@ -46,13 +49,28 @@ const migrateV1ToV2 = (data: Record<string, unknown>): Record<string, unknown> =
   return next
 }
 
+/** v3 adds the game state, built from v2 progress the same way as on first load. */
+const migrateV2ToV3 = (data: Record<string, unknown>, now: number): Record<string, unknown> => {
+  if (isObject(data[STORAGE_KEYS.game])) return data
+  return {
+    ...data,
+    [STORAGE_KEYS.game]: migrateFromV2(
+      { topicProgress: data[STORAGE_KEYS.topicProgress], dailyLog: data[STORAGE_KEYS.dailyLog] },
+      { now, config: GAME_CONFIG, catalog: CATALOG }
+    ),
+  }
+}
+
 const migrationLadder: Array<{
   from: number
   to: number
-  run: (data: Record<string, unknown>) => Record<string, unknown>
-}> = [{ from: 1, to: 2, run: migrateV1ToV2 }]
+  run: (data: Record<string, unknown>, now: number) => Record<string, unknown>
+}> = [
+  { from: 1, to: 2, run: migrateV1ToV2 },
+  { from: 2, to: 3, run: migrateV2ToV3 },
+]
 
-export const migrate = (raw: unknown): MigrationResult => {
+export const migrate = (raw: unknown, now = Date.now()): MigrationResult => {
   if (!validateBackupShape(raw)) {
     return { ok: false, reason: 'Backup file is not a recognised DeepDive export.' }
   }
@@ -77,7 +95,7 @@ export const migrate = (raw: unknown): MigrationResult => {
         reason: `No migration path from schema v${current} to v${SCHEMA_VERSION}.`,
       }
     }
-    data = step.run(data)
+    data = step.run(data, now)
     current = step.to
   }
 

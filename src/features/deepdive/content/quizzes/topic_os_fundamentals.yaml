@@ -1,0 +1,359 @@
+topic: topic_os_fundamentals
+status: draft
+questions:
+  - id: system-call
+    type: single
+    difficulty: recall
+    source: what-the-os-does
+    prompt: What is a **system call**?
+    choices:
+      - A request from a program to the kernel, like opening a file or sending data
+      - A call from one microservice to another
+      - A function call inside the same program
+      - A phone call from the on-call system
+    answer: 0
+    explanation: |
+      The CPU switches into the kernel and back, which has a small cost.
+
+  - id: process-vs-thread
+    type: single
+    difficulty: recall
+    source: processes-and-threads
+    prompt: What do threads in the same process share?
+    choices:
+      - The process's memory, like the heap and globals; each thread has its own stack and registers
+      - Nothing; each thread has its own memory
+      - Only their stacks
+      - Only open files
+    answer: 0
+    explanation: |
+      Sharing memory makes threads cheap to communicate, but you must synchronise access yourself.
+
+  - id: copy-on-write
+    type: fill
+    difficulty: recall
+    source: creating-a-process-on-linux
+    prompt: '`fork()` is fast because parent and child share memory pages until one writes. This is called copy-on-____.'
+    accept: ['write']
+    explanation: |
+      Only the pages that are actually changed get copied.
+
+  - id: tlb
+    type: single
+    difficulty: recall
+    source: the-tlb
+    prompt: What does the **TLB** cache?
+    choices:
+      - Recent virtual-to-physical address translations
+      - Recently read file data
+      - Recently used threads
+      - Recent system calls
+    answer: 0
+    explanation: |
+      A TLB miss needs a page table walk. Huge pages cover more memory per TLB entry.
+
+  - id: eevdf
+    type: single
+    difficulty: recall
+    source: cpu-scheduling
+    prompt: Since Linux 6.6, what is the default scheduler for normal threads?
+    choices:
+      - EEVDF, which replaced CFS
+      - CFS
+      - Round robin
+      - SCHED_FIFO
+    answer: 0
+    explanation: |
+      It is still "fair", but gives better latency to tasks that need short bursts of CPU.
+
+  - id: sigkill
+    type: single
+    difficulty: recall
+    source: signals-in-practice
+    prompt: Which signal stops a process at once and can't be caught?
+    choices:
+      - '`SIGKILL`'
+      - '`SIGTERM`'
+      - '`SIGINT`'
+      - '`SIGHUP`'
+    answer: 0
+    explanation: |
+      `SIGTERM` asks politely and can be handled. The OOM killer uses `SIGKILL`, so an OOMKilled pod gets
+      no chance to clean up.
+
+  - id: page-meaning
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is a **page** in virtual memory?
+    choices:
+      - A fixed-size block of memory, usually 4 KB, that the OS maps
+      - One web page in the browser cache
+      - A single variable
+      - A whole process's memory
+    answer: 0
+    explanation: |
+      The OS maps virtual pages to physical RAM pages through the page table.
+
+  - id: process-or-thread
+    type: single
+    difficulty: apply
+    source: processes-and-threads
+    prompt: A browser wants one crashing tab not to bring down the others. Should tabs be processes or threads?
+    choices:
+      - Processes, because the OS isolates their memory and a crash stays inside one
+      - Threads, because they're cheaper
+      - Either; crashes always stay inside one thread
+      - Neither; tabs need separate machines
+    answer: 0
+    explanation: |
+      A crashing thread often kills its whole process. Processes trade cost for isolation.
+
+  - id: fork-exec
+    type: single
+    difficulty: apply
+    source: creating-a-process-on-linux
+    prompt: What does this code do?
+    code:
+      lang: c
+      text: |
+        pid_t pid = fork();
+        if (pid == 0) {
+            execvp("ls", args);
+        } else {
+            waitpid(pid, &status, 0);
+        }
+    choices:
+      - It copies the process; the child replaces itself with `ls`, and the parent waits for it to finish
+      - It runs `ls` twice
+      - It creates a thread that runs `ls`
+      - The parent becomes `ls`, and the child waits
+    answer: 0
+    explanation: |
+      `fork` returns 0 in the child and the child's PID in the parent.
+
+  - id: virtual-threads
+    type: single
+    difficulty: apply
+    source: kernel-threads-and-virtual-threads
+    prompt: A service handles 50,000 concurrent requests that mostly wait on HTTP calls. Which helps most?
+    choices:
+      - Java virtual threads, because a blocked one doesn't hold a kernel thread
+      - 50,000 platform threads
+      - A smaller thread pool of 8 platform threads, one per core
+      - Real-time scheduling
+    answer: 0
+    explanation: |
+      Platform threads are 1:1 with kernel threads and each reserves a large stack. Virtual threads help
+      I/O-heavy work, not CPU-heavy work.
+
+  - id: pinning
+    type: single
+    difficulty: apply
+    source: kernel-threads-and-virtual-threads
+    prompt: What changed for virtual threads in Java 24?
+    choices:
+      - A virtual thread waiting inside a `synchronized` block no longer pins its carrier thread
+      - Virtual threads became the default for all threads
+      - Virtual threads can now run CPU-heavy work faster
+      - Virtual threads were removed
+    answer: 0
+    explanation: |
+      Pinning was the most common virtual-thread problem before Java 24.
+
+  - id: page-fault-types
+    type: single
+    difficulty: apply
+    source: page-faults
+    prompt: '`vmstat` shows many **major** page faults and latency is very bad. What does that suggest?'
+    choices:
+      - Memory pressure; the system is swapping pages between RAM and disk
+      - The CPU is too fast
+      - The network is down
+      - The TLB is too large
+    answer: 0
+    explanation: |
+      Minor faults are cheap. Major faults read from disk. Invalid ones end in `SIGSEGV`.
+
+  - id: java-memory
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A container has a 1 GB limit, and the JVM runs with `-Xmx1g`. It keeps getting OOMKilled. Why?
+    choices:
+      - The JVM also needs memory outside the heap, like metaspace, thread stacks, the code cache and direct buffers
+      - The heap is too small
+      - Containers can't run Java
+      - The garbage collector is turned off by `-Xmx`
+    answer: 0
+    explanation: |
+      Leave room under the limit; for example, size the heap at about 75% with `MaxRAMPercentage`.
+
+  - id: throttled
+    type: single
+    difficulty: apply
+    source: cpu-limits-in-containers
+    prompt: 'A container has a CPU limit of 1 core. The node is half idle, but the service shows latency spikes, and `nr_throttled` keeps rising. Why?'
+    choices:
+      - The container uses its CPU quota early in each period and must wait for the next one, even with idle cores
+      - The node is out of memory
+      - The scheduler is broken
+      - Another container is using its CPU
+    answer: 0
+    explanation: |
+      For latency-critical services, many teams set a CPU request but no CPU limit.
+
+  - id: thread-count
+    type: single
+    difficulty: apply
+    source: context-switches
+    prompt: A CPU-heavy image-processing job runs on 8 cores. How many worker threads make sense?
+    choices:
+      - About 8, one per core
+      - About 800, to keep the CPU busy
+      - Exactly 1
+      - As many as there are images
+    answer: 0
+    explanation: |
+      More busy threads than cores just add context switches and cache misses. I/O-heavy work is
+      different.
+
+  - id: switch-cost
+    type: single
+    difficulty: apply
+    source: context-switches
+    prompt: What is often the bigger cost of a context switch?
+    choices:
+      - The new thread's data isn't in the CPU caches yet, so it runs slower for a while
+      - Saving and loading the registers
+      - Writing the old thread to disk
+      - Restarting the process
+    answer: 0
+    explanation: |
+      Switching between processes costs more than between threads, because the memory map changes.
+
+  - id: ipc-choice
+    type: single
+    difficulty: apply
+    source: inter-process-communication-ipc
+    prompt: Two processes on the same machine need a fast two-way channel, without network overhead. What fits?
+    choices:
+      - A Unix domain socket
+      - A TCP connection to another machine
+      - A signal
+      - A pipe, which is two-way by default
+    answer: 0
+    explanation: |
+      Pipes are one-way. Shared memory is faster still, but needs locks.
+
+  - id: sigterm-handling
+    type: single
+    difficulty: apply
+    source: signals-in-practice
+    prompt: Kubernetes sends `SIGTERM` before it kills a pod. What should the app do?
+    choices:
+      - Stop taking new work, finish in-flight requests and exit within the grace period
+      - Ignore it and keep running
+      - Exit immediately without finishing requests
+      - Restart itself
+    answer: 0
+    explanation: |
+      Ignoring `SIGTERM` means the app is killed mid-request during every deploy.
+
+  - id: open-files
+    type: single
+    difficulty: apply
+    source: file-descriptors-and-io
+    prompt: A service fails with "Too many open files" after running for a few days. What are the likely causes?
+    choices:
+      - Code that doesn't close files or sockets, or a file descriptor limit (`ulimit -n`) that's too low
+      - Not enough disk space
+      - Too much RAM
+      - A slow CPU
+    answer: 0
+    explanation: |
+      `lsof -p <pid>` shows what the process has open.
+
+  - id: tools
+    type: multi
+    difficulty: apply
+    source: tools-to-investigate
+    prompt: Which tool matches its question? Select all correct pairs.
+    choices:
+      - '`strace -p <pid>`: which system calls is it making?'
+      - '`lsof -p <pid>`: which files and sockets are open?'
+      - '`vmstat`: memory, swapping and context switch rates'
+      - '`iostat`: which threads hold locks?'
+    answer: [0, 1, 2]
+    explanation: |
+      `iostat` shows disk activity. For lock contention in Java, use a thread dump or async-profiler.
+
+  - id: fsync
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A program writes a record and tells the user "saved". A power cut a second later loses the record. Why?'
+    choices:
+      - The write went to the page cache in RAM; without `fsync`, it wasn't on disk yet
+      - The disk was full
+      - The file was opened read-only
+      - Power cuts always lose the last hour of writes
+    answer: 0
+    explanation: |
+      Databases call `fsync` on commit and batch commits because it's slow.
+
+  - id: thread-per-conn
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A server creates one platform thread per connection. At 20,000 connections, it uses gigabytes of memory and much CPU on switching. What is the fix?'
+    choices:
+      - A thread pool, an event loop, or virtual threads, so waiting connections don't each hold a kernel thread
+      - More RAM
+      - Real-time scheduling for each thread
+      - Smaller stack sizes only
+    answer: 0
+    explanation: |
+      Each platform thread reserves a stack and is scheduled by the kernel.
+
+  - id: interview-vm
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is virtual memory, and why does it exist?" Which answer is strongest?'
+    choices:
+      - Each process sees its own address space, mapped to RAM in pages; it isolates processes, gives memory only when used, shares libraries and maps files; the TLB keeps translation fast
+      - It is disk space used as extra RAM
+      - It is memory used by virtual machines
+      - It is the JVM heap
+    answer: 0
+    explanation: |
+      Swap is one use of virtual memory, not its definition.
+
+  - id: interview-throttle
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why can a container get throttled when the node has free CPU?" Which answer is strongest?'
+    choices:
+      - A CPU limit is a quota per period; if the threads use it early, they wait for the next period even with idle cores; it shows as latency spikes, so for latency-critical services I often set requests but no limit
+      - Because the node is lying about free CPU
+      - Because containers can only use one core
+      - Because of garbage collection
+    answer: 0
+    explanation: |
+      The strong answer explains the mechanism, the symptom and the practical choice.
+
+  - id: interview-fsync
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What does `fsync` do, and why does it matter?" Which answer is strongest?'
+    choices:
+      - A normal write goes to the page cache and returns early; `fsync` forces the file's data to disk so it survives a crash; databases call it on commit and group commits because it's slow
+      - It checks the file system for errors
+      - It synchronises two threads
+      - It copies a file to another server
+    answer: 0
+    explanation: |
+      The strong answer explains the gap it closes and its cost.

@@ -1,0 +1,385 @@
+topic: topic_kafka_messaging
+status: draft
+questions:
+  - id: read-does-not-delete
+    type: single
+    difficulty: recall
+    source: core-ideas
+    prompt: What happens to a Kafka message after a consumer reads it?
+    choices:
+      - Nothing; it stays until the topic's retention time or size removes it
+      - It is deleted at once
+      - It moves to a "read" topic
+      - It is deleted after every consumer group has read it
+    answer: 0
+    explanation: |
+      Kafka is a log, not a queue that empties. That's why new consumers can replay history and many
+      groups can read the same data.
+
+  - id: offset-meaning
+    type: single
+    difficulty: recall
+    source: core-ideas
+    prompt: What is an **offset** in Kafka?
+    choices:
+      - The position of a message inside one partition; it only grows
+      - The delay before a message is delivered
+      - The number of partitions in a topic
+      - A message's position across the whole topic
+    answer: 0
+    explanation: |
+      Offsets are per partition. A consumer commits an offset to record how far it has handled.
+
+  - id: kraft
+    type: single
+    difficulty: recall
+    source: kafka-4-and-kraft
+    prompt: In Kafka 4.0, what replaced ZooKeeper for managing the cluster?
+    choices:
+      - KRaft, Kafka's own Raft-based controller
+      - etcd
+      - Consul
+      - Nothing; Kafka 4.0 still needs ZooKeeper
+    answer: 0
+    explanation: |
+      ZooKeeper was removed completely in Kafka 4.0. An answer that sets up ZooKeeper for a new
+      cluster is out of date.
+
+  - id: isr-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: ISR stands for in-____ replicas, the copies that are up to date with the leader.
+    accept: ['sync']
+    explanation: |
+      With `acks=all`, the leader waits for the in-sync replicas before confirming a write. A new
+      leader is chosen from the ISR.
+
+  - id: compaction
+    type: single
+    difficulty: recall
+    source: retention-and-compaction
+    prompt: What does `cleanup.policy=compact` do to a topic?
+    choices:
+      - Keeps only the newest message for each key
+      - Compresses messages with gzip
+      - Deletes messages older than 7 days
+      - Merges small partitions into one
+    answer: 0
+    explanation: |
+      A compacted topic works like a table of the latest value per key, which is useful for state such
+      as each user's current address.
+
+  - id: acks-all
+    type: single
+    difficulty: recall
+    source: producers
+    prompt: What does `acks=all` mean for a producer?
+    code:
+      lang: java
+      text: |
+        props.put("acks", "all");
+        props.put("enable.idempotence", "true");
+    choices:
+      - The leader confirms the write only after all in-sync replicas have it
+      - The producer sends each message to every broker
+      - Every consumer must acknowledge the message
+      - The producer waits for the message to be consumed
+    answer: 0
+    explanation: |
+      Together with idempotence, which drops duplicates from retries, this is the safe default since
+      Kafka 3.0. Still set both clearly in config.
+
+  - id: lag-meaning
+    type: single
+    difficulty: recall
+    source: consumer-lag
+    prompt: What does growing **consumer lag** tell you?
+    choices:
+      - The consumer group is falling behind, because consumers are slower than producers
+      - The network between brokers is slow
+      - Producers are sending duplicates
+      - A partition has lost data
+    answer: 0
+    explanation: |
+      Lag is the distance from the newest message, per partition. It's the most important Kafka metric
+      to alert on, because users otherwise notice old data first.
+
+  - id: key-for-order
+    type: single
+    difficulty: apply
+    source: ordering
+    prompt: Events "created", "paid" and "shipped" for each order must be handled in order. Which message key fits?
+    choices:
+      - The order id, so all events of one order go to the same partition
+      - No key, so messages spread evenly
+      - The event type, like "paid"
+      - A random UUID per message
+    answer: 0
+    explanation: |
+      Kafka keeps order only inside a partition, and the same key always goes to the same partition.
+      Keying by event type would put all "paid" events together and mix up each order's sequence.
+
+  - id: send-with-key
+    type: single
+    difficulty: apply
+    source: partitions-and-keys
+    prompt: What does the second argument to `send` do here?
+    code:
+      lang: java
+      text: |
+        kafkaTemplate.send("orders", order.customerId(), event);
+    choices:
+      - It is the key; all events with the same customer id go to the same partition, in order
+      - It is the partition number
+      - It is the consumer group that should get the event
+      - It is a header used only for tracing
+    answer: 0
+    explanation: |
+      Kafka hashes the key to pick the partition. Every event for one customer is then read by one
+      consumer, in the order it was written.
+
+  - id: idle-consumers
+    type: single
+    difficulty: apply
+    source: consumer-groups
+    prompt: A topic has 6 partitions. A consumer group runs 10 consumers. What happens?
+    choices:
+      - 6 consumers get one partition each, and 4 sit idle
+      - Each consumer reads 0.6 partitions
+      - Kafka creates 4 more partitions automatically
+      - All 10 consumers read every partition
+    answer: 0
+    explanation: |
+      Each partition goes to exactly one consumer in a group, so the partition count is the limit on
+      parallelism.
+
+  - id: min-isr
+    type: single
+    difficulty: apply
+    source: replication
+    prompt: 'A topic has replication factor 3 and `min.insync.replicas=2`, and producers use `acks=all`. Two of the three replicas of a partition go down. What happens to writes to that partition?'
+    choices:
+      - They are rejected, because fewer than 2 in-sync replicas are available
+      - They succeed with one copy, and the others catch up later
+      - They go to another partition
+      - They succeed, but only for idempotent producers
+    answer: 0
+    explanation: |
+      The setting trades availability for safety: with one broker down, writes continue on two copies;
+      with two down, Kafka refuses writes rather than risk losing them.
+
+  - id: manual-ack
+    type: single
+    difficulty: apply
+    source: offsets-and-commits
+    prompt: Which delivery guarantee does this listener give, and what must the email code be?
+    code:
+      lang: java
+      text: |
+        @KafkaListener(topics = "orders", groupId = "email-service")
+        void onOrder(OrderEvent event, Acknowledgment ack) {
+            emailService.sendConfirmation(event);
+            ack.acknowledge();
+        }
+    choices:
+      - At-least-once; a crash before `acknowledge` means a redelivery, so sending must be idempotent
+      - Exactly-once, with no extra work
+      - At-most-once; messages can be lost
+      - No guarantee, because manual ack disables commits
+    answer: 0
+    explanation: |
+      Handling first and committing after never loses a message, but may repeat one. This also needs
+      `ack-mode=manual` in the Spring Kafka config.
+
+  - id: kafka-transactions
+    type: single
+    difficulty: apply
+    source: exactly-once-in-kafka
+    prompt: A service reads from `orders`, writes enriched events to `orders-enriched`, and must not create duplicates there. What gives exactly-once here?
+    choices:
+      - Kafka transactions that write the output and commit the input offset together, with consumers using `isolation.level=read_committed`
+      - Auto-commit with a short interval
+      - '`acks=1` on the producer'
+      - A bigger replication factor
+    answer: 0
+    explanation: |
+      Kafka to Kafka, transactions make read, write and commit one atomic step. Once a database or
+      API is involved, you need an idempotent consumer instead.
+
+  - id: dedupe-table
+    type: single
+    difficulty: apply
+    source: idempotent-consumers
+    prompt: A consumer updates a database for each payment event. How do you make it idempotent?
+    choices:
+      - Insert the event id into a table with a unique constraint, in the same transaction as the update, and skip the message when the insert fails
+      - Keep handled ids in a `HashSet` in memory
+      - Use `acks=all` on the producer
+      - Commit the offset before the update
+    answer: 0
+    explanation: |
+      The same transaction means the change and the "handled" record succeed or fail together. An
+      in-memory set is lost on restart and isn't shared across consumers.
+
+  - id: outbox-flow
+    type: order
+    difficulty: apply
+    source: reliable-publishing-the-outbox-pattern
+    prompt: Put the steps of the outbox pattern in order.
+    choices:
+      - Save the order row and an event row in the outbox table, in one database transaction
+      - Commit the transaction
+      - A relay such as Debezium reads the new outbox row
+      - The relay publishes the event to Kafka, retrying until it succeeds
+      - Consumers handle the event, skipping duplicates
+    explanation: |
+      The database transaction is the only atomic step, so the event is recorded there. Publishing is
+      then at-least-once, which is why consumers must handle duplicates.
+  - id: poison-message
+    type: single
+    difficulty: apply
+    source: failures-and-retries
+    prompt: One message with broken JSON fails every time, and its partition stops moving. What should be in place?
+    choices:
+      - A few retries, then move it to a dead-letter topic so the partition continues
+      - Retry it forever until someone fixes it
+      - Skip committing offsets for that partition
+      - Restart the consumer every minute
+    answer: 0
+    explanation: |
+      A poison message never succeeds. A DLT gets it out of the way and keeps it for a person or job
+      to inspect. Spring Kafka provides `DeadLetterPublishingRecoverer`.
+
+  - id: hot-partition
+    type: single
+    difficulty: apply
+    source: hot-partitions
+    prompt: One celebrity account produces 40% of all events, all keyed by its user id, and its partition is overloaded. What is a common fix, and its cost?
+    choices:
+      - Add a suffix to that key, like `userId-3`, to spread its events; the cost is losing order across those suffixed keys
+      - Add more consumers to the group
+      - Increase the replication factor
+      - Remove the key so Kafka uses round robin for everyone
+    answer: 0
+    explanation: |
+      One key always maps to one partition, which one consumer reads. Splitting the key spreads the
+      load, but events for that user can then be handled out of order.
+
+  - id: partition-count
+    type: single
+    difficulty: apply
+    source: how-many-partitions
+    prompt: At peak, you expect to need 24 consumers working in parallel on a topic. How many partitions should it have, and why decide now?
+    choices:
+      - At least 24, with some room; adding partitions later changes which partition each key goes to
+      - 1, because Kafka is fast enough
+      - Exactly 24, and add more freely later without effect
+      - 1,000, because more is always better
+    answer: 0
+    explanation: |
+      Partitions limit parallelism, but too many add broker overhead. Changing the count later breaks
+      per-key ordering for keys that move.
+
+  - id: kafka-fits
+    type: multi
+    difficulty: apply
+    source: kafka-rabbitmq-or-sqs
+    prompt: In which cases is Kafka a better fit than a simple queue like SQS? Select all that apply.
+    choices:
+      - Several teams need to read the same stream of events independently
+      - A new service must replay the last 7 days of events
+      - Very high volume, like millions of events per second
+      - A small job queue on AWS where each job is done once and nobody needs replay
+    answer: [0, 1, 2]
+    explanation: |
+      Kafka keeps a log that many groups can read and replay. For a simple work queue with per-message
+      acknowledgement, SQS or RabbitMQ is less to run.
+  - id: auto-commit
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A consumer uses the default `enable.auto.commit=true`, and each message takes 20 seconds to handle. After a crash, some messages were never handled. Why?'
+    choices:
+      - Auto-commit commits on a timer, so offsets were committed before the work finished; commit after handling instead
+      - Kafka deletes messages that take longer than 10 seconds
+      - The broker lost the messages during the crash
+      - Auto-commit only works with idempotent producers
+    answer: 0
+    explanation: |
+      The timer doesn't know whether your code has finished. On restart, the consumer continues after
+      the committed offset and skips the unfinished messages.
+
+  - id: order-across-partitions
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Order events are published with no key. Sometimes a consumer sees "shipped" before "paid" for the same order. What is the cause?
+    choices:
+      - Without a key, events of one order land in different partitions, and Kafka keeps order only inside a partition
+      - The producer is not idempotent
+      - The consumer group is too small
+      - The topic needs compaction
+    answer: 0
+    explanation: |
+      Different partitions are read independently and at different speeds. Keying by order id puts
+      each order's events in one partition, in order.
+
+  - id: db-then-publish
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'The code saves an order, commits, and then calls `kafkaTemplate.send(...)`. A few orders each week never trigger their emails. What is the most likely cause?'
+    choices:
+      - The service sometimes crashes or fails between the commit and the send, so the event is lost; use the outbox pattern
+      - Kafka drops a small share of messages by design
+      - The email consumer has too many partitions
+      - The order id is a bad key
+    answer: 0
+    explanation: |
+      Two separate systems can't be updated atomically by a plain sequence of calls. The outbox puts
+      the event in the same transaction as the order.
+
+  - id: interview-lag
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Consumer lag is growing. What do you check?" Which answer is strongest?'
+    choices:
+      - Whether input went up or processing slowed (often a slow database or API the consumer calls); if there's just more work, add consumers up to the partition count; if one partition holds most lag, look at a hot key
+      - Restart the brokers
+      - Increase the retention time so nothing is lost
+      - Add more partitions immediately, whatever the cause
+    answer: 0
+    explanation: |
+      The strong answer separates the possible causes and matches each to its fix, instead of jumping
+      to one action.
+
+  - id: interview-no-loss
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you avoid losing messages in Kafka?" Which answer is strongest?'
+    choices:
+      - Producer with `acks=all` and idempotence; topics with replication factor 3 and `min.insync.replicas=2`; consumers that commit after handling; and the outbox pattern for events that come from database changes
+      - Set a very long retention time
+      - Use one partition so nothing gets mixed up
+      - Turn on auto-commit with a short interval
+    answer: 0
+    explanation: |
+      The strong answer covers every place a message can be lost: the producer, the brokers, the
+      consumer, and the gap between the database and Kafka.
+
+  - id: interview-kafka-eos
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Does Kafka give exactly-once delivery?" Which answer is strongest?'
+    choices:
+      - Inside Kafka, yes, with transactions that read, write and commit offsets atomically; but a consumer that writes to a database or calls an API can still see a message twice, so I make it idempotent with a unique message-id record in the same transaction
+      - Yes, always, so consumers need no extra work
+      - No, Kafka only supports at-most-once
+      - Only if you use one partition
+    answer: 0
+    explanation: |
+      The strong answer is precise about where the guarantee holds and what you do where it doesn't.

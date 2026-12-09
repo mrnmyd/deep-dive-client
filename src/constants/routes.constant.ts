@@ -1,12 +1,16 @@
 export const ROUTES = {
   NOT_FOUND: '*',
   ROOT: '/',
-  READER: '/',
+  TODAY: '/',
+  READER: '/read',
   DASHBOARD: '/dashboard',
   SYLLABUS: '/syllabus',
   SYLLABUS_DETAIL: '/syllabus/:paperId',
   STUDY: '/study',
   PROBLEMS: '/problems',
   PROGRESS: '/progress',
+  PROFILE: '/profile',
   SETTINGS: '/settings',
+  QUIZ: '/quiz/:topicId',
+  REVIEW: '/review',
 }

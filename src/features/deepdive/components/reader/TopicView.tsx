@@ -1,22 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, BookmarkCheck, CheckCircle2, ChevronDown, X } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { syllabus } from '@/features/deepdive/data/syllabus'
 import { MarkdownContent } from '@/features/deepdive/components/markdown-content'
 import { StatusBadge } from '@/features/deepdive/components/ui-helpers'
-import { useDailyLog, useTopicProgress } from '@/features/deepdive/hooks/useDeepDive'
 import { allTopics, findNeighbourTopic } from '@/features/deepdive/utils/progress'
 import { paperColorTokens } from '@/features/deepdive/utils/paper-color'
-import { topicTone } from '@/features/deepdive/utils/status-styles'
 import { useTopicStudyGuide } from '@/features/deepdive/hooks/useTopicStudyGuide'
 import { getModuleSupplement, loadTopicStudyGuide } from '@/features/deepdive/utils/study-content'
 import { Spinner } from '@/components/ui/spinner'
-import { markTopicDone, markTopicReview } from '@/features/deepdive/utils/topic-actions'
+import { MasteryIcon } from '@/features/deepdive/components/game/MasteryIcon'
+import { TopicQuizActions } from '@/features/deepdive/components/reader/TopicQuizActions'
+import { GAME_CONFIG } from '@/features/deepdive/game/config'
+import { statusText } from '@/features/deepdive/game/describe'
+import { CATALOG } from '@/features/deepdive/game/catalog'
+import { isOffPath } from '@/features/deepdive/game/recommend'
+import { quizModeFor, topicStatus } from '@/features/deepdive/game/selectors'
+import { useToday } from '@/features/deepdive/hooks/useNow'
+import { hasBank } from '@/features/deepdive/quiz/banks'
+import { dispatchGame, useGame, useGameStore } from '@/features/deepdive/store/game.store'
+import { quizPath } from '@/features/deepdive/utils/links'
 import { RelatedProblems } from '@/features/deepdive/components/reader/RelatedProblems'
 import { cn } from '@/lib/utils'
 
-const DEEP_SCROLL_THRESHOLD = 0.9
-const SHALLOW_SCROLL_THRESHOLD = 0.05
+/** Scrolled this far, the topic counts as read to the end. */
+const READ_TO_END_SHARE = 0.9
+const READING_TICK_MS = 15_000
 
 export type TopicViewProps = {
   topicId: string | undefined
@@ -24,8 +34,6 @@ export type TopicViewProps = {
 }
 
 export function TopicView({ topicId, onNavigate }: TopicViewProps) {
-  const topicProgress = useTopicProgress()
-  const dailyLog = useDailyLog()
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const [showSuggestion, setShowSuggestion] = useState(false)
   const [suggestionDismissed, setSuggestionDismissed] = useState(false)
@@ -44,7 +52,11 @@ export function TopicView({ topicId, onNavigate }: TopicViewProps) {
     [paper, topic]
   )
 
-  const status = topic ? topicProgress.getTopicStatus(topic.id) : 'not_started'
+  const mastery = useGame((game) => (topic ? game.topics[topic.id] : undefined))
+  const offPath = useGame((game) => (topic ? isOffPath(game.topics, topic.id, CATALOG) : false))
+  const today = useToday()
+  const status = topicStatus(mastery, today, GAME_CONFIG)
+  const quizMode = quizModeFor(mastery, today)
   const tokens = paper ? paperColorTokens[paper.color] : null
   const guide = useTopicStudyGuide(topic?.id)
   const supplement = useMemo(() => (module ? getModuleSupplement(module.id) : null), [module])
@@ -56,53 +68,67 @@ export function TopicView({ topicId, onNavigate }: TopicViewProps) {
     scrollContainerRef.current?.scrollTo({ top: 0 })
   }, [topicId])
 
+  // A link to one section (`#slug`, e.g. from quiz results) scrolls there once the page is in.
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (guide.status !== 'ready' || !hash) return
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: 'start' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [guide.status, hash, topicId])
+
   // Fetch the next guide in the background once this one is showing.
   useEffect(() => {
     if (guide.status === 'ready' && next) void loadTopicStudyGuide(next.id).catch(() => {})
   }, [guide.status, next])
 
+  // Reading (Game_Design §3): past 25% of the page, or 3 minutes on it with the tab visible.
   useEffect(() => {
     const node = scrollContainerRef.current
     if (!node || !topic) return
-
-    let didShallow = false
+    const topicId = topic.id
+    const stored = () => useGameStore.getState().game.topics[topicId]
+    const markReading = () => {
+      if ((stored()?.state ?? 'new') === 'new') dispatchGame({ type: 'TOPIC_READING', topicId })
+    }
 
     const handleScroll = () => {
       const { scrollTop, scrollHeight, clientHeight } = node
       const total = scrollHeight - clientHeight
       if (total <= 0) return
       const ratio = scrollTop / total
-
-      if (!didShallow && ratio > SHALLOW_SCROLL_THRESHOLD) {
-        didShallow = true
-        if (topicProgress.getTopicStatus(topic.id) === 'not_started') {
-          topicProgress.updateTopic(topic.id, 'in_progress')
-        }
-      }
-
-      if (!suggestionDismissed && ratio >= DEEP_SCROLL_THRESHOLD) {
-        if (topicProgress.getTopicStatus(topic.id) !== 'done') {
-          setShowSuggestion(true)
-        }
+      if (ratio >= GAME_CONFIG.reading.scrollShare) markReading()
+      if (ratio >= READ_TO_END_SHARE) {
+        if (!stored()?.readToEnd) dispatchGame({ type: 'TOPIC_READ_TO_END', topicId })
+        setShowSuggestion(true)
       }
     }
 
+    let visibleMs = 0
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      visibleMs += READING_TICK_MS
+      if (visibleMs >= GAME_CONFIG.reading.minutes * 60_000) {
+        markReading()
+        window.clearInterval(timer)
+      }
+    }, READING_TICK_MS)
+
     node.addEventListener('scroll', handleScroll, { passive: true })
-    return () => node.removeEventListener('scroll', handleScroll)
-  }, [topic, topicProgress, suggestionDismissed])
+    return () => {
+      node.removeEventListener('scroll', handleScroll)
+      window.clearInterval(timer)
+    }
+  }, [topic])
 
   if (!topic || !paper || !module || !tokens) {
     return <EmptyState />
   }
 
-  const markDone = () => {
-    markTopicDone(topic.id, topicProgress, dailyLog)
-    setShowSuggestion(false)
-  }
-
-  const markReview = () => {
-    markTopicReview(topic.id, topicProgress)
-  }
+  const quizReady = hasBank(topic.id)
+  // At the end of the page, offer the quiz that counts: the clear quiz or a due review.
+  const suggestQuiz = showSuggestion && !suggestionDismissed && quizReady && quizMode !== 'practice'
 
   const dismissSuggestion = () => {
     setShowSuggestion(false)
@@ -135,13 +161,18 @@ export function TopicView({ topicId, onNavigate }: TopicViewProps) {
             </h1>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {topic.tier === 'optional' && <StatusBadge label="Optional" tone="purple" />}
+            {offPath && <StatusBadge label="Off path" tone="gray" />}
             <StatusBadge
               label={topic.priority}
               tone={
                 topic.priority === 'high' ? 'red' : topic.priority === 'medium' ? 'amber' : 'gray'
               }
             />
-            <StatusBadge label={status.replace('_', ' ')} tone={topicTone[status]} />
+            <span className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium">
+              <MasteryIcon status={status} className="[&_svg]:h-3.5 [&_svg]:w-3.5" />
+              <span aria-hidden>{statusText(status)}</span>
+            </span>
           </div>
         </header>
 
@@ -204,16 +235,7 @@ export function TopicView({ topicId, onNavigate }: TopicViewProps) {
         <RelatedProblems topicId={topic.id} variant="inline" />
 
         <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t pt-6">
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={markDone} variant={status === 'done' ? 'outline' : 'default'}>
-              <CheckCircle2 className="h-4 w-4" />
-              {status === 'done' ? 'Marked done' : 'Mark done'}
-            </Button>
-            <Button onClick={markReview} variant="outline">
-              <BookmarkCheck className="h-4 w-4" />
-              Mark for review
-            </Button>
-          </div>
+          <TopicQuizActions topicId={topic.id} status={status} today={today} />
           <div className="flex flex-wrap gap-2">
             <Button
               variant="ghost"
@@ -231,13 +253,16 @@ export function TopicView({ topicId, onNavigate }: TopicViewProps) {
         </footer>
       </article>
 
-      {showSuggestion && status !== 'done' && (
+      {suggestQuiz && (
         <div className="pointer-events-none sticky bottom-4 flex justify-center px-4">
           <div className="pointer-events-auto flex items-center gap-3 rounded-lg border bg-popover px-4 py-2 shadow-lg">
-            <span className="text-sm">Mark this topic done?</span>
-            <Button size="sm" onClick={markDone}>
-              <CheckCircle2 className="h-4 w-4" />
-              Mark done
+            <span className="text-sm">
+              {quizMode === 'review' ? 'Its review is due.' : 'Finished reading?'}
+            </span>
+            <Button size="sm" asChild>
+              <Link to={quizPath(topic.id, quizMode)}>
+                {quizMode === 'review' ? 'Take the review' : 'Take the clear quiz'}
+              </Link>
             </Button>
             <Button
               size="sm"

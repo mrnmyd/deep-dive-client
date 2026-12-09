@@ -1,0 +1,407 @@
+topic: topic_e2e_load
+status: draft
+questions:
+  - id: soak-test
+    type: single
+    difficulty: recall
+    source: five-kinds-of-load-test
+    prompt: Which kind of load test runs normal traffic for many hours?
+    choices:
+      - Soak
+      - Stress
+      - Spike
+      - Smoke
+    answer: 0
+    explanation: |
+      A soak test finds problems that grow slowly, like memory leaks, connection leaks or disks
+      filling with logs. A short test ends before they show.
+
+  - id: smoke-test
+    type: single
+    difficulty: recall
+    source: five-kinds-of-load-test
+    prompt: What question does a load **smoke** test answer?
+    choices:
+      - Do the script and the system work at all, with 1 to 5 users?
+      - Where is the breaking point?
+      - Can we survive a sudden burst of traffic?
+      - Do we meet our targets at normal peak?
+    answer: 0
+    explanation: |
+      Run a tiny smoke test first. It catches a broken script or environment in a minute, before you
+      spend an hour on a full load test.
+
+  - id: tail-latency-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: The latency of the slowest requests, like p99, is called ____ latency.
+    accept: ['tail']
+    explanation: |
+      The tail is the slow end of the distribution. Averages hide it, but those slow requests belong
+      to real users.
+
+  - id: gatling-jvm
+    type: single
+    difficulty: recall
+    source: tools
+    prompt: A JVM team wants code-based load tests written in Java or Kotlin, with good reports. Which tool fits?
+    choices:
+      - Gatling
+      - Locust
+      - JMeter
+      - Playwright
+    answer: 0
+    explanation: |
+      Gatling scripts are Java, Scala or Kotlin code. k6 uses JavaScript, Locust uses Python, and
+      JMeter is GUI and XML based. Playwright is for E2E browser tests.
+
+  - id: virtual-user
+    type: single
+    difficulty: recall
+    source: k6-example
+    prompt: What is a **virtual user** (VU) in k6?
+    choices:
+      - A simulated user that runs the test script in a loop
+      - One HTTP request
+      - A test account in the database
+      - A browser window opened by the test
+    answer: 0
+    explanation: |
+      With `vus: 100`, 100 copies of the script run at once, each in a loop, like 100 real users.
+
+  - id: shadow-traffic
+    type: single
+    difficulty: recall
+    source: testing-in-production-safely
+    prompt: What is **shadow traffic** (a dark launch)?
+    choices:
+      - Copying real production requests to a new version and ignoring its responses
+      - Sending 5% of real users to a new version
+      - Turning a feature on for a few users with a flag
+      - Replaying yesterday's traffic against staging
+    answer: 0
+    explanation: |
+      The new version sees real traffic, but users never get its answers, so there's no user impact.
+      Sending a real share of users to it is a canary release.
+
+  - id: auto-waiting
+    type: single
+    difficulty: recall
+    source: why-playwright-is-popular
+    prompt: What does Playwright's **auto-waiting** do?
+    choices:
+      - Waits for an element to be visible and ready before acting on it
+      - Waits a fixed second between every step
+      - Retries the whole test when it fails
+      - Waits for the server to finish all background jobs
+    answer: 0
+    explanation: |
+      Clicking before a button is ready is a classic cause of flaky UI tests. Auto-waiting removes
+      most `sleep` calls without slowing tests down.
+
+  - id: role-locator
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: Which locator is better for the Pay button, and why?
+    code:
+      lang: typescript
+      text: |
+        // A
+        await page.locator('div.checkout > div:nth-child(3) > button.btn-primary').click()
+
+        // B
+        await page.getByRole('button', { name: 'Pay' }).click()
+    choices:
+      - B, because it finds the button the way users and screen readers do, so layout and CSS changes don't break it
+      - A, because CSS selectors are faster
+      - A, because it is more precise
+      - They are equally good
+    answer: 0
+    explanation: |
+      Locator A breaks when someone adds a `div` or renames a class. B only breaks if the button stops
+      being a button called "Pay", which is a real change users would notice too.
+
+  - id: interview-e2e-count
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How many E2E tests should a project have?" Which answer is strongest?'
+    choices:
+      - Only enough for the critical flows like login, search and checkout; most checks belong in unit and integration tests; each E2E test sets up its own data through the API, and I use a tool that waits automatically
+      - As many as possible, because they test what users really do
+      - One per page of the app
+      - None; unit tests are enough
+    answer: 0
+    explanation: |
+      E2E tests are slow and fragile, so they cover the flows that matter most, usually tens of tests,
+      not hundreds. The strong answer also says how to keep them reliable.
+
+  - id: e2e-setup
+    type: single
+    difficulty: apply
+    source: how-many-e2e-tests-is-enough
+    prompt: Every checkout E2E test first logs in and adds a product through the UI, which takes 40 seconds. What is better?
+    choices:
+      - Create the data and session through the API or a saved login state, and use the UI only for the flow being tested
+      - Run all checkout tests in one long test, so login happens once
+      - Share one logged-in browser across all tests, in a fixed order
+      - Remove the login step and test without a user
+    answer: 0
+    explanation: |
+      Setup through the API is fast and stable, and each test stays independent. One long test or a
+      shared browser makes tests depend on each other.
+
+  - id: k6-thresholds
+    type: single
+    difficulty: apply
+    source: k6-example
+    prompt: When does this k6 run fail?
+    code:
+      lang: javascript
+      text: |
+        export const options = {
+          vus: 100,
+          duration: '5m',
+          thresholds: {
+            http_req_duration: ['p(95)<300'],
+            http_req_failed: ['rate<0.01'],
+          },
+        }
+    choices:
+      - When p95 latency is 300 ms or more, or 1% or more of requests fail
+      - When any single request takes more than 300 ms
+      - When the average latency is over 300 ms
+      - Never; thresholds only add numbers to the report
+    answer: 0
+    explanation: |
+      Thresholds turn the test into a pass/fail check, so CI can block a slow build. `p(95)<300`
+      allows a few slow requests, but not more than 5%.
+
+  - id: think-time
+    type: single
+    difficulty: apply
+    source: k6-example
+    prompt: 'Why does a k6 script usually end each loop with `sleep(1)`?'
+    choices:
+      - It adds think time, so each virtual user sends requests at a realistic pace
+      - k6 needs it to close the connection
+      - It makes the test take less CPU on the server
+      - It waits for the response, which would otherwise be skipped
+    answer: 0
+    explanation: |
+      Without think time, every VU fires requests as fast as it can, which is far more than 100 real
+      users would send. The results then don't match real traffic.
+
+  - id: spike-test
+    type: single
+    difficulty: apply
+    source: five-kinds-of-load-test
+    prompt: Marketing will send a push notification to 2 million users at 20:00. Which test checks that you survive?
+    choices:
+      - A spike test, jumping from low to very high traffic in a short time
+      - A soak test at normal load for 24 hours
+      - A smoke test with 5 users
+      - A unit test of the notification code
+    answer: 0
+    explanation: |
+      A sudden burst stresses things a slow ramp doesn't, like autoscaling speed, cold caches and
+      connection pools filling all at once.
+
+  - id: stress-failure
+    type: single
+    difficulty: apply
+    source: five-kinds-of-load-test
+    prompt: A stress test pushes the service past its breaking point. Which behaviour is best?
+    choices:
+      - It rejects the extra requests with `429` or `503` and keeps serving the rest
+      - It accepts every request and lets latency grow without limit
+      - It crashes and restarts, so the load drops
+      - It switches off logging to save CPU
+    answer: 0
+    explanation: |
+      A stress test shows how the system fails. Rejecting what it can't handle keeps it useful for
+      the requests it accepts; crashing helps no one.
+
+  - id: percentile-output
+    type: output
+    difficulty: apply
+    source: percentiles-not-averages
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        // 100 requests: 98 took 50 ms, 2 took 3000 ms
+        const latencies = [...Array(98).fill(50), 3000, 3000].sort((a, b) => a - b)
+
+        const avg = latencies.reduce((sum, ms) => sum + ms, 0) / latencies.length
+        const pct = (p) => latencies[Math.ceil((p / 100) * latencies.length) - 1]
+
+        console.log(`avg ${avg} ms, p95 ${pct(95)} ms, p99 ${pct(99)} ms`)
+    choices:
+      - avg 109 ms, p95 50 ms, p99 3000 ms
+      - avg 50 ms, p95 50 ms, p99 50 ms
+      - avg 109 ms, p95 3000 ms, p99 3000 ms
+      - avg 1525 ms, p95 50 ms, p99 3000 ms
+    answer: 0
+    explanation: |
+      The average looks fine and points nowhere, while p99 shows that some users wait 3 seconds.
+      That's why latency targets use p95 and p99.
+
+  - id: fanout-output
+    type: output
+    difficulty: apply
+    source: percentiles-not-averages
+    prompt: What does this print?
+    code:
+      lang: javascript
+      text: |
+        // A page makes 10 API calls. Each call has a 1% chance of being a p99-slow request.
+        const calls = 10
+        const chanceAllFast = 0.99 ** calls
+        console.log((1 - chanceAllFast).toFixed(3))
+    choices:
+      - '0.096'
+      - '0.010'
+      - '0.100'
+      - '0.904'
+    answer: 0
+    explanation: |
+      About 1 page load in 10 hits at least one slow call. When one page makes many calls, tail
+      latency affects far more users than "1%" suggests.
+
+  - id: saturation-bottleneck
+    type: single
+    difficulty: apply
+    source: what-to-watch
+    prompt: 'As load rises, throughput stops growing at about 800 RPS, while latency climbs fast and errors start. What does this mean?'
+    choices:
+      - Some resource is saturated; find it on the server side, like CPU, the DB pool or a thread pool
+      - The load tool has reached its maximum
+      - The network is always the limit at that rate
+      - The service is fine; only the error rate matters
+    answer: 0
+    explanation: |
+      Throughput grows until one resource is full. After that, requests queue and latency jumps. The
+      load tool only shows symptoms; server metrics show the bottleneck.
+
+  - id: environment-rules
+    type: multi
+    difficulty: apply
+    source: test-environment-rules
+    prompt: Which are good practices for a load test environment? Select all that apply.
+    choices:
+      - Use a production-like data size
+      - Run the load generator on a different machine from the app
+      - Use the payment provider's sandbox or a mock
+      - Send the load to the real payment provider, to be realistic
+      - Use a small database so tests start fast
+    answer: [0, 1, 2]
+    explanation: |
+      A query that is fast on 1,000 rows can be slow on 10 million. The load tool competes for CPU if
+      it shares the machine, and third-party APIs must never receive your load test.
+
+  - id: canary
+    type: single
+    difficulty: apply
+    source: testing-in-production-safely
+    prompt: You release a new version to 5% of real users and watch its error rate and latency before going further. What is this called?
+    choices:
+      - A canary release
+      - Shadow traffic
+      - A soak test
+      - Chaos testing
+    answer: 0
+    explanation: |
+      A canary limits the damage if the new version is bad: only a few users see it, and you roll
+      back as soon as the numbers look wrong.
+
+  - id: chaos-start
+    type: single
+    difficulty: apply
+    source: chaos-testing
+    prompt: Your team wants to start chaos testing. What is the best first step?
+    choices:
+      - A small experiment in staging, like killing one pod, with a fast way to stop it
+      - Turn off a whole production region during peak hours
+      - Inject random failures in every service at once
+      - Wait until the system never fails, then start
+    answer: 0
+    explanation: |
+      Chaos testing checks that timeouts, retries, circuit breakers and alerts really work. Start
+      small and contained, learn from it, and only then grow the experiments.
+
+  - id: average-hides
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: The dashboard shows an average latency of 120 ms, always green. Yet support gets complaints that checkout "sometimes hangs". What should you check first?
+    choices:
+      - The p95 and p99 latency of the checkout calls
+      - The average latency over a longer period
+      - The CPU of the load balancer
+      - The number of unit tests on checkout
+    answer: 0
+    explanation: |
+      An average can stay low while a small share of requests take seconds. The complaints describe
+      tail latency, so the percentiles will show it and the average never will.
+
+  - id: tiny-database
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A load test passed easily on staging, which has 5,000 orders. In production, with 20 million orders, the same endpoint is slow. What went wrong?'
+    choices:
+      - The test data was far too small, so slow queries and missing indexes never showed
+      - Production has more CPU, which makes it slower
+      - The load test used too many virtual users
+      - k6 measures latency differently from production monitoring
+    answer: 0
+    explanation: |
+      With 5,000 rows, a full table scan is instant. Results from a tiny database are far too
+      optimistic; use production-like data volumes.
+
+  - id: slow-leak
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A service passes a one-hour load test, but in production it crashes every two days. Heap usage keeps climbing between restarts. What was missing?
+    choices:
+      - A soak test, running normal load for many hours while watching heap and pool metrics
+      - A bigger spike test
+      - More E2E tests
+      - A stress test above peak traffic
+    answer: 0
+    explanation: |
+      A leak grows slowly, so a one-hour test ends long before it matters. A soak test shows the
+      trend: something that keeps growing at constant load is a leak.
+
+  - id: interview-latency-jump
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Your load test shows latency rising sharply at 500 RPS. How do you find the cause?" Which answer is strongest?'
+    choices:
+      - A sharp rise means something is saturated, so I watch server metrics during the test (CPU, GC pauses, thread and DB pool usage, slow queries), fix the bottleneck I find, and rerun to confirm
+      - Add more servers until latency is flat
+      - Lower the target to 400 RPS
+      - Rewrite the service in a faster language
+    answer: 0
+    explanation: |
+      The strong answer reads the symptom, measures where it comes from, changes one thing and
+      verifies. Often the culprit is the DB connection pool or a slow query.
+
+  - id: interview-load-vs-stress
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between a load test and a stress test?" Which answer is strongest?'
+    choices:
+      - A load test runs expected peak traffic and checks our latency and error targets; a stress test keeps increasing load until the system breaks, to find the limit and see how it fails, which should be by slowing down or rejecting requests, not crashing
+      - They are the same test with different names
+      - A stress test is a load test that runs for longer
+      - A load test uses k6 and a stress test uses JMeter
+    answer: 0
+    explanation: |
+      The strong answer gives each test's question and adds what a good failure looks like.

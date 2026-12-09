@@ -1,0 +1,419 @@
+topic: topic_queues
+status: draft
+questions:
+  - id: fifo
+    type: single
+    difficulty: recall
+    source: the-basics
+    prompt: You add A, B and C to a queue, then remove one item. What do you get?
+    choices:
+      - A
+      - C
+      - B
+      - All three
+    answer: 0
+    explanation: |
+      A queue is first in, first out. A stack would give C.
+
+  - id: offer-vs-add
+    type: single
+    difficulty: recall
+    source: the-basics
+    prompt: How do `offer`, `poll` and `peek` differ from `add`, `remove` and `element`?
+    choices:
+      - They return `false` or `null` on failure instead of throwing an exception
+      - They are faster
+      - They work only on deques
+      - They are thread-safe
+    answer: 0
+    explanation: |
+      Both sets do the same work. Choose based on whether failure is expected.
+
+  - id: java-pq-min
+    type: single
+    difficulty: recall
+    source: priority-queues
+    prompt: By default, what does Java's `PriorityQueue.poll()` return?
+    choices:
+      - The smallest item, because it's a min-heap
+      - The largest item
+      - The oldest item
+      - A random item
+    answer: 0
+    explanation: |
+      For a max-heap, pass `Comparator.reverseOrder()`.
+
+  - id: pq-costs
+    type: single
+    difficulty: recall
+    source: priority-queues
+    prompt: Which `PriorityQueue` operation is O(n)?
+    choices:
+      - '`remove(Object)`'
+      - '`offer`'
+      - '`poll`'
+      - '`peek`'
+    answer: 0
+    explanation: |
+      `offer` and `poll` are O(log n) and `peek` is O(1). Removing an arbitrary item needs a search.
+
+  - id: frontier-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: In a search, the nodes found but not visited yet are called the ____.
+    accept: ['frontier']
+    explanation: |
+      In BFS, the queue holds the frontier.
+
+  - id: ring-buffer
+    type: single
+    difficulty: recall
+    source: circular-buffers
+    prompt: What is a **circular buffer**?
+    choices:
+      - A fixed-size queue on an array whose head and tail indexes wrap around to the start
+      - A linked list whose last node points to the first
+      - A queue that sorts its items
+      - A cache that deletes the oldest key
+    answer: 0
+    explanation: |
+      Add and remove are O(1) with no allocation after creation. `ArrayDeque` uses the same idea but grows.
+
+  - id: backpressure
+    type: single
+    difficulty: recall
+    source: queues-in-backend-code
+    prompt: What does a **bounded** work queue give you?
+    choices:
+      - Backpressure; when consumers are slow, producers wait or are rejected instead of memory running out
+      - Faster processing
+      - Sorted tasks
+      - Automatic retries
+    answer: 0
+    explanation: |
+      An unbounded queue in a thread pool can grow until the service crashes.
+
+  - id: deque-output
+    type: output
+    difficulty: apply
+    source: the-basics
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+
+        public class DequeOps {
+            public static void main(String[] args) {
+                Deque<String> d = new ArrayDeque<>();
+                d.offerLast("a");
+                d.offerFirst("b");
+                d.offerLast("c");
+                System.out.println(d.pollFirst() + d.pollLast() + d.peekFirst());
+                Queue<Integer> q = new ArrayDeque<>();
+                System.out.println(q.poll());
+            }
+        }
+    choices:
+      - bca, then null
+      - abc, then null
+      - bca, then a `NoSuchElementException`
+      - bac, then null
+    answer: 0
+    explanation: |
+      The deque is `[b, a, c]`. `pollFirst` takes b, `pollLast` takes c, and a is left at the front.
+      `poll` on an empty queue returns null instead of throwing.
+
+  - id: bfs-mark
+    type: single
+    difficulty: apply
+    source: queues-drive-bfs
+    prompt: In BFS, when should you mark a node as seen?
+    code:
+      lang: java
+      text: |
+        for (int next : graph.getOrDefault(node, List.of())) {
+            if (!dist.containsKey(next)) {
+                dist.put(next, dist.get(node) + 1);
+                queue.offer(next);
+            }
+        }
+    choices:
+      - When you add it to the queue, as here
+      - When you poll it from the queue
+      - After the whole search ends
+      - Never; BFS doesn't need it
+    answer: 0
+    explanation: |
+      Marking on poll lets the same node be added many times before it's processed.
+
+  - id: level-order
+    type: single
+    difficulty: apply
+    source: bfs-variations
+    prompt: How do you process a tree one level at a time with BFS?
+    choices:
+      - Read `queue.size()` at the start of each round and process exactly that many nodes
+      - Use a stack instead of a queue
+      - Sort the queue after each level
+      - Use two priority queues
+    answer: 0
+    explanation: |
+      Nodes added during the round belong to the next level.
+
+  - id: multi-source
+    type: single
+    difficulty: apply
+    source: bfs-variations
+    prompt: '"Rotting Oranges": every rotten orange spreads to neighbours each minute. How should BFS start?'
+    choices:
+      - Put all rotten oranges in the queue at distance 0 before starting
+      - Run a separate BFS from each rotten orange
+      - Start from the fresh oranges
+      - Use DFS from the first rotten orange
+    answer: 0
+    explanation: |
+      Multi-source BFS spreads from every source at once, in one O(rows × cols) pass.
+
+  - id: zero-one-bfs
+    type: single
+    difficulty: apply
+    source: bfs-variations
+    prompt: Edges cost either 0 or 1. What is faster than Dijkstra for shortest paths?
+    choices:
+      - 0-1 BFS with a deque; 0-cost neighbours at the front, 1-cost at the back
+      - Plain BFS with a queue, ignoring costs
+      - DFS
+      - Sorting the edges
+    answer: 0
+    explanation: |
+      It runs in O(V + E), without the log factor of a priority queue.
+
+  - id: pq-output
+    type: output
+    difficulty: apply
+    source: priority-queues
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+
+        public class Pq {
+            public static void main(String[] args) {
+                PriorityQueue<Integer> pq = new PriorityQueue<>(List.of(5, 1, 4, 2, 3));
+                System.out.print(pq.peek() + " ");
+                StringBuilder polled = new StringBuilder();
+                while (!pq.isEmpty()) polled.append(pq.poll());
+                System.out.println(polled);
+                PriorityQueue<Integer> max = new PriorityQueue<>(Comparator.reverseOrder());
+                max.addAll(List.of(5, 1, 4));
+                System.out.println(max.poll());
+            }
+        }
+    choices:
+      - 1 12345, then 5
+      - 5 51423, then 5
+      - 1 15423, then 1
+      - 1 12345, then 1
+    answer: 0
+    explanation: |
+      Repeated `poll()` gives sorted order. With `reverseOrder()`, the largest comes first.
+
+  - id: pq-tiebreak
+    type: single
+    difficulty: apply
+    source: priority-queues
+    prompt: Tasks with the same priority must come out in the order they were added. How?
+    code:
+      lang: java
+      text: |
+        PriorityQueue<Task> queue = new PriorityQueue<>(
+            Comparator.comparing(Task::priority).thenComparing(Task::sequence));
+    choices:
+      - Give each task a sequence number when it's added, and compare it after priority, as here
+      - Java's `PriorityQueue` keeps insertion order for equal items by default
+      - Use `LinkedList` instead
+      - Sort the queue after each insert
+    answer: 0
+    explanation: |
+      A heap is not stable. With few priority levels, one FIFO queue per level also works.
+
+  - id: window-output
+    type: output
+    difficulty: apply
+    source: sliding-window-maximum
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+
+        public class Win {
+            static int[] maxSlidingWindow(int[] nums, int k) {
+                int[] result = new int[nums.length - k + 1];
+                Deque<Integer> dq = new ArrayDeque<>();
+                for (int i = 0; i < nums.length; i++) {
+                    if (!dq.isEmpty() && dq.peekFirst() <= i - k) dq.pollFirst();
+                    while (!dq.isEmpty() && nums[dq.peekLast()] <= nums[i]) dq.pollLast();
+                    dq.offerLast(i);
+                    if (i >= k - 1) result[i - k + 1] = nums[dq.peekFirst()];
+                }
+                return result;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(Arrays.toString(maxSlidingWindow(new int[] {4, 2, 12, 3, 1, 5}, 2)));
+            }
+        }
+    choices:
+      - '[4, 12, 12, 3, 5]'
+      - '[4, 12, 12, 12, 12]'
+      - '[12, 12, 12, 3, 5]'
+      - '[4, 2, 12, 3, 5]'
+    answer: 0
+    explanation: |
+      Each window of 2: [4, 2], [2, 12], [12, 3], [3, 1], [1, 5]. The front index is dropped once it
+      leaves the window.
+
+  - id: window-why-pop
+    type: single
+    difficulty: apply
+    source: sliding-window-maximum
+    prompt: In the monotonic deque, why remove smaller values from the back when a new value arrives?
+    choices:
+      - A smaller, older value can never be the window maximum again while the newer, larger value is in the window
+      - To keep the deque short for memory only
+      - Because the deque must be sorted ascending
+      - To remove items that left the window
+    answer: 0
+    explanation: |
+      Items that left the window are removed from the front, a different check.
+
+  - id: blocking-queue
+    type: single
+    difficulty: apply
+    source: queues-in-backend-code
+    prompt: Several producer threads hand work to consumer threads, and memory must stay bounded. Which class fits?
+    choices:
+      - '`ArrayBlockingQueue` with a fixed capacity'
+      - '`ArrayDeque`'
+      - '`PriorityQueue`'
+      - '`ConcurrentLinkedQueue` with no limit'
+    answer: 0
+    explanation: |
+      `ArrayDeque` isn't thread-safe. `ConcurrentLinkedQueue` is thread-safe but unbounded.
+
+  - id: queue-uses
+    type: multi
+    difficulty: apply
+    source: priority-queues
+    prompt: Which problems are a natural fit for a priority queue? Select all that apply.
+    choices:
+      - Top k largest items in a stream
+      - Merging k sorted lists
+      - Dijkstra's shortest path
+      - Level-order traversal of a tree
+    answer: [0, 1, 2]
+    explanation: |
+      Level-order traversal uses a plain FIFO queue.
+
+  - id: pq-iterate
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A test prints a `PriorityQueue` with a for-each loop and expects sorted output, but gets `[1, 2, 4, 5, 3]`. Why?
+    choices:
+      - Iteration follows the heap's internal array, which is only partly ordered; only repeated `poll()` gives sorted order
+      - The comparator is wrong
+      - The queue is corrupted
+      - '`PriorityQueue` sorts only on `toString()`'
+    answer: 0
+    explanation: |
+      A heap only guarantees that the top is the smallest.
+
+  - id: pq-mutate
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Code changes a task''s `priority` field while the task is inside a `PriorityQueue`. Later, tasks come out in the wrong order. Why?'
+    choices:
+      - The heap only reorders on insert and remove, so changing an item inside silently breaks the order; remove it, change it, and add it again
+      - '`PriorityQueue` caches priorities forever'
+      - The comparator is called only once
+      - Java doesn't allow mutable items
+    answer: 0
+    explanation: |
+      Dijkstra implementations usually add a new entry and skip stale ones on poll, called lazy
+      deletion.
+
+  - id: unbounded-pool
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A thread pool uses an unbounded `LinkedBlockingQueue`. During a slow downstream outage, the service runs out of memory. What should change?'
+    choices:
+      - Use a bounded queue and a deliberate rejection policy, like caller-runs, and alert on queue size
+      - Add more memory
+      - Use more threads with the same unbounded queue
+      - Restart the service every hour
+    answer: 0
+    explanation: |
+      Unbounded queues hide overload until it's fatal. Backpressure surfaces it early.
+
+  - id: interview-window
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How does sliding window maximum work in O(n)?" Which answer is strongest?'
+    choices:
+      - A deque of indexes with decreasing values; drop the front if it left the window, drop smaller values from the back, then the front is the maximum; each index is added and removed at most once
+      - Sort each window and take the last element
+      - Use a max-heap of all values
+      - Scan each window, which is O(n) because k is small
+    answer: 0
+    explanation: |
+      A heap works in O(n log n). The deque is the O(n) answer.
+
+  - id: interview-bfs
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why does BFS find the shortest path in an unweighted graph?" Which answer is strongest?'
+    choices:
+      - The queue processes nodes in order of distance, all distance-1 nodes before any distance-2 node, so the first time BFS reaches a node it used the fewest edges; with weights I'd use Dijkstra
+      - Because it visits nodes randomly
+      - Because it uses recursion
+      - It doesn't; DFS is needed for shortest paths
+    answer: 0
+    explanation: |
+      The strong answer explains why, and when it no longer holds.
+
+  - id: interview-dijkstra
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"Why does Dijkstra''s algorithm use a priority queue?" Which answer is strongest?'
+    choices:
+      - Each step needs the unvisited node with the smallest known distance; a priority queue gives it in O(log n) instead of a scan; with lazy deletion I skip stale entries; total O((V + E) log V)
+      - To sort the edges once
+      - Because Dijkstra needs FIFO order
+      - To store the final path
+    answer: 0
+    explanation: |
+      The strong answer names what's being picked, the cost and the common implementation detail.
+
+  - id: linkedlist-queue
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Why prefer `ArrayDeque` over `LinkedList` as a queue?
+    choices:
+      - '`ArrayDeque` doesn''t create a node object per item, so it''s faster and uses less memory'
+      - '`LinkedList` isn''t a queue'
+      - '`ArrayDeque` is thread-safe'
+      - '`LinkedList` can''t remove from the front'
+    answer: 0
+    explanation: |
+      Both implement `Deque`. Neither is thread-safe.

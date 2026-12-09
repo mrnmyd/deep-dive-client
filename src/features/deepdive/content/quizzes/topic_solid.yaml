@@ -1,0 +1,444 @@
+topic: topic_solid
+status: draft
+questions:
+  - id: letters-order
+    type: order
+    difficulty: recall
+    source: the-five-principles
+    prompt: Put the SOLID principles in the order of their letters.
+    choices:
+      - Single Responsibility
+      - Open/Closed
+      - Liskov Substitution
+      - Interface Segregation
+      - Dependency Inversion
+    explanation: |
+      S, O, L, I, D. Knowing the names is the easy part; interviewers care about examples.
+
+  - id: reason-to-change
+    type: single
+    difficulty: recall
+    source: s-single-responsibility
+    prompt: In the Single Responsibility Principle, what is a "reason to change"?
+    choices:
+      - A concern or group of people, like billing rules or the database
+      - Each public method of the class
+      - Each bug fixed in the class
+      - Each field of the class
+    answer: 0
+    explanation: |
+      It is not about the number of methods. A class with ten methods can still have one reason to
+      change if they all serve the same concern.
+
+  - id: open-closed-meaning
+    type: single
+    difficulty: recall
+    source: o-openclosed
+    prompt: What does "open for extension, closed for modification" mean in practice?
+    choices:
+      - A new case is added as new code, without editing code that already works
+      - Classes must be marked `final`
+      - Source code is open to every team, but only one team may edit it
+      - Every method must be `public`
+    answer: 0
+    explanation: |
+      For example, a new payment method is a new class that implements `PaymentMethod`, and
+      `PaymentService` stays untouched.
+
+  - id: coupling-cohesion
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: Which combination do good designs aim for?
+    choices:
+      - Low coupling and high cohesion
+      - High coupling and high cohesion
+      - Low coupling and low cohesion
+      - High coupling and low cohesion
+    answer: 0
+    explanation: |
+      Coupling is how much parts depend on each other, and should be low. Cohesion is how well the code
+      inside one part belongs together, and should be high.
+
+  - id: di-vs-di
+    type: single
+    difficulty: recall
+    source: d-dependency-inversion
+    prompt: How does dependency **inversion** differ from dependency **injection**?
+    choices:
+      - Inversion is the principle of depending on abstractions; injection is a technique for passing dependencies in from outside
+      - They are two names for the same thing
+      - Injection is the principle; inversion is a Spring feature
+      - Inversion only applies to databases
+    answer: 0
+    explanation: |
+      Injection, usually through the constructor, is one way to achieve inversion. Inversion of control
+      is a third idea: a framework like Spring creates and wires the objects.
+
+  - id: yagni-fill
+    type: fill
+    difficulty: recall
+    source: when-solid-goes-too-far
+    prompt: The rule "you aren't gonna need it", which warns against building for changes that may never come, is known by the acronym ____.
+    accept: ['YAGNI']
+    explanation: |
+      YAGNI balances SOLID: apply the principles where change is likely and costly, not everywhere.
+
+  - id: sealed-meaning
+    type: single
+    difficulty: recall
+    source: sealed-types-and-switch
+    prompt: What does a **sealed interface** in Java do?
+    choices:
+      - It lists all of its allowed subtypes, so the compiler knows every case
+      - It stops the interface from having default methods
+      - It makes every implementation immutable
+      - It hides the interface from other packages
+    answer: 0
+    explanation: |
+      Because the set of cases is closed, a `switch` over a sealed type can be checked for
+      completeness by the compiler.
+
+  - id: srp-spot
+    type: single
+    difficulty: apply
+    source: s-single-responsibility
+    prompt: How many reasons to change does this class have, and what is the usual fix?
+    code:
+      lang: java
+      text: |
+        class OrderService {
+            Order create(OrderRequest request) { ... }
+            void save(Order order) { ... }
+            void sendConfirmation(Order order) { ... }
+            String formatInvoice(Order order) { ... }
+        }
+    choices:
+      - Four (business rules, database, email, invoice layout); split it into a service, a repository, a notifier and a formatter
+      - One, because all methods use `Order`
+      - Two, because two methods return values
+      - None, because the class is small
+    answer: 0
+    explanation: |
+      Working on the same entity doesn't make it one concern. A test: changing the invoice layout
+      shouldn't make you read database code.
+
+  - id: payment-strategy
+    type: single
+    difficulty: apply
+    source: o-openclosed
+    prompt: '`PaymentService` takes a `List<PaymentMethod>` from Spring and picks one by type. The team adds PayPal. What changes?'
+    code:
+      lang: java
+      text: |
+        PaymentService(List<PaymentMethod> all) {
+            this.methods = all.stream().collect(toMap(PaymentMethod::type, m -> m));
+        }
+    choices:
+      - Add a `PayPalPayment` bean that implements `PaymentMethod`; `PaymentService` doesn't change
+      - Add a new `if` branch in `PaymentService.pay`
+      - Add a new constructor parameter to `PaymentService`
+      - Edit every existing payment class
+    answer: 0
+    explanation: |
+      Spring finds every `PaymentMethod` bean and passes them into the list, so a new case is only
+      new code. That is Open/Closed in a Spring app.
+
+  - id: sealed-vs-strategy
+    type: single
+    difficulty: apply
+    source: sealed-types-and-switch
+    prompt: 'Your domain has exactly three shipment states that rarely change, and many operations (pricing, labels, tracking) work on them. Which design fits better?'
+    choices:
+      - A sealed interface with a `switch` in each operation, so the compiler shows every place to update if a state is added
+      - A strategy interface with one class per state, with all operations as methods on it
+      - A `String` field compared with `equals` everywhere
+      - Deep inheritance with one abstract class per operation
+    answer: 0
+    explanation: |
+      Sealed types suit a small, fixed set of cases with many operations. Strategies suit cases that are
+      added often, perhaps by other teams.
+
+  - id: sealed-new-case
+    type: single
+    difficulty: apply
+    source: sealed-types-and-switch
+    prompt: A new record `Triangle` is added to `permits` of this sealed interface. What happens to `area`?
+    code:
+      lang: java
+      text: |
+        sealed interface Shape permits Circle, Box {}
+        record Circle(double r) implements Shape {}
+        record Box(double w, double h) implements Shape {}
+
+        static double area(Shape s) {
+            return switch (s) {
+                case Circle c -> Math.PI * c.r() * c.r();
+                case Box b -> b.w() * b.h();
+            };
+        }
+    choices:
+      - It no longer compiles until a `Triangle` case is added
+      - It compiles and returns 0 for a triangle
+      - It compiles and throws at runtime for a triangle
+      - It compiles, and the `Box` case handles triangles
+    answer: 0
+    explanation: |
+      A `switch` over a sealed type with no `default` must cover every permitted subtype. That compiler
+      check is why such a `switch` doesn't break Open/Closed in practice.
+
+  - id: square-output
+    type: output
+    difficulty: apply
+    source: l-liskov-substitution
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        public class Shapes {
+            static class Rectangle {
+                protected int width, height;
+                void setWidth(int w) { width = w; }
+                void setHeight(int h) { height = h; }
+                int area() { return width * height; }
+            }
+
+            static class Square extends Rectangle {
+                @Override void setWidth(int w) { width = w; height = w; }
+                @Override void setHeight(int h) { width = h; height = h; }
+            }
+
+            static int resize(Rectangle r) {
+                r.setWidth(5);
+                r.setHeight(10);
+                return r.area();
+            }
+
+            public static void main(String[] args) {
+                System.out.println(resize(new Rectangle()) + " " + resize(new Square()));
+            }
+        }
+    choices:
+      - 50 100
+      - 50 50
+      - 100 100
+      - 50 25
+    answer: 0
+    explanation: |
+      `setHeight(10)` on a `Square` also sets the width to 10. Code written for `Rectangle` expects 50,
+      so `Square` breaks the parent's contract: a Liskov violation.
+
+  - id: liskov-signs
+    type: multi
+    difficulty: apply
+    source: l-liskov-substitution
+    prompt: Which are warning signs of a Liskov Substitution problem? Select all that apply.
+    choices:
+      - A subclass throws `UnsupportedOperationException` for a parent method
+      - Callers check `instanceof` before calling a method
+      - A subclass returns `null` where the parent never does
+      - A subclass adds a new method the parent doesn't have
+    answer: [0, 1, 2]
+    explanation: |
+      Adding methods is fine; the subtype still keeps every promise of the parent. Throwing, accepting
+      less, returning less, or needing `instanceof` checks all break it.
+
+  - id: list-of-add
+    type: output
+    difficulty: apply
+    source: l-liskov-substitution
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+
+        public class Fixed {
+            public static void main(String[] args) {
+                List<String> names = List.of("Ana", "Bo");
+                try {
+                    names.add("Cy");
+                    System.out.println(names.size());
+                } catch (UnsupportedOperationException e) {
+                    System.out.println("UnsupportedOperationException");
+                }
+            }
+        }
+    choices:
+      - UnsupportedOperationException
+      - '3'
+      - '2'
+      - NullPointerException
+    answer: 0
+    explanation: |
+      `List.of` returns an unmodifiable list. The `List` interface allows this, but it surprises many
+      callers, which is the kind of surprise Liskov warns about.
+
+  - id: robot-worker
+    type: single
+    difficulty: apply
+    source: i-interface-segregation
+    prompt: A `Robot` must implement `Worker`, which has `work()`, `eat()` and `sleep()`. It leaves `eat` and `sleep` empty. What is the better design?
+    choices:
+      - Split into small role interfaces such as `Workable` and `Eatable`, and let `Robot` implement only `Workable`
+      - Make `eat` and `sleep` throw `UnsupportedOperationException`
+      - Add a `isRobot()` method to `Worker`
+      - Make `Worker` an abstract class
+    answer: 0
+    explanation: |
+      Classes shouldn't depend on methods they don't use. Small interfaces are also easier to fake in
+      tests.
+
+  - id: in-memory-repo
+    type: single
+    difficulty: apply
+    source: d-dependency-inversion
+    prompt: '`OrderService` takes an `OrderRepository` interface in its constructor. What is the main benefit in tests?'
+    code:
+      lang: java
+      text: |
+        class OrderService {
+            private final OrderRepository repository;
+
+            OrderService(OrderRepository repository) { this.repository = repository; }
+        }
+    choices:
+      - Tests can pass an `InMemoryOrderRepository` and run without a database
+      - The service runs faster in production
+      - Spring no longer needs to create the service
+      - The repository can never throw exceptions
+    answer: 0
+    explanation: |
+      Business code depends on the abstraction, so the real JDBC class and a fake are interchangeable.
+      You can also swap the database class without touching business code.
+
+  - id: inheritance-for-reuse
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: '`AuditLogger extends ArrayList<String>` so it can reuse `add` and `size`. What is the better choice?'
+    choices:
+      - Composition; hold a private `List<String>` and expose only the logging methods
+      - Keep the inheritance, because it saves code
+      - Extend `LinkedList` instead
+      - Make `AuditLogger` an interface
+    answer: 0
+    explanation: |
+      Inheritance should model a real "is-a" relation that keeps the parent's contract. An audit logger
+      isn't a list, and now callers can `remove` or `clear` entries.
+
+  - id: interface-one-impl
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: '`ReportService` has an interface `IReportService` with exactly one implementation, and tests use the real class. What would you suggest?'
+    choices:
+      - Drop the interface for now; extract one later if a second implementation or a test fake is needed
+      - Add a second dummy implementation so the interface is justified
+      - Keep it, because every class should have an interface
+      - Replace it with an abstract class
+    answer: 0
+    explanation: |
+      An interface with one implementation and no test need is an extra layer with no benefit. IDEs
+      can extract an interface in seconds when one is really needed.
+
+  - id: simple-if
+    type: single
+    difficulty: apply
+    source: when-solid-goes-too-far
+    prompt: A method has `if (user.isAdmin()) ... else ...`, and there will only ever be these two cases. A teammate proposes a strategy pattern with a factory. Your view?
+    choices:
+      - Keep the `if`; two stable cases don't need a pattern
+      - Use the strategy pattern, because it follows Open/Closed
+      - Use a sealed interface with two records
+      - Move each branch into its own microservice
+    answer: 0
+    explanation: |
+      Patterns cost files and indirection. They pay off where change is likely, which isn't the case
+      here.
+
+  - id: reciting
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A candidate gives a perfect definition of each SOLID letter but no examples. Why might the interviewer still score them low?
+    choices:
+      - Interviewers want real cases from the candidate's code, which show they can apply the ideas and know their limits
+      - The definitions are usually wrong in textbooks
+      - SOLID is no longer used in industry
+      - Interviewers only ask about design patterns
+    answer: 0
+    explanation: |
+      A short story ("we split a `UserService` that caused merge conflicts") shows judgement. A list of
+      definitions only shows memory.
+
+  - id: too-many-classes
+    type: single
+    difficulty: analyse
+    source: when-solid-goes-too-far
+    prompt: 'After a "SOLID refactor", reading one feature means opening twelve files: interfaces with one implementation, one-method classes, and factories. What went wrong?'
+    choices:
+      - The principles were applied everywhere instead of where change is likely; SOLID is a guide to reduce the cost of change, not a set of strict rules
+      - Not enough interfaces were added
+      - The team should have used inheritance instead
+      - The files should be merged into one big class
+    answer: 0
+    explanation: |
+      Too many layers also make code hard to change. The goal is cheaper change, so add structure where
+      it pays.
+
+  - id: interview-srp
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Give an example of a Single Responsibility problem you fixed." Which answer is strongest?'
+    choices:
+      - Our `UserService` handled login, profile data, signup emails and REST mapping, so almost every feature touched it and we had merge conflicts; we split it into an auth service, a repository, a notifier and the controller, and changes became smaller and easier to test
+      - Single Responsibility means a class should do one thing
+      - I always keep classes under 100 lines
+      - I make sure every class has only one method
+    answer: 0
+    explanation: |
+      The strong answer has a real problem, the cost it caused, the change, and the result.
+
+  - id: interview-liskov
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the Liskov Substitution Principle?" Which answer is strongest?'
+    choices:
+      - A subtype must work anywhere its parent works, without surprises; for example, `Square` extending `Rectangle` breaks code that sets width and height separately; a warning sign is a subclass throwing `UnsupportedOperationException`, and the usual fix is composition
+      - Subclasses should have the same name prefix as their parent
+      - A child class can override any method in any way
+      - It means you should never use inheritance
+    answer: 0
+    explanation: |
+      The strong answer gives the definition, an example, a warning sign and the fix.
+
+  - id: interview-every-interface
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Should every class have an interface?" Which answer is strongest?'
+    choices:
+      - No; I add one when there is a second implementation, a test fake or a module boundary; otherwise a concrete class is clearer, and I can extract an interface later
+      - Yes, because Dependency Inversion requires it
+      - Yes, because Spring can't inject concrete classes
+      - No, interfaces are outdated since Java 8
+    answer: 0
+    explanation: |
+      Spring injects concrete classes fine. The strong answer states when an interface earns its place.
+
+  - id: interview-ocp-spring
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you apply Open/Closed in a Spring app?" Which answer is strongest?'
+    choices:
+      - Define an interface like `PaymentMethod`, make each method its own bean, and let the service get a map of all beans and pick by type; for a small fixed set, use a sealed interface with a `switch`
+      - Mark all classes `final` so nobody can modify them
+      - Use `@Primary` on one bean
+      - Put all cases in one large `switch` on strings
+    answer: 0
+    explanation: |
+      The strong answer shows the Spring mechanism and also knows the alternative for fixed sets.

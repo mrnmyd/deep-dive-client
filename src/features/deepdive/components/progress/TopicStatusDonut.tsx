@@ -1,29 +1,32 @@
 import { useMemo } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import type { TopicProgressMap, TopicStatus } from '@/features/deepdive/types/deepdive.types'
-import { allTopics, getOverallTopicStats } from '@/features/deepdive/utils/progress'
+import { CATALOG } from '@/features/deepdive/game/catalog'
+import { STATE_LABELS } from '@/features/deepdive/game/describe'
+import type { GameState, MasteryState } from '@/features/deepdive/game/types'
 
-const COLORS: Record<TopicStatus, string> = {
-  not_started: '#9CA3AF',
-  in_progress: '#F59E0B',
-  done: '#10B981',
-  needs_review: '#EF4444',
+const COLORS: Record<MasteryState, string> = {
+  new: '#9CA3AF',
+  reading: '#0EA5E9',
+  cleared: '#10B981',
+  mastered: '#F59E0B',
 }
 
-const LABELS: Record<TopicStatus, string> = {
-  not_started: 'Not started',
-  in_progress: 'In progress',
-  done: 'Done',
-  needs_review: 'Needs review',
-}
+const LABELS = STATE_LABELS
 
-export function TopicStatusDonut({ progress }: { progress: TopicProgressMap }) {
-  const stats = useMemo(() => getOverallTopicStats(progress), [progress])
-  const total = allTopics.length
-  const done = stats.done
+/** Topics by state (Game_Design §3). */
+export function TopicStatusDonut({ topics }: { topics: GameState['topics'] }) {
+  const stats = useMemo(() => {
+    const counts: Record<MasteryState, number> = { new: 0, reading: 0, cleared: 0, mastered: 0 }
+    CATALOG.order.forEach((id) => {
+      counts[topics[id]?.state ?? 'new'] += 1
+    })
+    return counts
+  }, [topics])
+  const total = CATALOG.order.length
+  const done = stats.cleared + stats.mastered
 
-  const data = (Object.entries(stats) as Array<[TopicStatus, number]>)
+  const data = (Object.entries(stats) as Array<[MasteryState, number]>)
     .filter(([, count]) => count > 0)
     .map(([status, count]) => ({ status, count, color: COLORS[status], label: LABELS[status] }))
 
@@ -33,7 +36,7 @@ export function TopicStatusDonut({ progress }: { progress: TopicProgressMap }) {
         <CardTitle>Topic status</CardTitle>
       </CardHeader>
       <CardContent>
-        {data.length === 0 ? (
+        {done + stats.reading === 0 ? (
           <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
             No topic activity yet.
           </p>
@@ -70,7 +73,7 @@ export function TopicStatusDonut({ progress }: { progress: TopicProgressMap }) {
                   {done}/{total}
                 </span>
                 <span className="text-[0.65rem] uppercase tracking-wide text-muted-foreground">
-                  done
+                  cleared
                 </span>
               </div>
             </div>

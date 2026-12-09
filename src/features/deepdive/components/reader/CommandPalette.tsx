@@ -5,7 +5,7 @@ import {
   BarChart3,
   BookOpen,
   Download,
-  LayoutDashboard,
+  House,
   ListChecks,
   Moon,
   RefreshCcw,
@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { ROUTES } from '@/constants/routes.constant'
+import { readerPath } from '@/features/deepdive/utils/links'
 import { paperColorTokens } from '@/features/deepdive/utils/paper-color'
 import { searchTopics, type SearchRecord } from '@/features/deepdive/utils/search'
 import { useSettings } from '@/features/deepdive/hooks/useDeepDive'
@@ -133,12 +134,12 @@ export function CommandPalette() {
       },
     },
     {
-      id: 'nav-dashboard',
-      label: 'Open Dashboard',
-      icon: <LayoutDashboard className="h-4 w-4" />,
+      id: 'nav-today',
+      label: 'Open Today',
+      icon: <House className="h-4 w-4" />,
       group: 'Navigate',
       run: () => {
-        navigate(ROUTES.DASHBOARD)
+        navigate(ROUTES.TODAY)
         close()
       },
     },
@@ -153,12 +154,12 @@ export function CommandPalette() {
       },
     },
     {
-      id: 'nav-progress',
-      label: 'Open Progress',
+      id: 'nav-profile',
+      label: 'Open Profile',
       icon: <BarChart3 className="h-4 w-4" />,
       group: 'Navigate',
       run: () => {
-        navigate(ROUTES.PROGRESS)
+        navigate(ROUTES.PROFILE)
         close()
       },
     },
@@ -256,7 +257,7 @@ export function CommandPalette() {
       ),
       group: 'Topics',
       run: () => {
-        navigate(`${ROUTES.READER}?topic=${record.topicId}`)
+        navigate(readerPath(record.topicId))
         updateSetting('lastReadTopicId', record.topicId)
         togglePalette(false)
       },

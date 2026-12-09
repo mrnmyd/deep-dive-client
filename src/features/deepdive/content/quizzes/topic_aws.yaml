@@ -1,0 +1,366 @@
+topic: topic_aws
+status: draft
+questions:
+  - id: az-meaning
+    type: single
+    difficulty: recall
+    source: a-typical-setup
+    prompt: What is an **availability zone**?
+    choices:
+      - A separate data centre, or group of them, inside one region
+      - A country where AWS operates
+      - A billing account
+      - A subnet that is public
+    answer: 0
+    explanation: |
+      Production should run in at least two AZs, so one data centre problem doesn't take the service
+      down.
+
+  - id: graviton
+    type: single
+    difficulty: recall
+    source: ec2
+    prompt: What does the `g` in an instance type like `m7g` mean?
+    choices:
+      - An AWS Graviton (ARM) processor, usually cheaper for the same performance
+      - A GPU
+      - A general-purpose family
+      - A guaranteed instance that is never stopped
+    answer: 0
+    explanation: |
+      Java runs well on Graviton. GPU instances are the `g` and `p` families, like `g5`.
+
+  - id: s3-consistency
+    type: single
+    difficulty: recall
+    source: s3
+    prompt: What consistency does S3 give for reads after a write today?
+    choices:
+      - Strong read-after-write consistency, since December 2020
+      - Eventual consistency for all reads
+      - Strong consistency only in us-east-1
+      - No guarantees
+    answer: 0
+    explanation: |
+      Older articles that say "eventual" are out of date.
+
+  - id: lambda-limit-fill
+    type: fill
+    difficulty: recall
+    source: lambda
+    prompt: The maximum run time of one Lambda invocation is ____ minutes.
+    accept: ['15', 'fifteen']
+    explanation: |
+      Longer jobs belong on containers, Batch or Step Functions with smaller steps.
+
+  - id: role-vs-user
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: How should an application running on ECS get AWS credentials?
+    choices:
+      - From an IAM role, which gives temporary credentials
+      - From an IAM user's access key in an environment variable
+      - From the root account
+      - From a key file baked into the image
+    answer: 0
+    explanation: |
+      The SDK picks up the role's temporary credentials automatically. CI uses OIDC for the same reason.
+
+  - id: sg-stateful
+    type: single
+    difficulty: recall
+    source: vpc
+    prompt: How does a **security group** differ from a **network ACL**?
+    choices:
+      - A security group is stateful with allow rules only, on a resource; an ACL is stateless with allow and deny rules, on a subnet
+      - They are the same thing
+      - A security group is on a subnet; an ACL is on a resource
+      - Security groups only work for databases
+    answer: 0
+    explanation: |
+      Stateful means reply traffic is allowed automatically. Use security groups for almost everything.
+
+  - id: other-services
+    type: single
+    difficulty: recall
+    source: other-services-to-know
+    prompt: Which AWS service is a managed DNS with health checks?
+    choices:
+      - Route 53
+      - CloudFront
+      - EventBridge
+      - KMS
+    answer: 0
+    explanation: |
+      CloudFront is the CDN, EventBridge is an event bus, and KMS manages encryption keys.
+
+  - id: spot
+    type: single
+    difficulty: apply
+    source: ways-to-pay
+    prompt: A nightly batch job can be restarted at any time without harm. Which EC2 pricing fits best?
+    choices:
+      - Spot, which is very cheap but can be taken back with 2 minutes' notice
+      - On-demand
+      - A 3-year Reserved Instance
+      - A dedicated host
+    answer: 0
+    explanation: |
+      Savings Plans or Reserved fit steady load. Spot suits work that can stop and resume.
+
+  - id: presigned
+    type: single
+    difficulty: apply
+    source: presigned-urls
+    prompt: Users upload large videos. How do you avoid sending them through your servers?
+    code:
+      lang: java
+      text: |
+        PresignedPutObjectRequest presigned = presigner.presignPutObject(r -> r
+            .signatureDuration(Duration.ofMinutes(10))
+            .putObjectRequest(put));
+        return presigned.url().toString();
+    choices:
+      - Give the client a presigned URL that allows one upload to one key for a short time
+      - Make the bucket public for writes
+      - Give the client your AWS access key
+      - Stream the upload through the API and copy it to S3
+    answer: 0
+    explanation: |
+      The file goes straight to S3, and the URL expires after 10 minutes.
+
+  - id: s3-lifecycle
+    type: single
+    difficulty: apply
+    source: other-s3-features
+    prompt: Log files in S3 are read in the first week, then almost never. How do you cut storage cost?
+    choices:
+      - Lifecycle rules that move old objects to a cheaper class, like Standard-IA or Glacier, and delete them later
+      - Copy them to EC2 disks
+      - Turn on versioning
+      - Make the bucket public
+    answer: 0
+    explanation: |
+      Intelligent-Tiering is an option when access patterns are unknown.
+
+  - id: multi-az-vs-replica
+    type: single
+    difficulty: apply
+    source: rds
+    prompt: The goal is that the database survives an AZ failure with automatic failover. What do you enable?
+    choices:
+      - RDS Multi-AZ, a synchronous standby in another AZ
+      - A read replica
+      - Automated backups only
+      - A bigger instance
+    answer: 0
+    explanation: |
+      Read replicas are asynchronous and for read scale. A promoted replica may miss recent writes.
+
+  - id: rds-proxy
+    type: single
+    difficulty: apply
+    source: rds
+    prompt: A burst of Lambda invocations opens hundreds of database connections and overloads RDS. What helps?
+    choices:
+      - RDS Proxy, which pools and shares connections
+      - A larger Lambda memory setting
+      - Turning off Multi-AZ
+      - More read replicas
+    answer: 0
+    explanation: |
+      Lambda can scale out quickly, and each environment may open its own connection. A proxy absorbs
+      that.
+
+  - id: snapstart
+    type: single
+    difficulty: apply
+    source: cold-starts
+    prompt: A Java Lambda behind an API takes several seconds on cold starts. What is the first thing to try?
+    choices:
+      - SnapStart, which restores a snapshot taken after start-up
+      - Rewrite it in a different language
+      - Increase the timeout to 15 minutes
+      - Call it every minute with a fake request forever
+    answer: 0
+    explanation: |
+      Provisioned concurrency also keeps environments warm, for a fixed cost. Do heavy set-up outside
+      the handler.
+
+  - id: lambda-fit
+    type: single
+    difficulty: apply
+    source: when-lambda-fits
+    prompt: Which workload fits Lambda best?
+    choices:
+      - Resizing images when they're uploaded to S3, with traffic that comes in bursts
+      - A steady 5,000-requests-per-second API with strict p99 latency
+      - A 3-hour nightly data export
+      - A service that keeps WebSocket connections open for hours
+    answer: 0
+    explanation: |
+      Events and uneven traffic suit Lambda. High, steady traffic is usually cheaper on containers.
+
+  - id: least-privilege
+    type: single
+    difficulty: apply
+    source: iam
+    prompt: The orders service only reads and writes files under `acme-uploads/orders/`. Which policy fits?
+    code:
+      lang: json
+      text: |
+        {
+          "Effect": "Allow",
+          "Action": ["s3:GetObject", "s3:PutObject"],
+          "Resource": "arn:aws:s3:::acme-uploads/orders/*"
+        }
+    choices:
+      - This one; only the actions and the path the service needs
+      - '`"Action": "s3:*", "Resource": "*"`, to avoid permission errors'
+      - Full admin access, scoped by tags later
+      - No policy; S3 is open by default
+    answer: 0
+    explanation: |
+      If the credentials leak, the damage is limited to that path and those two actions.
+
+  - id: explicit-deny
+    type: single
+    difficulty: apply
+    source: iam
+    prompt: One policy allows `s3:DeleteObject` on a bucket, and another explicitly denies it. What happens?
+    choices:
+      - The delete is denied; an explicit Deny always wins
+      - The delete is allowed, because Allow came first
+      - It depends on which policy is newer
+      - AWS returns a random result
+    answer: 0
+    explanation: |
+      Explicit Deny is a common way to set guardrails that other policies can't override.
+
+  - id: sg-reference
+    type: single
+    difficulty: apply
+    source: vpc
+    prompt: The database should accept connections only from the app. How should its security group rule look?
+    choices:
+      - Allow port 5432 from the app's security group
+      - Allow port 5432 from `0.0.0.0/0`
+      - Allow all ports from the VPC's IP range
+      - Allow port 5432 from the developers' home IPs
+    answer: 0
+    explanation: |
+      Referencing a security group follows the app as instances come and go, and nothing else gets in.
+
+  - id: private-subnet
+    type: multi
+    difficulty: apply
+    source: vpc
+    prompt: In a typical setup, what goes in **private** subnets? Select all that apply.
+    choices:
+      - The app containers
+      - The RDS database
+      - The ElastiCache cluster
+      - The internet-facing load balancer
+    answer: [0, 1, 2]
+    explanation: |
+      The load balancer and NAT gateway go in public subnets. Private resources call out through NAT or
+      VPC endpoints.
+
+  - id: nat-cost
+    type: single
+    difficulty: apply
+    source: cost-awareness
+    prompt: The NAT gateway bill is huge because the app reads a lot of S3 data. What reduces it?
+    choices:
+      - A VPC endpoint for S3, so that traffic skips the NAT gateway
+      - A second NAT gateway
+      - Moving the app to a public subnet
+      - Reading S3 over HTTP instead of HTTPS
+    answer: 0
+    explanation: |
+      NAT gateways charge per GB processed. Endpoints for S3 and DynamoDB are an easy saving.
+
+  - id: open-sg
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: An audit finds a Postgres security group allowing port 5432 from `0.0.0.0/0`, "for debugging". What is the risk and fix?
+    choices:
+      - Anyone on the internet can try to connect and attack it; allow only the app's security group, and debug through a bastion or Session Manager
+      - No risk, because Postgres needs a password
+      - Only a cost risk
+      - The risk is slower queries
+    answer: 0
+    explanation: |
+      Passwords get guessed and databases have bugs. Don't expose them at all.
+
+  - id: single-az
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A production service runs all its tasks and its database in one AZ "to save cost". What happens during an AZ outage?'
+    choices:
+      - The whole service goes down; production needs at least two AZs and Multi-AZ for the database
+      - Traffic moves to another AZ automatically
+      - Only reads fail
+      - Nothing; AZs never fail
+    answer: 0
+    explanation: |
+      The cost saving is small compared with a full outage.
+
+  - id: console-clicks
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'The team built production by clicking in the console. Now staging doesn''t match production, and nobody knows why. What would have prevented this?'
+    choices:
+      - Infrastructure as code, like Terraform or CDK, reviewed and versioned like application code
+      - More screenshots of the console
+      - Giving one person sole access
+      - A wiki page listing the settings
+    answer: 0
+    explanation: |
+      Code gives review, history and the ability to create identical environments.
+
+  - id: interview-lambda-ecs
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you choose Lambda over containers on ECS?" Which answer is strongest?'
+    choices:
+      - For event-driven work with uneven traffic, like file processing, queues or schedules, where I pay only when it runs; for high, steady traffic or latency-critical APIs, containers are usually cheaper and more predictable; for Java on Lambda I use SnapStart
+      - Always Lambda, because serverless is newer
+      - Always ECS, because Lambda is only for small scripts
+      - Whichever has the lower list price per hour
+    answer: 0
+    explanation: |
+      The strong answer ties the choice to traffic shape and latency needs.
+
+  - id: interview-ha-app
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How would you design a basic, highly available web app on AWS?" Which answer is strongest?'
+    choices:
+      - CloudFront and an ALB in public subnets across two or more AZs; containers on ECS or EKS in private subnets across AZs with autoscaling; RDS or Aurora with Multi-AZ and backups; secrets from Secrets Manager; all in infrastructure as code
+      - One large EC2 instance with a database installed on it
+      - Lambda functions with a public S3 bucket as the database
+      - Two EC2 instances in one AZ behind DNS round robin
+    answer: 0
+    explanation: |
+      The strong answer covers every layer across AZs, plus secrets and repeatability.
+
+  - id: interview-cost
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you keep AWS costs under control?" Which answer is strongest?'
+    choices:
+      - Tag everything by team and service and review reports; right-size, use Savings Plans for steady load and Graviton; watch data transfer and NAT costs and use VPC endpoints; set log retention and delete unused volumes and snapshots
+      - Turn everything off at night
+      - Use the smallest instance for everything
+      - Move everything to one AZ
+    answer: 0
+    explanation: |
+      The strong answer combines visibility with the common, concrete savings.

@@ -7,16 +7,8 @@ import type {
   ProblemStatus,
   StudyBlockId,
   Topic,
-  TopicProgressMap,
-  TopicStatus,
 } from '@/features/deepdive/types/deepdive.types'
 
-export const topicStatusOrder: TopicStatus[] = [
-  'not_started',
-  'in_progress',
-  'done',
-  'needs_review',
-]
 export const problemStatusOrder: ProblemStatus[] = [
   'unsolved',
   'attempted',
@@ -96,15 +88,16 @@ export const sortedTopicsForResume = (): TopicWithContext[] => {
   })
 }
 
+/** The preferred topic if it exists, else the first one not started yet. */
 export const findResumeTopicId = (
-  progress: TopicProgressMap,
+  isStarted: (topicId: string) => boolean,
   preferredTopicId: string | undefined
 ): string | undefined => {
   if (preferredTopicId && allTopics.some((topic) => topic.id === preferredTopicId)) {
     return preferredTopicId
   }
   const sorted = sortedTopicsForResume()
-  const unstarted = sorted.find((topic) => getTopicStatus(progress, topic.id) === 'not_started')
+  const unstarted = sorted.find((topic) => !isStarted(topic.id))
   return unstarted?.id ?? sorted[0]?.id
 }
 
@@ -116,35 +109,6 @@ export const findNeighbourTopic = (
   if (index === -1) return undefined
   const neighbour = allTopics[index + direction]
   return neighbour
-}
-
-export const getTopicStatus = (progress: TopicProgressMap, topicId: string): TopicStatus =>
-  progress[topicId]?.status ?? 'not_started'
-
-export const getPaperCompletion = (progress: TopicProgressMap, paperId: string) => {
-  const paper = syllabus.find((item) => item.id === paperId)
-  if (!paper) return 0
-
-  const topics = paper.modules.flatMap((module) => module.topics)
-  const done = topics.filter((topic) => getTopicStatus(progress, topic.id) === 'done').length
-
-  return Math.round((done / topics.length) * 100)
-}
-
-export const getOverallTopicStats = (progress: TopicProgressMap) => {
-  const stats = topicStatusOrder.reduce<Record<TopicStatus, number>>(
-    (acc, status) => {
-      acc[status] = 0
-      return acc
-    },
-    {} as Record<TopicStatus, number>
-  )
-
-  allTopics.forEach((topic) => {
-    stats[getTopicStatus(progress, topic.id)] += 1
-  })
-
-  return stats
 }
 
 export const getProblemStatus = (progress: ProblemProgressMap, problemId: string): ProblemStatus =>

@@ -1,0 +1,530 @@
+topic: topic_modern_java
+status: draft
+questions:
+  - id: java-17-features
+    type: single
+    difficulty: recall
+    source: java-versions-you-should-know
+    prompt: Which LTS release made records, sealed classes and text blocks available as final features?
+    choices:
+      - Java 17
+      - Java 11
+      - Java 21
+      - Java 8
+    answer: 0
+    explanation: |
+      Java 17 is the LTS that brought records, sealed classes, text blocks and `instanceof`
+      patterns. Java 21 added virtual threads and pattern matching for `switch`; Java 8 brought
+      lambdas and streams.
+
+  - id: predicate-for-filter
+    type: single
+    difficulty: recall
+    source: functional-interfaces
+    prompt: Which functional interface does `filter` take?
+    choices:
+      - '`Predicate<T>`, with `boolean test(T t)`'
+      - '`Function<T, R>`, with `R apply(T t)`'
+      - '`Consumer<T>`, with `void accept(T t)`'
+      - '`Supplier<T>`, with `T get()`'
+    answer: 0
+    explanation: |
+      A filter needs a yes/no answer for each item, which is a `Predicate`. `map` takes a
+      `Function`, `forEach` a `Consumer`, and `Supplier` creates a value from nothing.
+
+  - id: effectively-final
+    type: fill
+    difficulty: recall
+    source: lambdas-and-method-references
+    prompt: A lambda can use a local variable from the enclosing method only if that variable is ____ (never changed after it's set).
+    accept: ['effectively final', 'final', 'effectively-final']
+    explanation: |
+      The lambda captures the value, so the compiler requires that it never changes. Declaring it
+      `final` works too, but it only needs to be effectively final.
+
+  - id: record-accessor-names
+    type: single
+    difficulty: recall
+    source: records
+    prompt: For `record Money(BigDecimal amount, String currency)`, how do you read the amount?
+    choices:
+      - '`money.amount()`'
+      - '`money.getAmount()`'
+      - '`money.amount`, because record fields are public'
+      - '`money.get("amount")`'
+    answer: 0
+    explanation: |
+      Records generate accessors named after the components, with no `get` prefix. The fields
+      themselves are private and final.
+
+  - id: guard-meaning
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: In `case Wallet w when w.provider().equals("X") ->`, what is the `when` part called?
+    choices:
+      - A guard
+      - A record pattern
+      - A yield
+      - An unnamed variable
+    answer: 0
+    explanation: |
+      A guard adds an extra condition to a case. A record pattern takes a record apart
+      (`case Upi(String vpa)`), `yield` returns a value from a block, and `_` is an unnamed
+      variable.
+
+  - id: terminal-operations
+    type: multi
+    difficulty: recall
+    source: key-rules
+    prompt: Which of these are **terminal** stream operations? Select all that apply.
+    choices:
+      - '`toList()`'
+      - '`count()`'
+      - '`findFirst()`'
+      - '`filter()`'
+      - '`sorted()`'
+    answer: [0, 1, 2]
+    explanation: |
+      Terminal operations start the work and end the stream. `filter` and `sorted` are
+      intermediate: they return a new stream and do nothing until a terminal operation runs.
+
+  - id: var-not-dynamic
+    type: truefalse
+    difficulty: recall
+    source: var
+    prompt: After `var total = 10;`, you can later assign `total = "ten";` because `var` makes the variable dynamically typed.
+    answer: false
+    explanation: |
+      `var` only asks the compiler to infer the type. `total` is an `int` and stays strongly typed,
+      so assigning a `String` doesn't compile.
+
+  - id: java-25-constructor-bodies
+    type: single
+    difficulty: recall
+    source: java-25-features-worth-knowing
+    prompt: What do Java 25's flexible constructor bodies allow?
+    choices:
+      - Running code, such as validation, before calling `super(...)`
+      - Records that extend another class
+      - Constructors that return a value
+      - Calling a constructor without `new`
+    answer: 0
+    explanation: |
+      Before Java 25, `super(...)` had to be the first statement. Now you can validate or prepare
+      arguments first. Records still can't extend a class.
+
+  - id: lazy-short-circuit-output
+    type: output
+    difficulty: apply
+    source: key-rules
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.List;
+
+        public class Lazy {
+            public static void main(String[] args) {
+                List.of("a", "bb", "ccc", "dd").stream()
+                    .filter(s -> {
+                        System.out.print(s + " ");
+                        return s.length() == 2;
+                    })
+                    .findFirst()
+                    .ifPresent(s -> System.out.println("-> " + s));
+            }
+        }
+    choices:
+      - a bb -> bb
+      - a bb ccc dd -> bb
+      - a bb ccc dd -> dd
+      - '-> bb'
+    answer: 0
+    explanation: |
+      Streams process items one at a time through the whole pipeline, and `findFirst` is
+      short-circuit: once `bb` passes the filter, the stream stops. `ccc` and `dd` are never checked.
+
+  - id: no-terminal-output
+    type: output
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.stream.Stream;
+
+        public class NoTerminal {
+            public static void main(String[] args) {
+                Stream<String> names = Stream.of("x", "y")
+                    .map(v -> {
+                        System.out.println("map " + v);
+                        return v.toUpperCase();
+                    });
+                System.out.println("done");
+            }
+        }
+    choices:
+      - done
+      - map x, map y, done (one per line)
+      - map x, done (one per line)
+      - Nothing
+    answer: 0
+    explanation: |
+      `map` is intermediate and lazy, and there is no terminal operation, so the lambda never runs.
+      Only `done` is printed.
+
+  - id: flatmap-all-items
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: Each `Order` has `List<Item> items()`. Which pipeline gives one `List<Item>` with every item of every order?
+    choices:
+      - '`orders.stream().flatMap(o -> o.items().stream()).toList()`'
+      - '`orders.stream().map(o -> o.items()).toList()`'
+      - '`orders.stream().map(o -> o.items().stream()).toList()`'
+      - '`orders.stream().filter(o -> !o.items().isEmpty()).toList()`'
+    answer: 0
+    explanation: |
+      `flatMap` turns each order into a stream of its items and joins them into one stream. `map`
+      gives one value per order, so you'd get a `List<List<Item>>` (or a list of streams).
+
+  - id: tomap-duplicate-output
+    type: output
+    difficulty: apply
+    source: collectors
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.List;
+        import java.util.stream.Collectors;
+
+        public class Dup {
+            record User(long id, String name) {}
+
+            public static void main(String[] args) {
+                var users = List.of(new User(1, "Asha"), new User(2, "Ravi"), new User(1, "Asha K"));
+                try {
+                    var byId = users.stream().collect(Collectors.toMap(User::id, u -> u));
+                    System.out.println(byId.size());
+                } catch (RuntimeException e) {
+                    System.out.println(e.getClass().getSimpleName());
+                }
+            }
+        }
+    choices:
+      - IllegalStateException
+      - '2'
+      - '3'
+      - DuplicateKeyException
+    answer: 0
+    explanation: |
+      `toMap` throws `IllegalStateException` when two items have the same key. It doesn't keep the
+      first or the last for you; pass a merge function as the third argument, such as
+      `(a, b) -> b`, to decide.
+
+  - id: stream-tolist-unmodifiable-output
+    type: output
+    difficulty: apply
+    source: collectors
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.List;
+
+        public class ToList {
+            public static void main(String[] args) {
+                List<String> names = List.of("b", "a").stream().sorted().toList();
+                try {
+                    names.add("c");
+                    System.out.println(names);
+                } catch (RuntimeException e) {
+                    System.out.println(e.getClass().getSimpleName());
+                }
+            }
+        }
+    choices:
+      - UnsupportedOperationException
+      - '[a, b, c]'
+      - '[b, a, c]'
+      - ConcurrentModificationException
+    answer: 0
+    explanation: |
+      `Stream.toList()` (Java 16+) returns an unmodifiable list, so `add` throws.
+      `Collectors.toList()` returns a normal list you can change.
+
+  - id: optional-return-type
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: Where does `Optional` belong?
+    choices:
+      - As the return type of `findByEmail`, which may find nothing
+      - As the type of a nullable `middleName` field on an entity
+      - As a method parameter that callers may leave out
+      - As the element type of a `List<Optional<User>>`
+    answer: 0
+    explanation: |
+      `Optional` makes "no result" visible in a return type, so callers must handle it. As a field,
+      parameter or collection element it adds overhead and clutter; use `null` checks, overloads or
+      an empty collection there.
+
+  - id: optional-get-fix
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: What is the best replacement for this code?
+    code:
+      lang: java
+      text: |
+        User user = userRepo.findById(id).get();
+    choices:
+      - '`userRepo.findById(id).orElseThrow(() -> new UserNotFoundException(id))`'
+      - '`userRepo.findById(id).orElse(null)`, then check for `null`'
+      - Wrap the call in `try`/`catch (Exception e)`
+      - '`userRepo.findById(id).isPresent() ? userRepo.findById(id).get() : new User()`'
+    answer: 0
+    explanation: |
+      `get()` throws a generic exception when the value is missing. `orElseThrow` with your own
+      exception says clearly what went wrong. Going back to `null` throws away the point of
+      `Optional`, and inventing an empty `User` hides the problem.
+
+  - id: record-equals-output
+    type: output
+    difficulty: apply
+    source: records
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        public class Rec {
+            record Point(int x, int y) {}
+
+            public static void main(String[] args) {
+                var a = new Point(1, 2);
+                var b = new Point(1, 2);
+                System.out.println((a == b) + " " + a.equals(b) + " " + a);
+            }
+        }
+    choices:
+      - false true Point[x=1, y=2]
+      - true true Point[x=1, y=2]
+      - false false Point@1b6d3586
+      - false true Point(x=1, y=2)
+    answer: 0
+    explanation: |
+      `==` compares references, and these are two objects. The generated `equals` compares the
+      components, so they're equal, and the generated `toString` uses the `Name[field=value]` form.
+
+  - id: sealed-new-type
+    type: single
+    difficulty: apply
+    source: sealed-classes
+    prompt: '`Payment` is a sealed interface permitting `Card`, `Upi` and `Wallet`, and several `switch` expressions over it have no `default`. You add `BankTransfer` to the permits list. What happens?'
+    choices:
+      - Every such `switch` that doesn't handle `BankTransfer` fails to compile until you add a case
+      - The code compiles, and those switches throw at runtime when they get a `BankTransfer`
+      - The code compiles, and `BankTransfer` silently goes to the first case
+      - Nothing; sealed interfaces can't be changed after they're published
+    answer: 0
+    explanation: |
+      Because the compiler knows every permitted type, a `switch` over a sealed type can be
+      exhaustive without a `default`. Adding a type makes those switches incomplete, so the compiler
+      points you to every place that needs a new case.
+
+  - id: instanceof-pattern
+    type: single
+    difficulty: apply
+    source: instanceof-patterns-java-16
+    prompt: Which is the modern (Java 16+) version of this code?
+    code:
+      lang: java
+      text: |
+        if (obj instanceof String) {
+            String s = (String) obj;
+            if (!s.isBlank()) {
+                System.out.println(s.length());
+            }
+        }
+    choices:
+      - '`if (obj instanceof String s && !s.isBlank()) { System.out.println(s.length()); }`'
+      - '`if (obj instanceof String && !obj.isBlank()) { System.out.println(obj.length()); }`'
+      - '`if (obj instanceof var s && !s.isBlank()) { System.out.println(s.length()); }`'
+      - '`if (String s = obj && !s.isBlank()) { System.out.println(s.length()); }`'
+    answer: 0
+    explanation: |
+      An `instanceof` pattern declares `s` and casts in one step, and `s` can be used straight away
+      in the rest of the condition. Without the pattern, `obj` is still an `Object`, so `isBlank()`
+      doesn't compile.
+
+  - id: switch-expression-output
+    type: output
+    difficulty: apply
+    source: switch-expressions
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        public class Sw {
+            static String size(int n) {
+                return switch (n) {
+                    case 1, 2 -> "small";
+                    case 3 -> "medium";
+                    default -> "large";
+                };
+            }
+
+            public static void main(String[] args) {
+                System.out.println(size(2) + " " + size(3) + " " + size(9));
+            }
+        }
+    choices:
+      - small medium large
+      - small small large
+      - small medium medium
+      - It doesn't compile without `break`
+    answer: 0
+    explanation: |
+      The arrow form has no fall-through, so each case returns only its own value and no `break` is
+      needed. `case 1, 2` matches either value.
+
+  - id: text-block-sql
+    type: single
+    difficulty: apply
+    source: text-blocks
+    prompt: You want a readable multi-line SQL query in Java without `"\n" +` on every line. What do you use?
+    choices:
+      - A text block, written between `"""` delimiters
+      - A `StringBuilder` with `appendLine` calls
+      - A `record` with one component per line
+      - A `var` declaration, which allows line breaks in strings
+    answer: 0
+    explanation: |
+      Text blocks (Java 15+) are multi-line strings with no escaping. `var` only infers a local
+      variable's type, and `StringBuilder` has no `appendLine` method.
+
+  - id: orelse-vs-orelseget-output
+    type: output
+    difficulty: analyse
+    source: good-and-bad-uses
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.Optional;
+
+        public class OrElse {
+            static String loadDefault() {
+                System.out.println("loading default");
+                return "default";
+            }
+
+            public static void main(String[] args) {
+                String a = Optional.of("cached").orElse(loadDefault());
+                String b = Optional.of("cached").orElseGet(() -> loadDefault());
+                System.out.println(a + " " + b);
+            }
+        }
+    choices:
+      - '`loading default` on one line, then `cached cached`'
+      - '`cached cached` only'
+      - '`loading default` twice, then `cached cached`'
+      - '`loading default` on one line, then `default cached`'
+    answer: 0
+    explanation: |
+      `orElse(x)` always evaluates `x`, even when the `Optional` has a value, so `loadDefault()` runs
+      once and its result is thrown away. `orElseGet` only calls the supplier when the value is
+      missing. Use `orElseGet` when the fallback is expensive.
+
+  - id: record-mutable-list-output
+    type: output
+    difficulty: analyse
+    source: common-mistakes
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.ArrayList;
+        import java.util.List;
+
+        public class Shallow {
+            record Team(String name, List<String> members) {}
+
+            public static void main(String[] args) {
+                List<String> people = new ArrayList<>(List.of("Asha"));
+                Team team = new Team("core", people);
+                people.add("Ravi");
+                System.out.println(team.members().size());
+            }
+        }
+    choices:
+      - '2'
+      - '1'
+      - It throws `UnsupportedOperationException`
+    answer: 0
+    explanation: |
+      Records are only shallowly immutable: the `members` field can't be reassigned, but it points
+      to the same `ArrayList` the caller still changes. Copy it in a compact constructor
+      (`members = List.copyOf(members);`) to make the record truly immutable.
+
+  - id: side-effects-in-stream
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: What is wrong with this code, especially if someone later adds `.parallel()`?
+    code:
+      lang: java
+      text: |
+        List<String> emails = new ArrayList<>();
+        users.stream()
+            .filter(User::active)
+            .map(u -> {
+                emails.add(u.email());
+                return u;
+            })
+            .count();
+    choices:
+      - It changes an outside list as a side effect; it depends on `count()` running the `map` (which isn't guaranteed), and in parallel the `ArrayList` would be corrupted. Collect with `.map(User::email).toList()` instead
+      - Nothing; `count()` always runs every intermediate operation
+      - '`filter` must come after `map`, or inactive users are added'
+      - '`emails` must be declared `final` for the lambda to compile'
+    answer: 0
+    explanation: |
+      Streams are meant to produce a result, not to change outside state. `count()` may skip `map`
+      entirely when it can work out the size without it, and with `.parallel()` several threads
+      would call `add` on a non-thread-safe list at once. A collector builds the list safely.
+
+  - id: parallel-stream-http
+    type: single
+    difficulty: analyse
+    source: parallel-streams
+    prompt: A teammate speeds up 40 HTTP calls with `ids.parallelStream().map(client::fetch).toList()`. Other parts of the app that use parallel streams now slow down. Why?
+    choices:
+      - Parallel streams share the common `ForkJoinPool`, and blocking HTTP calls tie up its few threads; use an executor or virtual threads for IO
+      - Parallel streams create one thread per item, so 40 threads overload the CPU
+      - '`toList()` is not thread-safe, so the streams retry their work'
+      - HTTP clients can't be used from more than one thread
+    answer: 0
+    explanation: |
+      Parallel streams are for large, CPU-heavy work with no shared state. They run on the shared
+      common pool, sized to the number of cores, so blocking calls starve every other user of that
+      pool.
+
+  - id: record-as-jpa-entity
+    type: single
+    difficulty: analyse
+    source: records
+    prompt: Why is a record a poor choice for a JPA entity?
+    choices:
+      - JPA needs a no-arg constructor and mutable fields to load and track entities, and records have neither
+      - Records can't have an `id` component
+      - Records can't implement interfaces, which JPA requires
+      - Records don't generate `equals` and `hashCode`
+    answer: 0
+    explanation: |
+      JPA creates the object empty and then sets fields, and it changes them as the entity is
+      updated. Records are immutable with all-args constructors. They do implement interfaces and
+      generate `equals`/`hashCode`, which makes them great for DTOs instead.

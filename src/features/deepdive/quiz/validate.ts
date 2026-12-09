@@ -5,13 +5,14 @@ import {
   type QuestionType,
   type QuizBank,
 } from '@/features/deepdive/quiz/schema'
+import type { PageHeading } from '@/features/deepdive/utils/headings'
 
 /**
  * Checks on a parsed bank that need its topic and page (Quiz_Authoring §5–7).
  * Pure: the content test supplies the page headings and syllabus facts.
  */
 
-export type PageHeading = { depth: number; text: string; slug: string }
+export type { PageHeading }
 
 export type BankContext = {
   /** Topic id taken from the file name. */

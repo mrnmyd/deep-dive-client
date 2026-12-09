@@ -1,0 +1,380 @@
+topic: topic_payments_deep
+status: draft
+questions:
+  - id: core-gap
+    type: single
+    difficulty: recall
+    source: the-core-problem
+    prompt: What is the core problem a payments design must handle?
+    choices:
+      - The network can lose the response even when the charge worked, so after a timeout you don't know if the card was charged
+      - Providers are often slow
+      - Card numbers are long
+      - Customers enter the wrong amount
+    answer: 0
+    explanation: |
+      A blind retry can charge twice; giving up can lose a real charge. Everything else exists to handle
+      this gap.
+
+  - id: authorize-capture
+    type: single
+    difficulty: recall
+    source: authorize-and-capture
+    prompt: What is the difference between **authorize** and **capture**?
+    choices:
+      - Authorize reserves the money on the card; capture actually moves it
+      - Authorize moves the money; capture records it in the ledger
+      - They are two names for the same step
+      - Authorize is for refunds; capture is for charges
+    answer: 0
+    explanation: |
+      Many shops capture when the order ships. Card authorizations often expire after about 7 days.
+
+  - id: chargeback
+    type: single
+    difficulty: recall
+    source: disputes
+    prompt: What is a **chargeback**?
+    choices:
+      - The customer's bank reverses a charge after the customer disputes it
+      - A refund the merchant sends by choice
+      - A failed authorization
+      - A fee the provider charges per payment
+    answer: 0
+    explanation: |
+      The provider tells you by webhook. You move the payment to `DISPUTED` and collect evidence before
+      the deadline.
+
+  - id: double-entry
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: In a **double-entry ledger**, what must be true of every money movement?
+    choices:
+      - It is written as a debit and a matching credit that add up to zero
+      - It is written twice to two databases
+      - It is approved by two people
+      - It is stored in two currencies
+    answer: 0
+    explanation: |
+      If the sum of all entries is not zero, there is a bug. The ledger is also append-only.
+
+  - id: pci-token
+    type: fill
+    difficulty: recall
+    source: pci-dss
+    prompt: With hosted fields, the browser sends the card to the provider and your server only receives a ____.
+    accept: ['token']
+    explanation: |
+      Card numbers never touch your servers, which keeps you in the smallest PCI DSS scope, often SAQ A.
+
+  - id: correctness-first
+    type: single
+    difficulty: recall
+    source: requirements
+    prompt: Which requirement ranks lowest for a payments system?
+    choices:
+      - Checkout finishing in under 300 ms
+      - Never charging twice for the same order
+      - Never losing a charge that happened
+      - Recording every change in an audit trail
+    answer: 0
+    explanation: |
+      Checkout can take a few seconds. Correctness comes before latency when money is involved.
+
+  - id: money-output
+    type: output
+    difficulty: recall
+    source: money-in-code
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.math.BigDecimal;
+
+        public class Money {
+            public static void main(String[] args) {
+                double a = 0.1 + 0.2;
+                BigDecimal b = new BigDecimal("0.1").add(new BigDecimal("0.2"));
+                System.out.println(a + " " + b);
+            }
+        }
+    choices:
+      - 0.30000000000000004 0.3
+      - 0.3 0.3
+      - 0.3 0.30000000000000004
+      - 0.30000000000000004 0.30000000000000004
+    answer: 0
+    explanation: |
+      Floating point can't represent many decimals exactly. Store money as integer minor units with a
+      currency code, or as `BigDecimal`.
+
+  - id: same-key
+    type: single
+    difficulty: apply
+    source: idempotency-keys
+    prompt: A charge request with key `pay-123` times out. What should the retry send?
+    choices:
+      - The same request with the same key, `pay-123`
+      - The same request with a new key
+      - A refund for `pay-123`, then a new charge
+      - Nothing; mark it failed
+    answer: 0
+    explanation: |
+      With the same key, the provider returns the first result instead of charging again. Use a new key
+      only for a truly new attempt, like a different card after a decline.
+
+  - id: own-api-race
+    type: single
+    difficulty: apply
+    source: idempotency-on-our-own-api
+    prompt: 'The checkout API does `if (!exists(key)) insert(key)`. Two identical requests arrive at the same moment. What can happen, and what is the fix?'
+    choices:
+      - Both see "not found" and both create payments; insert first and let a unique constraint on the key decide
+      - Nothing; the check prevents it
+      - The database deadlocks forever
+      - Both requests fail
+    answer: 0
+    explanation: |
+      Check-then-insert has a race. With a unique constraint, the second insert fails and the API returns
+      the stored result.
+
+  - id: key-different-body
+    type: single
+    difficulty: apply
+    source: idempotency-on-our-own-api
+    prompt: A client retries with the same idempotency key, but the amount in the body changed from 100 to 120. What should the API do?
+    choices:
+      - Return `422`, because the same key with a different body is a client bug
+      - Charge 120 as a new payment
+      - Charge the difference of 20
+      - Replay the old result without comment
+    answer: 0
+    explanation: |
+      Store the request body with the key so you can detect this. Silently replaying would hide the bug.
+
+  - id: timeout-unknown
+    type: single
+    difficulty: apply
+    source: the-unknown-state
+    prompt: The provider call times out. What state should the payment move to?
+    code:
+      lang: java
+      text: |
+        try {
+            ProviderResult r = provider.authorize(p.idempotencyKey(), p.amount(), p.token());
+            payments.markResult(paymentId, r);
+        } catch (ProviderTimeoutException | ProviderServerException e) {
+            payments.mark???(paymentId);
+        }
+    choices:
+      - UNKNOWN, then a worker checks with the provider using the same key
+      - FAILED, so the customer can pay again
+      - AUTHORIZED, because most charges succeed
+      - PENDING, and start over with a new key
+    answer: 0
+    explanation: |
+      A timeout or 5xx doesn't mean the charge failed. The provider's answer moves the payment to
+      AUTHORIZED or FAILED.
+
+  - id: no-tx-during-call
+    type: single
+    difficulty: apply
+    source: the-unknown-state
+    prompt: Why not wrap the provider call inside one database transaction with the state changes?
+    choices:
+      - A slow provider call would hold database connections and locks; commit the state, call, then save the result in a new transaction
+      - Database transactions can't contain Java code
+      - Providers reject calls made inside transactions
+      - It would make the call faster, which providers don't allow
+    answer: 0
+    explanation: |
+      Also, a rollback can't undo a charge at the provider. Saving state before and after each call keeps
+      a clear record.
+
+  - id: state-order
+    type: order
+    difficulty: apply
+    source: the-payment-state-machine
+    prompt: Put the states of a normal card payment, with no extra checks, in order.
+    choices:
+      - PENDING
+      - AUTHORIZING
+      - AUTHORIZED
+      - CAPTURED
+    explanation: |
+      From AUTHORIZING, a payment can also go to FAILED, UNKNOWN or REQUIRES_ACTION for 3-D Secure.
+
+  - id: relational
+    type: single
+    difficulty: apply
+    source: high-level-design
+    prompt: Why does a relational database like Postgres fit the payments store?
+    choices:
+      - Payments need transactions, constraints and strong consistency, and the write rate is moderate
+      - It is the fastest database for any workload
+      - Providers require Postgres
+      - Key-value stores can't store numbers
+    answer: 0
+    explanation: |
+      Correctness comes before raw throughput here. Postgres holds payments, the ledger and the audit
+      trail.
+
+  - id: webhook-steps
+    type: multi
+    difficulty: apply
+    source: webhooks
+    prompt: Which steps belong in a webhook receiver? Select all that apply.
+    choices:
+      - Verify the signature
+      - Deduplicate by event id
+      - Return `200` quickly and do the work from a queue
+      - Process events strictly in arrival order, assuming that is the real order
+    answer: [0, 1, 2]
+    explanation: |
+      Events can arrive out of order, like "refunded" before "succeeded", so handlers check the current
+      state first.
+
+  - id: interview-auth-capture
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"Why authorize first and capture later?" Which answer is strongest?'
+    choices:
+      - Authorization only reserves the money, so if something fails before shipping I can void it, which moves no money and avoids a charge-and-refund; I capture when the order ships, before the authorization expires
+      - Because capturing first is illegal
+      - Because authorization is faster than capture
+      - So the customer is charged twice as a deposit
+    answer: 0
+    explanation: |
+      The strong answer explains the benefit (voids instead of refunds) and the limit (expiry).
+
+  - id: partial-refund
+    type: single
+    difficulty: apply
+    source: refunds
+    prompt: A 100 EUR charge has already had a 70 EUR partial refund. Support asks for another 50 EUR refund. What should the system do?
+    choices:
+      - Reject it, because the total would go above the captured amount; at most 30 EUR remains
+      - Refund 50 EUR
+      - Refund 50 EUR in another currency
+      - Create a new charge of 20 EUR, then refund 50
+    answer: 0
+    explanation: |
+      Track the amount already refunded. Each refund also has its own idempotency key, like
+      `refund-{paymentId}-{refundRequestId}`.
+
+  - id: ledger-fix
+    type: single
+    difficulty: apply
+    source: ledger
+    prompt: A ledger entry recorded 100.00 instead of 10.00. How do you fix it?
+    choices:
+      - Add a reversing entry for 100.00 and a new correct entry for 10.00; never edit or delete the old one
+      - Update the amount in place
+      - Delete the wrong entry and insert a new one
+      - Leave it and adjust the report
+    answer: 0
+    explanation: |
+      The ledger is append-only, so the history of what happened stays complete.
+
+  - id: recon-flow
+    type: single
+    difficulty: apply
+    source: reconciliation
+    prompt: Reconciliation finds a charge in the provider's report that has no matching payment in our system. What should happen?
+    choices:
+      - Send it to a review queue, and alert if the mismatch rate rises
+      - Delete it from the provider
+      - Create a payment row automatically with no rules
+      - Ignore it, because reports are often wrong
+    answer: 0
+    explanation: |
+      It may be a lost webhook or a payment stuck in UNKNOWN. Don't "fix" differences automatically
+      without clear rules.
+
+  - id: saga-order
+    type: single
+    difficulty: apply
+    source: payments-inside-a-saga
+    prompt: In a checkout saga, creating the shipment fails after the payment was authorized. What runs?
+    choices:
+      - Void the authorization and release the stock
+      - Refund the payment and keep the stock
+      - Capture the payment and retry later
+      - Nothing; the customer contacts support
+    answer: 0
+    explanation: |
+      Because capture happens last, the compensation is a void, not a refund.
+
+  - id: timeout-as-failure
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'The code treats a provider timeout as "declined" and shows "Payment failed, try again". Some customers are charged twice. Why?'
+    choices:
+      - The first charge often worked with the response lost; the customer retries, and a new attempt charges again
+      - The provider has a bug
+      - The customers double-clicked
+      - Timeouts always mean the card was declined
+    answer: 0
+    explanation: |
+      Mark it UNKNOWN, resolve it with the provider, and only then tell the customer the result.
+
+  - id: unsigned-webhook
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'The webhook endpoint accepts any JSON with `"type": "payment.succeeded"` and marks the order paid. What is the risk?'
+    choices:
+      - Anyone can send a fake event and get goods without paying; verify the provider's signature
+      - The endpoint will be too slow
+      - Duplicate events will be ignored
+      - The provider will stop sending webhooks
+    answer: 0
+    explanation: |
+      Signature checks prove the event came from the provider. Deduplication by event id handles
+      honest retries.
+
+  - id: card-numbers
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A team stores card numbers in their own database to make repeat purchases easier. What is the main consequence?
+    choices:
+      - Their whole system enters full PCI DSS scope; provider tokens give repeat purchases without it
+      - Nothing, if the database is encrypted
+      - Payments become faster
+      - Chargebacks become impossible
+    answer: 0
+    explanation: |
+      The provider can save the card and give you a token for later charges, which keeps your scope
+      small.
+
+  - id: interview-double-charge
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you prevent double charges?" Which answer is strongest?'
+    choices:
+      - Every charge has an idempotency key saved before the first call and reused on retries; a timeout moves the payment to UNKNOWN and we check with the provider; our own API takes an idempotency key protected by a unique constraint; daily reconciliation catches anything missed
+      - We disable the pay button after one click
+      - We never retry failed calls
+      - We use a fast provider so timeouts don't happen
+    answer: 0
+    explanation: |
+      The strong answer has layers: provider keys, the UNKNOWN state, our own API and reconciliation.
+
+  - id: interview-timeout
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is a timeout not the same as a failure?" Which answer is strongest?'
+    choices:
+      - The provider may have charged the card and only the response was lost; marking it failed can make the customer pay twice or leave a real charge with nothing shipped; so it's "unknown", and the idempotency key lets me ask again safely
+      - Because timeouts are rare
+      - Because providers always succeed eventually
+      - It is the same; a timeout means the request failed
+    answer: 0
+    explanation: |
+      The strong answer explains both bad outcomes and the safe way to resolve it.

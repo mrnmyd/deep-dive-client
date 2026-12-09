@@ -1,0 +1,432 @@
+topic: topic_react_engine
+status: draft
+questions:
+  - id: update-pipeline
+    type: order
+    difficulty: recall
+    source: render-and-commit
+    prompt: Put the steps of a React update in order.
+    choices:
+      - State or props change
+      - 'Render: React calls the components and gets a new tree'
+      - 'Reconcile: React compares it with the previous tree'
+      - 'Commit: React changes the real DOM'
+      - The browser paints
+      - Effects run
+    explanation: |
+      Nothing on screen changes during render. The commit applies only the differences, and
+      `useEffect` callbacks run after the browser has painted.
+
+  - id: commit-phase
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: Which phase applies changes to the real DOM and can't be paused?
+    choices:
+      - The commit phase
+      - The render phase
+      - Reconciliation
+      - Hydration
+    answer: 0
+    explanation: |
+      Render can pause, restart or be thrown away, which is why it must be pure. The commit is short
+      and runs in one go, so the screen never shows half an update.
+
+  - id: highest-lane
+    type: single
+    difficulty: recall
+    source: fiber-and-lanes
+    prompt: Which kind of update gets React's highest priority lane?
+    choices:
+      - A click or a key press
+      - An update inside `startTransition`
+      - An update from a network response
+      - Idle work
+    answer: 0
+    explanation: |
+      Direct input must feel instant, so it's handled synchronously. Network updates are normal
+      priority, transitions are low, and idle work runs when nothing else does.
+
+  - id: fiber-unit
+    type: single
+    difficulty: recall
+    source: fiber-and-lanes
+    prompt: In React's engine, what is a **fiber**?
+    choices:
+      - A small unit of work for one component, linked to its parent, child and sibling
+      - A browser thread that React starts for each component
+      - A copy of the real DOM node
+      - A compiled version of a JSX file
+    answer: 0
+    explanation: |
+      Because the work is split into fibers, React can stop between them, let the browser handle
+      input, and continue or drop the unfinished work.
+
+  - id: use-client
+    type: single
+    difficulty: recall
+    source: server-components
+    prompt: In a React Server Components app, how do you mark a component that needs state and event handlers?
+    choices:
+      - "Put `'use client'` at the top of its file"
+      - "Put `'use server'` at the top of its file"
+      - Wrap it in `<Suspense>`
+      - Make it an `async` function
+    answer: 0
+    explanation: |
+      Components are Server Components by default. `'use client'` marks the boundary where code is
+      sent to the browser. `'use server'` marks Server Functions that the client can call.
+
+  - id: activity-hidden
+    type: single
+    difficulty: recall
+    source: activity
+    prompt: 'What happens to a component inside `<Activity mode="hidden">`?'
+    choices:
+      - It is hidden but keeps its state, and its effects are cleaned up until it is visible again
+      - It is unmounted, and its state is lost
+      - It keeps running its effects in the background
+      - It is rendered on the server only
+    answer: 0
+    explanation: |
+      `<Activity>` (React 19.2) lets a tab or panel come back exactly as the user left it, without
+      the cost of running effects while hidden.
+
+  - id: batching-timeout
+    type: single
+    difficulty: recall
+    source: batching
+    prompt: Since React 18, what happens to three state updates made inside one `setTimeout` callback?
+    choices:
+      - They are batched into a single render
+      - Each one causes its own render
+      - Only the last one is applied
+      - They are ignored until the next click
+    answer: 0
+    explanation: |
+      Automatic batching now works everywhere: events, timeouts, promises and native handlers. Before
+      React 18, only React event handlers were batched.
+
+  - id: jsx-object
+    type: single
+    difficulty: apply
+    source: the-virtual-dom-and-reconciliation
+    prompt: What does this JSX produce when it runs?
+    code:
+      lang: jsx
+      text: |
+        const el = <button className="primary">Save</button>
+    choices:
+      - "A plain object, roughly `{ type: 'button', props: { className: 'primary', children: 'Save' } }`"
+      - A real `<button>` DOM element
+      - An HTML string
+      - A Fiber node in the browser
+    answer: 0
+    explanation: |
+      JSX only describes the UI. React compares these cheap objects between renders, and touches the
+      expensive real DOM only in the commit.
+
+  - id: same-type-same-place
+    type: single
+    difficulty: apply
+    source: the-virtual-dom-and-reconciliation
+    prompt: '`Counter` has its own `count` state. The user clicks it to 5, then `isPremium` changes. What does the counter show?'
+    code:
+      lang: jsx
+      text: |
+        function Panel({ isPremium }) {
+          return (
+            <div>
+              {isPremium ? <Counter label="Premium" /> : <Counter label="Free" />}
+            </div>
+          )
+        }
+    choices:
+      - 5, because it is the same component type in the same place, so React keeps its state
+      - 0, because the ternary creates a new component
+      - 0, because the `label` prop changed
+      - It throws, because two branches render the same component
+    answer: 0
+    explanation: |
+      React matches by type and position, not by which branch of your code made it. Give each branch
+      a different `key` if you want the state to reset.
+
+  - id: different-tag
+    type: single
+    difficulty: apply
+    source: the-virtual-dom-and-reconciliation
+    prompt: 'A layout change swaps the wrapper `<div>` for a `<section>`, with the same `<Counter />` inside. What happens to the counter''s state?'
+    choices:
+      - It is lost, because a different DOM tag makes React remove the whole subtree and build a new one
+      - It is kept, because `Counter` didn't change
+      - It is kept, but the DOM element is reused
+      - React logs a warning and keeps both
+    answer: 0
+    explanation: |
+      When the type at a position changes, React doesn't try to compare further down. Everything below
+      is unmounted and created again.
+
+  - id: index-key-bug
+    type: single
+    difficulty: apply
+    source: keys
+    prompt: Each row has a text input with its own state. A new person is added at the **top** of the list. What goes wrong?
+    code:
+      lang: jsx
+      text: |
+        {people.map((person, index) => (
+          <PersonRow key={index} person={person} />
+        ))}
+    choices:
+      - State stays with the position, so the new first row shows what was typed in the old first row
+      - Nothing; index keys work for any list
+      - React throws a duplicate key error
+      - Every row loses its state
+    answer: 0
+    explanation: |
+      With index keys, the new person gets key 0, which used to belong to someone else. Use a stable
+      id from the data, like `key={person.id}`.
+
+  - id: key-reset
+    type: single
+    difficulty: apply
+    source: keys
+    prompt: '`<ProfileForm userId={id} />` keeps the previous user''s half-typed values when you switch users. What is the simplest fix?'
+    choices:
+      - Render `<ProfileForm key={id} userId={id} />`, so a new user gets a fresh component
+      - Reset every field in a `useEffect` when `userId` changes
+      - Store the form values in a global store
+      - Reload the page when the user changes
+    answer: 0
+    explanation: |
+      A new key tells React this is a different component, so it creates it with fresh state. It's
+      cleaner than an effect that resets each field.
+
+  - id: urgent-vs-transition
+    type: single
+    difficulty: apply
+    source: transitions
+    prompt: In this handler, which update can React interrupt if the user types again?
+    code:
+      lang: jsx
+      text: |
+        function handleChange(e) {
+          setQuery(e.target.value)
+          startTransition(() => {
+            setResults(filterItems(e.target.value))
+          })
+        }
+    choices:
+      - '`setResults`, because it is inside `startTransition`'
+      - '`setQuery`, because it comes first'
+      - Both, because they are in the same handler
+      - Neither; updates can't be interrupted
+    answer: 0
+    explanation: |
+      `setQuery` is urgent, so the input updates at once. The transition renders in the background,
+      and React drops it and starts again when a newer keystroke arrives.
+
+  - id: concurrent-opt-in
+    type: single
+    difficulty: apply
+    source: concurrent-rendering
+    prompt: An app uses `createRoot`. A teammate says "React now renders every update in the background". Is that right?
+    choices:
+      - No; only updates you mark as non-urgent, like transitions or deferred values, render in the background, and normal updates still render right away
+      - Yes; with `createRoot`, every update can be paused
+      - No; concurrent rendering needs a special build of React
+      - Yes, but only in development mode
+    answer: 0
+    explanation: |
+      `createRoot` makes concurrent rendering possible. You opt in per update with `startTransition`
+      or `useDeferredValue`, so typing and clicks stay immediate.
+
+  - id: deferred-value
+    type: single
+    difficulty: apply
+    source: transitions
+    prompt: A heavy chart receives `filter` as a prop from a parent you don't control, and typing in the parent's input lags. What fits?
+    choices:
+      - '`const deferredFilter = useDeferredValue(filter)`, and render the chart with it'
+      - Wrap the parent's `setFilter` in `startTransition`
+      - '`useEffect` that copies `filter` into local state'
+      - '`React.memo` on the input'
+    answer: 0
+    explanation: |
+      `useDeferredValue` gives you a copy that may lag behind during heavy renders, so urgent typing
+      stays fast. `startTransition` needs access to the code that sets the state.
+
+  - id: hydration-time
+    type: single
+    difficulty: apply
+    source: hydration-mismatches
+    prompt: This server-rendered component causes a hydration error. Why, and what is the fix?
+    code:
+      lang: jsx
+      text: |
+        function Footer() {
+          return <p>Page generated at {new Date().toLocaleTimeString()}</p>
+        }
+    choices:
+      - The server and the browser render different times; render a stable value first and set the time in an effect
+      - '`toLocaleTimeString` doesn''t exist on the server'
+      - A `<p>` can't contain text and an expression
+      - Footers must be Client Components
+    answer: 0
+    explanation: |
+      The first client render must produce the same HTML as the server. Browser-only or
+      time-dependent values belong in an effect, which runs after hydration.
+
+  - id: invalid-nesting
+    type: single
+    difficulty: apply
+    source: hydration-mismatches
+    prompt: 'A component renders `<p><div>Price</div></p>` and gets a hydration mismatch, with no dates or random values involved. Why?'
+    choices:
+      - The HTML is invalid, so the browser's parser fixes it differently from what React expects
+      - '`<div>` elements can''t be server-rendered'
+      - The text "Price" is translated by the browser
+      - React requires a key on every `<div>`
+    answer: 0
+    explanation: |
+      A `<p>` can't contain a `<div>`, so the parser closes the paragraph early. The real DOM then
+      doesn't match React's tree. Use a `<div>` or `<span>` that fits the HTML rules.
+
+  - id: streaming-suspense
+    type: single
+    difficulty: apply
+    source: server-rendering-and-hydration
+    prompt: The product page's reviews load slowly and delay the whole server-rendered page. How does streaming SSR help?
+    choices:
+      - Wrap the reviews in `<Suspense>`; the server sends the rest of the HTML first and streams the reviews when ready
+      - Render the whole page on the client instead
+      - Cache the reviews in `localStorage`
+      - Move the reviews into a `useEffect`
+    answer: 0
+    explanation: |
+      `<Suspense>` boundaries split the HTML into pieces, so slow parts don't block the rest. With
+      selective hydration, the part the user interacts with first is hydrated first.
+
+  - id: server-component-can
+    type: multi
+    difficulty: apply
+    source: server-components
+    prompt: What can a Server Component do? Select all that apply.
+    choices:
+      - Be an `async` function that awaits a database query
+      - Read a secret from the server environment
+      - Use `useState` to track an input value
+      - Attach an `onClick` handler
+    answer: [0, 1]
+    explanation: |
+      Server Components run only on the server, so they can load data directly and their code never
+      reaches the browser. For state and handlers, import a Client Component.
+
+  - id: interview-setstate
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What happens when you call `setState`?" Which answer is strongest?'
+    choices:
+      - React schedules a render; in the render phase it calls the component and its children for a new tree, compares it with the previous one, commits only the differences to the DOM, and effects run after the browser paints
+      - React updates the DOM immediately and synchronously
+      - React re-renders the whole app from the root
+      - The variable changes at once, and React re-reads it on the next click
+    answer: 0
+    explanation: |
+      The strong answer walks through scheduling, render, reconciliation, commit and effects, in that
+      order.
+
+  - id: nested-component
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: The input loses focus after every keystroke. Why?
+    code:
+      lang: jsx
+      text: |
+        function SearchPage() {
+          const [query, setQuery] = useState('')
+
+          function SearchBox() {
+            return <input value={query} onChange={(e) => setQuery(e.target.value)} />
+          }
+
+          return <SearchBox />
+        }
+    choices:
+      - '`SearchBox` is a new component type on every render, so React unmounts the old input and mounts a new one'
+      - Controlled inputs always lose focus
+      - '`setQuery` is asynchronous'
+      - The input is missing a `key`
+    answer: 0
+    explanation: |
+      Each render creates a new `SearchBox` function, and a different type means "remove and
+      rebuild". Define components at the top level and pass `query` as a prop.
+
+  - id: render-side-effect
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: '`trackPageView()` is called directly in a component''s body. Analytics shows two or more page views per visit. Why?'
+    choices:
+      - React may call a component many times per update, or throw renders away, so side effects in render run an unknown number of times
+      - The analytics library is buggy
+      - Users reload the page
+      - Server Components always render twice
+    answer: 0
+    explanation: |
+      Render must be pure. Concurrent rendering, Strict Mode and the React Compiler all rely on that.
+      Put the call in an effect or an event handler.
+
+  - id: mutated-state
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Clicking "Add" doesn't update the list on screen. Why?
+    code:
+      lang: jsx
+      text: |
+        function addItem(item) {
+          items.push(item)
+          setItems(items)
+        }
+    choices:
+      - The array is the same reference, so React sees no change and skips the render
+      - '`push` is not allowed on arrays in React'
+      - '`setItems` must be called before `push`'
+      - React only re-renders on click events
+    answer: 0
+    explanation: |
+      React compares the old and new state with `Object.is`. Create a new array instead:
+      `setItems([...items, item])`.
+
+  - id: interview-rsc-vs-ssr
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What are React Server Components, and how are they different from SSR?" Which answer is strongest?'
+    choices:
+      - Server Components run only on the server, load data directly and send no JavaScript; SSR turns components into HTML for the first load, and those components still hydrate; most components are Server Components and interactive ones use `'use client'`, at the cost of no state or effects on the server side
+      - They are the same thing with different names
+      - Server Components are SSR for class components
+      - SSR is the old version, and RSC replaces it completely
+    answer: 0
+    explanation: |
+      The strong answer separates "where does it run" from "how is the first HTML made", and names the
+      trade-off.
+
+  - id: interview-transition-speed
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How does `useTransition` help, and does it make the work faster?" Which answer is strongest?'
+    choices:
+      - It marks an update as non-urgent so React renders it in the background and lets typing interrupt it; the work isn't faster, the page just stays responsive; in React 19 it also accepts an async Action and tracks its pending state
+      - It moves the render to a Web Worker, so it's faster
+      - It caches the result, so the second render is instant
+      - It skips rendering components that didn't change
+    answer: 0
+    explanation: |
+      The strong answer is honest about what it doesn't do, which is exactly what the follow-up tries
+      to catch.

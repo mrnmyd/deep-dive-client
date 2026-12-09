@@ -1,0 +1,360 @@
+topic: topic_cap_consistency
+status: draft
+questions:
+  - id: async-replication
+    type: single
+    difficulty: recall
+    source: replication-in-one-minute
+    prompt: With **asynchronous** replication, when does a write return to the client?
+    choices:
+      - Before the replicas have it, so it's fast but replicas can lag behind
+      - After every replica confirms it
+      - After a majority of replicas confirm it
+      - Only after the next backup
+    answer: 0
+    explanation: |
+      Synchronous replication waits for replicas, which is safer but slower. The gap a replica is
+      behind is called replication lag.
+
+  - id: partition-meaning
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: In CAP, what is a **network partition**?
+    choices:
+      - Some machines can't reach others, while all of them are still running
+      - A database table split across disks
+      - A Kafka topic's partition
+      - A server that has crashed
+    answer: 0
+    explanation: |
+      During a partition, a replicated system must choose: reject some requests to stay correct, or keep
+      answering and risk old data.
+
+  - id: pacelc-else
+    type: single
+    difficulty: recall
+    source: pacelc
+    prompt: In PACELC, what does the "ELC" part say?
+    choices:
+      - Else, in normal running, you trade latency against consistency
+      - Every leader is consistent
+      - Eventual consistency is the default
+      - Errors lead to compaction
+    answer: 0
+    explanation: |
+      Partitions are rare, but every write pays for its replication choice. Waiting for replicas gives
+      consistency and adds latency.
+
+  - id: models-order
+    type: order
+    difficulty: recall
+    source: consistency-models
+    prompt: Put these consistency models in order, from strongest to weakest.
+    choices:
+      - Linearizable
+      - Sequential
+      - Causal
+      - Eventual
+    explanation: |
+      Stronger models are easier to reason about, but they cost latency and availability.
+
+  - id: crdt-fill
+    type: fill
+    difficulty: recall
+    source: what-ap-systems-do-when-the-network-heals
+    prompt: A data type whose copies can always be merged without conflicts, like a counter or a set, is called a ____.
+    accept: ['CRDT']
+    explanation: |
+      CRDTs let AP systems merge both sides after a partition without dropping writes, unlike
+      last-write-wins.
+
+  - id: zk-sequential
+    type: single
+    difficulty: recall
+    source: sequential
+    prompt: ZooKeeper's writes are linearizable, but its normal reads are only sequential. How do you read the latest value?
+    choices:
+      - Call `sync()` before the read
+      - Read twice and take the larger value
+      - Restart the client
+      - Use a longer session timeout
+    answer: 0
+    explanation: |
+      Sequential means everyone sees writes in the same order, but a read can lag real time.
+
+  - id: monotonic
+    type: single
+    difficulty: recall
+    source: consistency-models
+    prompt: What does **monotonic reads** promise?
+    choices:
+      - A user never sees data go back in time
+      - Every read sees the latest write
+      - Reads are always faster than writes
+      - All users see the same value at once
+    answer: 0
+    explanation: |
+      Without it, a user might see a comment, refresh, hit a more lagging replica, and see it vanish.
+      Reading from one replica gives this.
+
+  - id: not-pick-two
+    type: single
+    difficulty: apply
+    source: what-cap-does-not-say
+    prompt: A teammate says "we'll pick C and A and skip P". What is wrong with that?
+    choices:
+      - Partitions happen in real networks, so you can't opt out of P; the real choice is C or A during a partition
+      - Nothing; CA systems are common for replicated data
+      - P is optional only for NoSQL databases
+      - You can only pick one of the three
+    answer: 0
+    explanation: |
+      When there is no partition, you can have both C and A. The choice only matters during one.
+
+  - id: cap-vs-acid
+    type: single
+    difficulty: apply
+    source: what-cap-does-not-say
+    prompt: How does the C in CAP differ from the C in ACID?
+    choices:
+      - CAP's C means every read sees the latest write across replicas; ACID's C means the data follows your rules, like constraints
+      - They mean the same thing
+      - CAP's C is about constraints; ACID's C is about replicas
+      - ACID has no C
+    answer: 0
+    explanation: |
+      Mixing them up is a common interview slip. One is about replicas agreeing, the other about valid
+      data.
+
+  - id: cp-side
+    type: single
+    difficulty: apply
+    source: cap
+    prompt: 'A three-node etcd cluster is split: one node on one side, two on the other. What does the single node do with writes?'
+    choices:
+      - Rejects them, because it can't reach a majority; the two-node side keeps working
+      - Accepts them and merges later
+      - Accepts them with last-write-wins
+      - Forwards them by email
+    answer: 0
+    explanation: |
+      etcd leans CP. The side without a majority refuses requests so the data stays correct.
+
+  - id: lww-loss
+    type: single
+    difficulty: apply
+    source: what-ap-systems-do-when-the-network-heals
+    prompt: 'During a partition, two sides each accept a different update to the same shopping cart. When the network heals, the system uses last-write-wins. What can happen?'
+    choices:
+      - One side's update is silently dropped
+      - Both updates are kept and merged
+      - The system rejects both updates
+      - The user is asked to choose
+    answer: 0
+    explanation: |
+      LWW keeps the write with the newest timestamp. For a cart, a CRDT-style set or an app-level merge
+      keeps both items.
+
+  - id: quorum-math
+    type: single
+    difficulty: apply
+    source: quorums
+    prompt: With N = 3 replicas, which setting makes every read overlap the last confirmed write?
+    choices:
+      - W = 2 and R = 2
+      - W = 1 and R = 1
+      - W = 1 and R = 2
+      - W = 2 and R = 1
+    answer: 0
+    explanation: |
+      You need R + W > N. Here 2 + 2 = 4 is more than 3. Each of the other choices sums to 3 or less,
+      so a read might miss the write.
+
+  - id: quorum-not-linearizable
+    type: single
+    difficulty: apply
+    source: quorums
+    prompt: Cassandra uses `QUORUM` reads and writes. Two users try to claim the same username at once. Is that enough?
+    choices:
+      - No; quorums aren't fully linearizable, so use a lightweight transaction, which runs Paxos, for the compare-and-set
+      - Yes, R + W > N makes all operations linearizable
+      - Yes, as long as clocks are in sync
+      - No; you need `ONE` reads instead
+    answer: 0
+    explanation: |
+      Failed writes and timing cases can still give odd results. A real compare-and-set needs
+      consensus.
+
+  - id: ryw-fix
+    type: single
+    difficulty: apply
+    source: read-your-writes
+    prompt: A user saves their profile, the page reloads from a lagging replica, and the old name appears. What is a common fix?
+    choices:
+      - Store the version of the user's last write in the session, and read from a replica that has reached it, or from the leader
+      - Send every user's reads to the leader forever
+      - Ask the user to wait 10 seconds
+      - Turn off replication
+    answer: 0
+    explanation: |
+      A simpler way is to read from the leader for a few seconds after a write. Other users can still
+      read from any replica.
+
+  - id: chat-causal
+    type: single
+    difficulty: apply
+    source: causal
+    prompt: In a chat thread, a reply must never appear before the message it answers. Which model is the minimum you need?
+    choices:
+      - Causal
+      - Linearizable
+      - Eventual
+      - None; chat needs no ordering
+    answer: 0
+    explanation: |
+      Causal keeps related events in order. Unrelated messages can appear in any order, which keeps it
+      cheaper than linearizable.
+
+  - id: per-feature
+    type: multi
+    difficulty: apply
+    source: choosing-per-feature
+    prompt: Which features in an online shop need **linearizable** consistency? Select all that apply.
+    choices:
+      - Reserving the last units of stock
+      - Taking a unique username
+      - Moving money between accounts
+      - Showing the view count on a product
+    answer: [0, 1, 2]
+    explanation: |
+      A view count can be off by a few for seconds. Stock, unique names and money cannot.
+
+  - id: linearizable-cost
+    type: single
+    difficulty: apply
+    source: linearizable
+    prompt: What is the main cost of linearizable reads?
+    choices:
+      - Reads go to the leader or need a quorum, so they're slower and fail if the majority can't be reached
+      - They use more disk space
+      - They need a special client library in every language
+      - They only work for numbers
+    answer: 0
+    explanation: |
+      That cost is why you use them only for locks, leader election, unique names and balances.
+
+  - id: eventual-fit
+    type: single
+    difficulty: apply
+    source: eventual
+    prompt: Which data is a good fit for eventual consistency?
+    choices:
+      - Search results and recommendation lists
+      - An account balance
+      - A distributed lock
+      - A unique order number
+    answer: 0
+    explanation: |
+      A few seconds of staleness is fine there, and eventual is cheap, fast and always available.
+
+  - id: clock-drift
+    type: single
+    difficulty: apply
+    source: clocks-and-ordering
+    prompt: Server A's clock runs 2 seconds ahead of server B's. A user writes on A, then a second later writes again on B. Last-write-wins keeps which write?
+    choices:
+      - The first write from A, because its timestamp looks newer
+      - The second write from B, because it really came later
+      - Both writes
+      - Neither; the system detects the drift
+    answer: 0
+    explanation: |
+      Clocks drift even with NTP. Logical clocks order by cause instead, and Spanner bounds clock error
+      with atomic clocks and GPS.
+
+  - id: whole-db-label
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A candidate says "we can''t use Cassandra for payments, because Cassandra is AP". What is the weakness in this argument?'
+    choices:
+      - Most databases let you choose per request, for example with consistency levels or lightweight transactions, so a single label is too simple
+      - Cassandra is actually CA
+      - Payments never need consistency
+      - Cassandra doesn't support replication
+    answer: 0
+    explanation: |
+      The decision should come from the features you need and their cost, not from one label. Payments
+      may still fit better on a single-leader SQL database.
+
+  - id: one-model
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A design makes every read in a social app linearizable, "to be safe". What is the problem?
+    choices:
+      - Every read pays leader or quorum latency and fails during partitions, even for likes and feeds that don't need it
+      - Nothing; stronger is always better
+      - Linearizable reads can return wrong data
+      - It makes writes impossible
+    answer: 0
+    explanation: |
+      Use strong consistency only where the feature needs it. Most designs mix models.
+
+  - id: lag-in-ui
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Support reports: "I posted a comment, the page reloaded, and my comment was gone, but it came back a minute later." What happened?'
+    choices:
+      - The reload read from a lagging replica; the app needs read-your-writes for the author
+      - The comment was deleted and restored by a moderator
+      - The browser cache was full
+      - The database lost the write
+    answer: 0
+    explanation: |
+      Replication lag is invisible in design diagrams and very visible in the UI. Plan for it.
+
+  - id: interview-cap
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What does the CAP theorem really say?" Which answer is strongest?'
+    choices:
+      - During a network partition, a replicated system chooses between consistency (reject some requests) and availability (answer, maybe with old data); it's not "pick 2 of 3", because partitions happen, and without a partition you can have both
+      - You can pick any two of consistency, availability and partition tolerance
+      - Distributed databases can never be consistent
+      - It says SQL databases are CP and NoSQL databases are AP
+    answer: 0
+    explanation: |
+      The strong answer corrects the common myth and says when the choice applies.
+
+  - id: interview-ecommerce
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How would you choose consistency for an e-commerce system?" Which answer is strongest?'
+    choices:
+      - Per feature; stock and payments get strong consistency through a single leader or a transaction; cart and profile get read-your-writes; reviews, view counts and search can be eventual
+      - Strong consistency everywhere, to be safe
+      - Eventual consistency everywhere, for speed
+      - Whatever the database's default is
+    answer: 0
+    explanation: |
+      The strong answer matches each feature to the cheapest model that is still correct.
+
+  - id: interview-lww
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is last-write-wins risky?" Which answer is strongest?'
+    choices:
+      - It picks the winner by timestamp and clocks drift, so a later write can lose with no error; it's fine where losing a rare update doesn't matter, and for important data I use a single leader, version checks or CRDTs
+      - It's slow because it compares timestamps
+      - It isn't risky if you use UTC
+      - It only works with SQL databases
+    answer: 0
+    explanation: |
+      UTC doesn't fix drift. The strong answer names the failure, when it's acceptable and the
+      alternatives.

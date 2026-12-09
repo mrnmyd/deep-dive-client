@@ -1,0 +1,395 @@
+topic: topic_architecture
+status: draft
+questions:
+  - id: modular-monolith
+    type: single
+    difficulty: recall
+    source: monolith-modular-monolith-microservices
+    prompt: What is a **modular monolith**?
+    choices:
+      - One deployable app with strict internal modules that talk through clear interfaces, not each other's tables
+      - Many small services that share one database
+      - A monolith split into one module per developer
+      - A monolith that runs on several servers
+    answer: 0
+    explanation: |
+      It keeps one deploy and one transaction, with clear borders. It needs discipline to keep those
+      borders.
+
+  - id: conways-law
+    type: fill
+    difficulty: recall
+    source: when-microservices-make-sense
+    prompt: "____'s Law says a system's structure copies the structure of the teams that build it."
+    accept: ['Conway']
+    explanation: |
+      So draw service borders along team borders. Microservices mainly solve a people problem.
+
+  - id: bounded-context
+    type: single
+    difficulty: recall
+    source: bounded-contexts
+    prompt: In domain-driven design, what is a **bounded context**?
+    choices:
+      - A business area where each word has one clear meaning, with its own model and data
+      - A limit on how many classes a service may have
+      - The memory limit of a container
+      - A set of services behind one load balancer
+    answer: 0
+    explanation: |
+      In Auth, a "user" is an email and a password hash; in Billing, it's addresses and tax data. Each
+      context owns its own version.
+
+  - id: north-south
+    type: single
+    difficulty: recall
+    source: gateway-or-service-mesh
+    prompt: Which traffic does a **service mesh** like Istio mainly handle?
+    choices:
+      - Traffic between services inside the system (east-west)
+      - Traffic from outside clients into the system (north-south)
+      - Traffic between data centres only
+      - Database replication traffic
+    answer: 0
+    explanation: |
+      The gateway is the front door for outside clients. A mesh adds mTLS, retries and metrics through a
+      proxy next to each service.
+
+  - id: k8s-discovery
+    type: single
+    difficulty: recall
+    source: service-discovery
+    prompt: In Kubernetes, how does the order service find a healthy payments instance?
+    choices:
+      - It calls the Service's DNS name, like `payments.default.svc`, and Kubernetes keeps the list of healthy pods behind it
+      - It reads pod IP addresses from a config file
+      - It asks the API gateway for every call
+      - It broadcasts a message to all pods
+    answer: 0
+    explanation: |
+      Pods start, stop and move all the time. Outside Kubernetes, a registry like Consul plays this
+      role.
+
+  - id: breaker-states
+    type: order
+    difficulty: recall
+    source: circuit-breaker
+    prompt: 'Put the circuit breaker states in order, for a dependency that fails and then recovers.'
+    choices:
+      - Closed; calls go through and failures are counted
+      - Open; calls fail at once without reaching the service
+      - Half-open; a few test calls go through
+      - Closed again; the test calls succeeded
+    explanation: |
+      If the test calls in half-open fail, the breaker goes back to open and waits again.
+
+  - id: compensating
+    type: single
+    difficulty: recall
+    source: sagas
+    prompt: In a saga, what is a **compensating action**?
+    choices:
+      - A step that undoes an earlier step in business terms, like a refund for a charge
+      - A database rollback across all services
+      - A retry of the failed step
+      - A bonus paid to the customer for a delay
+    answer: 0
+    explanation: |
+      It is not a real rollback, because others may already have seen the change. The customer may have
+      seen the charge before the refund.
+
+  - id: strangler
+    type: single
+    difficulty: apply
+    source: splitting-a-monolith-the-strangler-fig
+    prompt: A team wants to move a large monolith to services without a big rewrite. Which approach fits?
+    choices:
+      - Put a gateway in front, build one feature as a new service, route its traffic there, and repeat feature by feature
+      - Freeze features for a year and rewrite everything
+      - Split the database into many schemas first, then the code
+      - Run the monolith in several containers
+    answer: 0
+    explanation: |
+      The strangler fig lets you stop at any step, and each step can be rolled back.
+
+  - id: small-team
+    type: single
+    difficulty: apply
+    source: when-microservices-make-sense
+    prompt: One team of five builds one product. Which style should they start with?
+    choices:
+      - A modular monolith, with clear module borders
+      - Twelve microservices, one per domain
+      - One microservice per developer
+      - Serverless functions for every endpoint
+    answer: 0
+    explanation: |
+      With one team, nobody blocks anyone on releases, so microservices only add network failures and
+      operations work.
+
+  - id: bff
+    type: single
+    difficulty: apply
+    source: backend-for-frontend
+    prompt: The mobile app needs small responses, and the web app wants rich ones. Both call the same gateway. What pattern helps?
+    choices:
+      - A backend for frontend (BFF) per client type, usually owned by the team that owns that app
+      - A service mesh
+      - A bigger shared gateway with flags for each client
+      - Sending the full response and letting mobile ignore fields
+    answer: 0
+    explanation: |
+      Each BFF shapes responses for its client, without one gateway trying to serve everyone.
+
+  - id: gateway-jobs
+    type: multi
+    difficulty: apply
+    source: api-gateway
+    prompt: Which jobs belong in an API gateway? Select all that apply.
+    choices:
+      - Checking the token once and passing the user id on
+      - Rate limiting outside clients
+      - Adding a correlation id for tracing
+      - Calculating discounts for the checkout
+    answer: [0, 1, 2]
+    explanation: |
+      Business rules like discounts stay out, or the gateway becomes a new monolith that every team
+      must change.
+
+  - id: timeout-order
+    type: single
+    difficulty: apply
+    source: timeouts
+    prompt: 'The gateway calls the order service, which calls payments. Payments has a 2-second timeout internally. Which gateway timeout makes sense?'
+    choices:
+      - Longer than the order service's own timeout, so the caller doesn't give up while work is still running
+      - Shorter than payments' timeout, to fail fast
+      - No timeout, so requests always finish
+      - Exactly the same as every other layer
+    answer: 0
+    explanation: |
+      Timeouts should get longer as you go up the chain. A caller that gives up first leaves work
+      running with no one waiting for it.
+
+  - id: retry-what
+    type: single
+    difficulty: apply
+    source: retries
+    prompt: Which failed call is safe to retry with backoff?
+    choices:
+      - A `GET /orders/42` that got a `503`
+      - A `POST /payments` with no idempotency key that timed out
+      - A `POST /orders` that got a `400 Bad Request`
+      - A `PUT` that got a `403 Forbidden`
+    answer: 0
+    explanation: |
+      Retry only errors that may go away, on idempotent calls. A timed-out payment may have worked, and
+      a `400` or `403` will fail the same way again.
+
+  - id: retry-multiplication
+    type: output
+    difficulty: apply
+    source: retries
+    prompt: Each layer tries a failed call up to 3 times. The database is down. What does this program print?
+    code:
+      lang: java
+      text: |
+        public class Layers {
+            static int dbCalls = 0;
+
+            static void callWithTries(int tries, Runnable call) {
+                for (int i = 0; i < tries; i++) {
+                    try { call.run(); return; } catch (RuntimeException e) { /* try again */ }
+                }
+                throw new RuntimeException("gave up");
+            }
+
+            static void database() { dbCalls++; throw new RuntimeException("down"); }
+            static void service() { callWithTries(3, Layers::database); }
+            static void gateway() { callWithTries(3, Layers::service); }
+
+            public static void main(String[] args) {
+                try { callWithTries(3, Layers::gateway); } catch (RuntimeException e) { }
+                System.out.println(dbCalls);
+            }
+        }
+    choices:
+      - '27'
+      - '9'
+      - '3'
+      - '1'
+    answer: 0
+    explanation: |
+      3 × 3 × 3. Retries at every layer multiply the load on a service that is already down. Retry at
+      one layer, with a small limit.
+
+  - id: breaker-fallback
+    type: single
+    difficulty: apply
+    source: circuit-breaker
+    prompt: What happens to `charge` calls while the `payments` circuit breaker is open?
+    code:
+      lang: java
+      text: |
+        @CircuitBreaker(name = "payments", fallbackMethod = "paymentPending")
+        public PaymentResult charge(Order order) {
+            return paymentClient.charge(order.id(), order.total());
+        }
+
+        PaymentResult paymentPending(Order order, Throwable error) {
+            return PaymentResult.pending(order.id());
+        }
+    choices:
+      - They fail at once without calling payments, and the fallback returns a pending result to finish later
+      - They wait until payments recovers
+      - They are retried every second until they succeed
+      - They go to another random service
+    answer: 0
+    explanation: |
+      Failing fast frees your threads and gives payments time to recover. The fallback keeps the user
+      flow going.
+
+  - id: bulkhead
+    type: single
+    difficulty: apply
+    source: bulkheads
+    prompt: 'A slow recommendations service blocks all 200 request threads, so checkout stops working too. Which pattern prevents this?'
+    choices:
+      - A bulkhead; give recommendations its own small pool, so it can only block that pool
+      - A bigger shared thread pool
+      - An API gateway
+      - A saga
+    answer: 0
+    explanation: |
+      Like the walls in a ship, a bulkhead keeps one leak from sinking everything. Timeouts help too.
+
+  - id: saga-reverse
+    type: single
+    difficulty: apply
+    source: sagas
+    prompt: 'A saga runs: reserve stock, charge payment, schedule shipment. Scheduling fails. What happens next?'
+    choices:
+      - Refund the payment, then release the stock
+      - Release the stock, then refund the payment
+      - Retry the whole saga from the start
+      - Roll back one distributed database transaction
+    answer: 0
+    explanation: |
+      Compensations run for the completed steps in reverse order. Each must be idempotent, because
+      messages can arrive twice.
+
+  - id: orchestration
+    type: single
+    difficulty: apply
+    source: choreography-and-orchestration
+    prompt: An order flow has eight steps, and support often asks "where is this order stuck?". Which saga style fits?
+    choices:
+      - Orchestration; one coordinator holds the state of each saga, which makes retries and support easier
+      - Choreography; each service reacts to events from the others
+      - Two-phase commit across all eight services
+      - One big database transaction
+    answer: 0
+    explanation: |
+      Choreography is simple for two or three steps, but the whole flow is hard to see. Tools like
+      Temporal store saga state for you.
+
+  - id: shared-db
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'Five services read and write the same `orders` tables. Every schema change needs all five teams to deploy together. What is this, and what is the fix?'
+    choices:
+      - A distributed monolith; each service should own its data and share it through an API or events
+      - A healthy microservice setup
+      - A modular monolith
+      - A service mesh problem
+    answer: 0
+    explanation: |
+      The services are coupled through the tables, so they lose the main benefit of independent
+      deploys. A slow query from one also slows the others.
+
+  - id: sync-chain
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A request goes gateway → A → B → C → D, all synchronous. Each service has 99.9% uptime. Why is this design risky?'
+    choices:
+      - Latency adds up and the chances of failure multiply, so the whole chain is less reliable than any one service
+      - Synchronous calls are always faster
+      - The gateway can only call one service
+      - It's fine, because each service is reliable
+    answer: 0
+    explanation: |
+      0.999⁴ is about 99.6%. Each hop adds latency and a new way to fail. Use async events or merge
+      services that always call each other.
+
+  - id: no-timeout
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A third-party tax API started taking 60 seconds to respond. Within minutes the whole order service stopped answering, even for endpoints that don''t use tax. Why?'
+    choices:
+      - The calls had no timeout, so they held threads until none were left for any request
+      - The tax API sent a virus
+      - The database ran out of disk
+      - The load balancer removed all instances
+    answer: 0
+    explanation: |
+      Set a timeout on every outgoing call, and consider a bulkhead and a circuit breaker for slow
+      dependencies.
+
+  - id: interview-split
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you split a monolith into microservices?" Which answer is strongest?'
+    choices:
+      - When teams block each other on releases or conflicts, or one part needs very different scale; before that, a modular monolith is cheaper; when I split, I use the strangler fig and move one feature at a time
+      - Always, because microservices are the modern way
+      - When the codebase passes 100,000 lines
+      - Never, because monoliths are always better
+    answer: 0
+    explanation: |
+      The strong answer ties the decision to a real problem and names a safe way to migrate.
+
+  - id: interview-retries
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When are retries dangerous?" Which answer is strongest?'
+    choices:
+      - When the call isn't idempotent, because the first try may have worked and a retry charges twice; and when every layer retries, because load multiplies during an outage; so I retry only safe calls, with backoff, jitter and a small limit
+      - Never, retries always help
+      - Only when the network is slow
+      - When you use more than one thread
+    answer: 0
+    explanation: |
+      The strong answer names both dangers and the safeguards.
+
+  - id: interview-gateway
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"What does an API gateway do, and what should it not do?" Which answer is strongest?'
+    choices:
+      - It's the front door for outside clients; it routes, checks tokens, limits rates and adds tracing headers; it shouldn't hold business rules, and internal calls usually go directly or through a mesh
+      - It runs all business logic so services stay simple
+      - It replaces the need for authentication in services
+      - It stores data for all services
+    answer: 0
+    explanation: |
+      The strong answer gives both halves of the question.
+
+  - id: jitter
+    type: single
+    difficulty: apply
+    source: words-to-know
+    prompt: Why add **jitter** to exponential backoff?
+    choices:
+      - So thousands of clients that failed at the same moment don't all retry at the same moment
+      - To make each retry faster
+      - To encrypt the retry request
+      - To make retries happen in a fixed order
+    answer: 0
+    explanation: |
+      Without jitter, clients retry in waves that hit the recovering service all at once.

@@ -1,0 +1,412 @@
+topic: topic_networking
+status: draft
+questions:
+  - id: cname
+    type: single
+    difficulty: recall
+    source: dns
+    prompt: Which DNS record makes `www.example.com` an alias for another name?
+    choices:
+      - CNAME
+      - A
+      - MX
+      - TXT
+    answer: 0
+    explanation: |
+      A and AAAA hold IP addresses, MX names the mail server, and TXT holds free text like SPF
+      records.
+
+  - id: ttl-tradeoff
+    type: single
+    difficulty: recall
+    source: ttl
+    prompt: What is the trade-off of a low DNS TTL?
+    choices:
+      - Changes reach users faster, but resolvers look the name up more often
+      - Changes take longer to reach users, but there are fewer lookups
+      - It makes DNS answers more secure
+      - It makes the website load faster for every request
+    answer: 0
+    explanation: |
+      TTL is how long a resolver may cache an answer. Low means flexible but more lookups; high means
+      fewer lookups but slow changes.
+
+  - id: layer7-features
+    type: multi
+    difficulty: recall
+    source: layer-4-and-layer-7
+    prompt: What can a Layer 7 load balancer do that a Layer 4 one usually can't? Select all that apply.
+    choices:
+      - Route by URL path or header
+      - End TLS
+      - Retry a safe (idempotent) request on another server
+      - Forward raw TCP for a database
+    answer: [0, 1, 2]
+    explanation: |
+      A Layer 7 balancer understands HTTP. A Layer 4 balancer sees only IP addresses and ports, which
+      makes it the better fit for non-HTTP traffic like databases.
+
+  - id: anycast-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: When many locations share one IP address and internet routing sends each user to the nearest one, it is called ____.
+    accept: ['anycast']
+    explanation: |
+      Anycast moves users away from a failed location in seconds, without waiting for DNS caches to
+      expire.
+
+  - id: http3-transport
+    type: single
+    difficulty: recall
+    source: tcp-and-http-versions
+    prompt: What does HTTP/3 run on?
+    choices:
+      - QUIC, over UDP
+      - TCP, with many streams
+      - WebSockets
+      - TLS 1.2 over TCP
+    answer: 0
+    explanation: |
+      With QUIC, a lost packet blocks only its own stream, and the connection survives a switch from
+      Wi-Fi to mobile data.
+
+  - id: origin-term
+    type: single
+    difficulty: recall
+    source: cdn
+    prompt: In CDN terms, what is the **origin**?
+    choices:
+      - Your own server, where the CDN fetches content it doesn't have yet
+      - The edge location closest to the user
+      - The user's browser cache
+      - The DNS server for the domain
+    answer: 0
+    explanation: |
+      The first request for a file goes to the origin. Later requests are served from the edge until
+      the copy expires or is purged.
+
+  - id: envoy-sidecar
+    type: single
+    difficulty: recall
+    source: reverse-proxy
+    prompt: In a service mesh like Istio, which proxy runs next to each service as a sidecar?
+    choices:
+      - Envoy
+      - Nginx
+      - HAProxy
+      - Squid
+    answer: 0
+    explanation: |
+      Envoy handles routing, retries, mTLS and metrics for each service, so the app code doesn't have
+      to.
+
+  - id: request-path
+    type: order
+    difficulty: apply
+    source: how-a-request-reaches-your-server
+    prompt: Put the steps of a typical API request in order, for a request the CDN can't answer from its cache.
+    choices:
+      - The browser asks DNS for the IP address
+      - The request reaches the nearest CDN edge
+      - The load balancer picks a healthy app server
+      - The app server reads from the cache or database
+    explanation: |
+      Each box adds a little latency and can fail. A good design knows why each one is there.
+
+  - id: least-connections
+    type: single
+    difficulty: apply
+    source: how-it-picks-a-server
+    prompt: Most requests take 20 ms, but report exports take 30 seconds. With round robin, some servers get overloaded. Which strategy fits better?
+    choices:
+      - Least connections
+      - Round robin with more servers
+      - Hash on the user ID
+      - Random choice
+    answer: 0
+    explanation: |
+      Round robin assumes requests cost about the same. Least connections sends new work to the
+      server with the fewest open requests, so slow exports don't pile up on one server.
+
+  - id: weighted
+    type: single
+    difficulty: apply
+    source: how-it-picks-a-server
+    prompt: Two servers have 8 CPUs and one has 16. Which strategy shares load fairly?
+    choices:
+      - Weighted, giving the bigger server a bigger share
+      - Plain round robin
+      - Hash on the client IP
+      - Send everything to the biggest server
+    answer: 0
+    explanation: |
+      With plain round robin, the big server is underused and the small ones fill up first. Weights
+      match each server's share to its size.
+
+  - id: mod-n-output
+    type: output
+    difficulty: apply
+    source: the-problem-with-hash-mod-n
+    prompt: A cache cluster grows from 10 to 11 servers, with `key % N` choosing the server. What does this print?
+    code:
+      lang: java
+      text: |
+        public class ModN {
+            public static void main(String[] args) {
+                int moved = 0;
+                for (int key = 0; key < 1000; key++) {
+                    if (key % 10 != key % 11) moved++;   // 10 cache servers, then 11
+                }
+                System.out.println(moved + " of 1000 keys move");
+            }
+        }
+    choices:
+      - 900 of 1000 keys move
+      - 91 of 1000 keys move
+      - 100 of 1000 keys move
+      - 0 of 1000 keys move
+    answer: 0
+    explanation: |
+      About 90% of keys move, so the cache is suddenly almost empty and the database takes the load.
+      Consistent hashing moves only about 1/N, here about 9%.
+
+  - id: ring-output
+    type: output
+    difficulty: apply
+    source: how-the-ring-works
+    prompt: Servers B, C and D sit at ring positions 40, 90 and 192. What does this print?
+    code:
+      lang: java
+      text: |
+        import java.util.Map;
+        import java.util.TreeMap;
+
+        public class Ring {
+            public static void main(String[] args) {
+                TreeMap<Integer, String> ring = new TreeMap<>(Map.of(40, "B", 90, "C", 192, "D"));
+
+                for (int keyHash : new int[] {53, 128, 200}) {
+                    Map.Entry<Integer, String> e = ring.ceilingEntry(keyHash);   // first node clockwise
+                    String node = e != null ? e.getValue() : ring.firstEntry().getValue();
+                    System.out.print(keyHash + "->" + node + " ");
+                }
+                System.out.println();
+
+                ring.remove(90);   // server C leaves
+                Map.Entry<Integer, String> e = ring.ceilingEntry(53);
+                System.out.println("53->" + e.getValue());
+            }
+        }
+    choices:
+      - 53->C 128->D 200->B, then 53->D
+      - 53->B 128->C 200->D, then 53->B
+      - 53->C 128->D 200->D, then 53->D
+      - 53->C 128->D 200->B, then 53->B
+    answer: 0
+    explanation: |
+      Each key goes to the first server clockwise, and 200 wraps around to B. When C leaves, only its
+      keys move, to the next server D; keys on B and D stay put.
+
+  - id: virtual-nodes
+    type: single
+    difficulty: apply
+    source: virtual-nodes
+    prompt: With only 3 cache servers on a hash ring, one server gets 55% of the keys. What fixes the imbalance?
+    choices:
+      - Give each server many virtual nodes on the ring
+      - Switch back to `hash % N`
+      - Use `String.hashCode()` for the ring
+      - Add a second ring
+    answer: 0
+    explanation: |
+      Three random positions can split the ring very unevenly. Many positions per server average out,
+      and a bigger server can take more of them.
+
+  - id: private-no-store
+    type: single
+    difficulty: apply
+    source: cache-headers
+    prompt: Which header fits the response of `GET /me/account`, which contains the user's personal details?
+    choices:
+      - '`Cache-Control: private, no-store`'
+      - '`Cache-Control: public, max-age=31536000, immutable`'
+      - '`Cache-Control: s-maxage=3600`'
+      - No header; CDNs never cache JSON
+    answer: 0
+    explanation: |
+      Shared caches like CDNs must never keep personal data, or the next user could get it. The
+      long-lived `immutable` header is for hashed static files.
+
+  - id: hashed-static
+    type: single
+    difficulty: apply
+    source: cache-headers
+    prompt: Which header fits `app.3f9a.js`, a build file with a content hash in its name?
+    choices:
+      - '`Cache-Control: public, max-age=31536000, immutable`'
+      - '`Cache-Control: private, no-store`'
+      - '`Cache-Control: no-cache`'
+      - '`Cache-Control: max-age=60`'
+    answer: 0
+    explanation: |
+      The name changes whenever the content does, so the file can be cached for a year. A new release
+      simply refers to a new name.
+
+  - id: nginx-backup
+    type: single
+    difficulty: apply
+    source: reverse-proxy
+    prompt: How does Nginx share traffic in this setup while all three servers are healthy?
+    code:
+      lang: nginx
+      text: |
+        upstream api {
+            server backend-1.internal:8080 weight=2;
+            server backend-2.internal:8080;
+            server backend-3.internal:8080 backup;
+        }
+    choices:
+      - backend-1 gets about twice as many requests as backend-2, and backend-3 gets none until the others fail
+      - All three get an equal share
+      - backend-3 gets the most, because it is the backup
+      - backend-1 gets everything, and the others are standby
+    answer: 0
+    explanation: |
+      `weight=2` doubles a server's share, and a `backup` server is used only when the primary servers
+      are unavailable.
+
+  - id: l4-for-database
+    type: single
+    difficulty: apply
+    source: layer-4-and-layer-7
+    prompt: You need to balance connections to a cluster of PostgreSQL read replicas. Which load balancer type fits?
+    choices:
+      - Layer 4, because the traffic is a database protocol, not HTTP
+      - Layer 7, so it can route by URL path
+      - A CDN
+      - DNS round robin only
+    answer: 0
+    explanation: |
+      A Layer 4 balancer forwards TCP without understanding the protocol, with low overhead. Layer 7
+      features like path routing don't apply to database traffic.
+
+  - id: lossy-mobile
+    type: single
+    difficulty: apply
+    source: tcp-and-http-versions
+    prompt: On lossy mobile networks, a page that loads 40 files over one HTTP/2 connection stalls often. Why, and what helps?
+    choices:
+      - One lost TCP packet blocks every stream on the connection; HTTP/3 over QUIC limits the block to one stream
+      - HTTP/2 can only send one file at a time; use HTTP/1.1
+      - The CDN is too far away; add server push
+      - The files are too big; turn off compression
+    answer: 0
+    explanation: |
+      HTTP/2 solved head-of-line blocking for HTTP requests, but TCP still delivers bytes in order.
+      QUIC handles streams separately at the transport level. Server push was removed from Chrome.
+
+  - id: sticky-sessions
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: The load balancer uses sticky sessions, and sessions live in each app server's memory. A server crashes. What happens, and what is the better design?
+    choices:
+      - Its users lose their sessions; keep app servers stateless and store sessions in a shared store like Redis
+      - Nothing; the load balancer copies sessions to the other servers
+      - All users lose their sessions
+      - The crashed server's users wait until it restarts, then continue
+    answer: 0
+    explanation: |
+      State in one server's memory dies with it, and sticky sessions also make load uneven. Shared
+      session storage lets any server handle any request.
+
+  - id: interview-tls-end
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"Where would you end TLS in your design?" Which answer is strongest?'
+    choices:
+      - At the edge (CDN or load balancer), to keep certificates in one place and save app CPU, then re-encrypt to the backends or use mTLS in a service mesh, so internal traffic isn't plain HTTP
+      - At the edge, then plain HTTP inside, because the network is private
+      - Only on each app server, never at the edge
+      - TLS isn't needed behind a CDN
+    answer: 0
+    explanation: |
+      The strong answer explains why the edge is convenient and doesn't assume the internal network is
+      safe.
+
+  - id: dns-failover
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: During a regional outage, the team changes the DNS record to the backup region and sets a 60-second TTL. An hour later, many users still reach the failed region. Why?
+    choices:
+      - DNS answers are cached in many places, and some resolvers and clients keep them longer than the TTL; anycast or health-checked load balancers move traffic much faster
+      - The TTL should have been 0
+      - DNS changes only apply at midnight
+      - The backup region was also down
+    answer: 0
+    explanation: |
+      You can't control every cache between you and the user. Plan failover with mechanisms that react
+      in seconds, and keep DNS for slower changes.
+
+  - id: single-lb
+    type: single
+    difficulty: analyse
+    source: the-load-balancer-must-not-fail-alone
+    prompt: 'A design shows one self-managed load balancer in front of twelve app servers. What is the weakness?'
+    choices:
+      - The load balancer is a single point of failure; run at least two, or use a managed load balancer that is already redundant
+      - Twelve servers are too many for one balancer to health-check
+      - Load balancers can't send traffic to more than eight servers
+      - There is no weakness, because the app servers are redundant
+    answer: 0
+    explanation: |
+      Twelve redundant servers don't help if the one entry point fails. Every layer on the request
+      path needs its own redundancy.
+
+  - id: plain-http-inside
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'TLS ends at the load balancer, and traffic to the app servers is plain HTTP "because it''s internal". A security review flags it. Why?'
+    choices:
+      - Anyone who gets into the network, or a compromised host, can read and change that traffic; re-encrypt to the backends or use mTLS
+      - Plain HTTP is slower than HTTPS inside a data center
+      - Load balancers can't forward plain HTTP
+      - The review is wrong; internal traffic is always safe
+    answer: 0
+    explanation: |
+      "Internal" is not the same as trusted. Encrypting every hop limits what an attacker gains from
+      one foothold.
+
+  - id: interview-consistent-hashing
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why is consistent hashing better than `hash mod N` for a distributed cache?" Which answer is strongest?'
+    choices:
+      - With `mod N`, changing the number of servers moves almost every key, emptying the cache and spiking the database; on a ring only about 1/N of keys move, and virtual nodes keep the shares even
+      - Consistent hashing is faster to compute
+      - It guarantees each server has exactly the same number of keys
+      - It removes the need for replication
+    answer: 0
+    explanation: |
+      The strong answer explains the failure mode of `mod N`, how the ring limits movement, and the
+      role of virtual nodes.
+
+  - id: interview-cdn
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What does a CDN give you, and what is the hard part?" Which answer is strongest?'
+    choices:
+      - Lower latency from edges near users, much less load on the origin, and DDoS absorption; the hard part is invalidation, so I use content-hashed file names with long TTLs for static files
+      - It makes the database faster
+      - It replaces the need for a load balancer
+      - It stores user sessions near the user
+    answer: 0
+    explanation: |
+      The strong answer lists the benefits and names the real difficulty with a practical way around
+      it.

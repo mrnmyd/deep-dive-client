@@ -1,0 +1,397 @@
+topic: topic_docker
+status: draft
+questions:
+  - id: image-vs-container
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is the difference between an **image** and a **container**?
+    choices:
+      - An image is a read-only package; a container is a running copy of it
+      - A container is the package; an image is a running copy
+      - They are the same thing
+      - An image is for Linux; a container is for Windows
+    answer: 0
+    explanation: |
+      You can start many containers from one image. Images are stored in a registry like Docker Hub or
+      Amazon ECR.
+
+  - id: cgroups
+    type: single
+    difficulty: recall
+    source: containers-are-not-virtual-machines
+    prompt: Which Linux feature limits how much CPU and memory a container can use?
+    choices:
+      - cgroups
+      - Namespaces
+      - Layers
+      - Volumes
+    answer: 0
+    explanation: |
+      Namespaces give each container its own view of processes, network and files. cgroups limit
+      resources.
+
+  - id: shared-kernel
+    type: single
+    difficulty: recall
+    source: containers-are-not-virtual-machines
+    prompt: Why do containers start much faster than virtual machines?
+    choices:
+      - They share the host's Linux kernel instead of booting their own kernel and OS
+      - They use faster disks
+      - They skip the network setup
+      - They are compiled to machine code
+    answer: 0
+    explanation: |
+      The trade-off is weaker isolation than a VM, which is why some platforms run containers inside
+      small VMs.
+
+  - id: dockerignore-fill
+    type: fill
+    difficulty: recall
+    source: other-build-tips
+    prompt: The file that keeps `.git`, `node_modules` and build output out of the build context is called ____.
+    accept: ['.dockerignore', 'dockerignore']
+    explanation: |
+      A small build context makes builds faster and keeps unwanted files out of the image.
+
+  - id: compose-command
+    type: single
+    difficulty: recall
+    source: docker-compose
+    prompt: How do you start the services in a `compose.yaml` today?
+    choices:
+      - '`docker compose up`'
+      - '`docker-compose up` with a `version:` key, which is required'
+      - '`docker run compose.yaml`'
+      - '`docker build compose`'
+    answer: 0
+    explanation: |
+      The old `docker-compose` command and the top-level `version:` key are no longer needed.
+
+  - id: stdout-logs
+    type: single
+    difficulty: recall
+    source: logging
+    prompt: Where should a containerised app write its logs?
+    choices:
+      - To stdout and stderr, where Docker and Kubernetes collect them
+      - To a file inside the container
+      - To a file in `/tmp`
+      - Nowhere; containers don't need logs
+    answer: 0
+    explanation: |
+      Files inside the container disappear with it, and nothing collects them.
+
+  - id: network-drivers
+    type: single
+    difficulty: recall
+    source: networks
+    prompt: Which Docker network driver is the default for containers on one host?
+    choices:
+      - bridge
+      - host
+      - overlay
+      - none
+    answer: 0
+    explanation: |
+      Use a user-defined bridge network so containers can find each other by name.
+
+  - id: cache-order
+    type: single
+    difficulty: apply
+    source: layer-caching
+    prompt: Every small code change makes this build reinstall all npm packages. What is the fix?
+    code:
+      lang: dockerfile
+      text: |
+        FROM node:24-alpine
+        WORKDIR /app
+        COPY . .
+        RUN npm ci
+    choices:
+      - Copy `package.json` and `package-lock.json` first, run `npm ci`, then copy the rest of the source
+      - Use `npm install` instead of `npm ci`
+      - Add `--no-cache` to the build
+      - Use a bigger base image
+    answer: 0
+    explanation: |
+      Once one layer changes, every later layer is rebuilt. Put steps that rarely change first and steps
+      that often change last.
+
+  - id: multi-stage
+    type: single
+    difficulty: apply
+    source: a-good-dockerfile-for-java
+    prompt: Why does this Dockerfile have two `FROM` lines?
+    code:
+      lang: dockerfile
+      text: |
+        FROM eclipse-temurin:25-jdk AS build
+        WORKDIR /src
+        COPY . .
+        RUN ./gradlew bootJar --no-daemon
+
+        FROM eclipse-temurin:25-jre
+        WORKDIR /app
+        COPY --from=build /src/build/libs/app.jar app.jar
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    choices:
+      - The first stage builds with a JDK and Gradle; the final image only has the JRE and the jar, so it's much smaller
+      - Docker needs two base images to run Java
+      - The second `FROM` overrides the first, so the first is ignored
+      - It runs the app twice for reliability
+    answer: 0
+    explanation: |
+      A smaller image pulls faster, starts faster and has fewer packages with security holes.
+
+  - id: java-memory
+    type: single
+    difficulty: apply
+    source: a-good-dockerfile-for-java
+    prompt: A Java container has a 2 GB memory limit, and the heap seems small. What is the usual fix?
+    choices:
+      - Set `-XX:MaxRAMPercentage=75`, because by default the JVM uses only a quarter of the limit for the heap
+      - Set the heap to exactly 2 GB with `-Xmx2g`
+      - Remove the memory limit
+      - Use a JDK image instead of a JRE image
+    answer: 0
+    explanation: |
+      The rest is needed for metaspace, threads and direct memory. A heap equal to the full limit gets
+      the container killed.
+
+  - id: cache-mount
+    type: single
+    difficulty: apply
+    source: other-build-tips
+    prompt: Maven downloads all dependencies again on every CI build. Which BuildKit feature helps?
+    code:
+      lang: dockerfile
+      text: |
+        RUN --mount=type=cache,target=/root/.m2 ./mvnw package
+    choices:
+      - A cache mount that keeps the package cache between builds
+      - A secret mount for Maven credentials
+      - A bind mount of the source folder
+      - A tmpfs mount that speeds up the disk
+    answer: 0
+    explanation: |
+      In CI, also reuse the layer cache from the registry or the CI cache, or every build starts from
+      zero.
+
+  - id: name-resolution
+    type: single
+    difficulty: apply
+    source: networks
+    prompt: The `api` container must reach Redis. How does it find it?
+    code:
+      lang: bash
+      text: |
+        docker network create app-net
+        docker run -d --name redis --network app-net redis:8
+        docker run -d --name api --network app-net -p 8080:8080 my-api:1.4.2
+    choices:
+      - By the host name `redis`, because both are on the same user-defined network
+      - Only by the Redis container's IP address
+      - Through `localhost:6379`
+      - It can't, without `--link`
+    answer: 0
+    explanation: |
+      `--link` is a legacy feature. `localhost` inside `api` means the `api` container itself.
+
+  - id: db-volume
+    type: single
+    difficulty: apply
+    source: volumes
+    prompt: A Postgres container was removed and recreated, and all the data was gone. What was missing?
+    choices:
+      - A named volume for `/var/lib/postgresql/data`
+      - A bigger memory limit
+      - A newer Postgres image
+      - A user-defined network
+    answer: 0
+    explanation: |
+      A container's own file system is temporary. In Kubernetes, the same idea is a
+      PersistentVolumeClaim.
+
+  - id: bind-mount
+    type: single
+    difficulty: apply
+    source: volumes
+    prompt: In local development, you want the container to read config files from a folder on your laptop. What fits?
+    choices:
+      - A bind mount, like `-v "$PWD/config:/app/config:ro"`
+      - A named volume
+      - A tmpfs mount
+      - Copying the files into the image on each change
+    answer: 0
+    explanation: |
+      Bind mounts suit development and config. Named volumes suit data you must keep.
+
+  - id: depends-healthy
+    type: single
+    difficulty: apply
+    source: docker-compose
+    prompt: The API starts before Postgres is ready to accept connections, and crashes. What fixes it in Compose?
+    code:
+      lang: yaml
+      text: |
+        services:
+          api:
+            build: .
+            depends_on:
+              db: { condition: service_healthy }
+          db:
+            image: postgres:17
+            healthcheck:
+              test: ['CMD', 'pg_isready', '-U', 'postgres']
+    choices:
+      - '`depends_on` with `condition: service_healthy` and a health check on the database'
+      - Plain `depends_on` without a condition
+      - Starting the API with a `sleep 30`
+      - Putting both in one container
+    answer: 0
+    explanation: |
+      Plain `depends_on` only waits for the container to start, not for the database to be ready.
+
+  - id: image-size
+    type: single
+    difficulty: apply
+    source: image-size
+    prompt: For a Java service, which base image is the best default for the final stage?
+    choices:
+      - A JRE image like `eclipse-temurin:25-jre`, or distroless Java
+      - A full JDK image
+      - A full Ubuntu image with Java installed by hand
+      - '`scratch`'
+    answer: 0
+    explanation: |
+      Full JDK images are for the build stage. `scratch` only works for static binaries, like Go.
+
+  - id: resource-limits
+    type: single
+    difficulty: apply
+    source: security
+    prompt: One container on a shared host has a memory leak and slows every other container. What would have prevented that?
+    choices:
+      - Resource limits like `--memory` and `--cpus` on each container
+      - A user-defined network
+      - A named volume
+      - A smaller base image
+    answer: 0
+    explanation: |
+      With a limit, the leaking container is killed when it goes over, instead of starving its
+      neighbours.
+
+  - id: security-steps
+    type: multi
+    difficulty: apply
+    source: security
+    prompt: Which steps make a production container safer? Select all that apply.
+    choices:
+      - Run as a non-root `USER`
+      - Scan the image in CI with a tool like Trivy or Grype
+      - Pin versions or use an image digest instead of `latest`
+      - Add secrets with `ENV` so they're easy to find
+    answer: [0, 1, 2]
+    explanation: |
+      Also drop capabilities, use a read-only file system where you can, and set resource limits.
+
+  - id: secret-in-layer
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A Dockerfile copies `.npmrc` with a token, runs `npm ci`, then deletes `.npmrc` in the next step. Is the token gone from the image?'
+    choices:
+      - No; the earlier layer still contains it and can be extracted; use a BuildKit secret mount
+      - Yes; the delete removes it
+      - Yes, if the image is pushed to a private registry
+      - Only if the image is built with `--squash`
+    answer: 0
+    explanation: |
+      Every layer is kept in the image. A secret mount makes the token available to one `RUN` step
+      without writing it into any layer.
+
+  - id: latest-tag
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Production uses `my-api:latest`. After an incident, nobody can say which version was running. What is the fix?
+    choices:
+      - Tag images with a version or commit, and deploy by tag or digest
+      - Push `latest` more often
+      - Add a `version.txt` inside the image only
+      - Use `stable` instead of `latest`
+    answer: 0
+    explanation: |
+      `latest` changes without warning, which also makes rollbacks unreliable.
+
+  - id: root-user
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Why does running the app as root inside a container matter?
+    choices:
+      - A root process that escapes the container is root on the host
+      - Root processes run slower
+      - Root can't write logs to stdout
+      - Kubernetes refuses root containers by default
+    answer: 0
+    explanation: |
+      Add a `USER` line with a non-root user. It's one line that removes a large risk.
+
+  - id: interview-layers
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How does Docker layer caching work?" Which answer is strongest?'
+    choices:
+      - Each instruction creates a layer that's reused if the instruction and its inputs didn't change; once one changes, every later layer is rebuilt; so I install dependencies before copying the source
+      - Docker caches the whole image and rebuilds it every day
+      - Layers are cached only in production
+      - Docker caches only the last layer
+    answer: 0
+    explanation: |
+      The strong answer explains the rule and the practical ordering that follows from it.
+
+  - id: interview-crash
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"A container crashes right after it starts. How do you debug it?" Which answer is strongest?'
+    choices:
+      - Read `docker logs`; if needed, start the image with a shell as entry point and check files, environment and user; common causes are a missing variable, a wrong path, permissions as non-root, or a memory limit too small for the heap
+      - Rebuild the image with no cache and hope
+      - Switch to a VM
+      - Run it as root to see if that helps, then ship it that way
+    answer: 0
+    explanation: |
+      The strong answer goes from cheap evidence to deeper inspection, with likely causes in mind.
+
+  - id: interview-secrets
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you keep secrets out of Docker images?" Which answer is strongest?'
+    choices:
+      - Never `COPY` or `ENV` secrets, since layers stay in history; use a BuildKit secret mount at build time and a secret store at runtime; scan images in CI for secrets by mistake
+      - Delete them in the last step
+      - Use a private registry
+      - Encode them in base64
+    answer: 0
+    explanation: |
+      Base64 isn't encryption, and private registries still share the image with everyone who can pull.
+
+  - id: interview-vm
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between a container and a virtual machine?" Which answer is strongest?'
+    choices:
+      - A VM has its own kernel and OS, so it's heavy and slow to start; a container shares the host kernel and is isolated with namespaces and cgroups, so it's small and fast; the trade-off is weaker isolation
+      - Containers are just smaller VMs
+      - VMs are only for Windows
+      - Containers don't need an operating system at all
+    answer: 0
+    explanation: |
+      The strong answer gives the mechanism and the trade-off.

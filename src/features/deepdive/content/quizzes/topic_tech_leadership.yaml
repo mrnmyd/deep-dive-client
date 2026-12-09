@@ -1,0 +1,355 @@
+topic: topic_tech_leadership
+status: draft
+questions:
+  - id: senior-question
+    type: single
+    difficulty: recall
+    source: what-leadership-looks-like-day-to-day
+    prompt: At senior level, what question do interviewers add to "can you do the work?"
+    choices:
+      - Do the people around you get better?
+      - Can you work longer hours?
+      - Do you know every framework?
+      - Can you manage a budget?
+    answer: 0
+    explanation: |
+      Technical leadership is about making the whole team better, and you don't need a manager title to
+      do it.
+
+  - id: nit-label
+    type: single
+    difficulty: recall
+    source: label-every-comment
+    prompt: What does a review comment labelled `nit:` mean?
+    choices:
+      - A very small point the author may ignore
+      - It must change before merge
+      - The reviewer doesn't understand the code
+      - Something done well
+    answer: 0
+    explanation: |
+      `blocking:` must change, `question:` asks for an explanation, `suggestion:` leaves the choice to
+      the author, and `praise:` names something done well.
+
+  - id: review-speed
+    type: single
+    difficulty: recall
+    source: good-review-habits
+    prompt: How quickly should you aim to respond to a code review?
+    choices:
+      - Within one working day
+      - Within a week
+      - Within 5 minutes, always
+      - When you have nothing else to do
+    answer: 0
+    explanation: |
+      Slow reviews block the team more than imperfect code does, and changes pile up into risky merges.
+
+  - id: mentoring-goal
+    type: single
+    difficulty: recall
+    source: mentoring
+    prompt: What is the goal of mentoring?
+    choices:
+      - The other person can do it without you next time
+      - The other person always asks you first
+      - You finish their work faster
+      - You check every line they write
+    answer: 0
+    explanation: |
+      Doing the work for them makes you a bottleneck and stops them from growing.
+
+  - id: adr-fill
+    type: fill
+    difficulty: recall
+    source: setting-technical-direction
+    prompt: A short note recording a key architecture decision and why it was made is called an ____.
+    accept: ['ADR', 'architecture decision record']
+    explanation: |
+      ADRs help new people understand why things are the way they are.
+
+  - id: incident-order
+    type: order
+    difficulty: recall
+    source: owning-production
+    prompt: Put the steps of handling an incident in order.
+    choices:
+      - Acknowledge the alert
+      - 'Mitigate first: roll back, scale or fail over'
+      - Update stakeholders
+      - Find the root cause
+      - Write the postmortem and follow-ups
+    explanation: |
+      Stop the damage before you look for the root cause. Short updates should start early and continue
+      throughout.
+
+  - id: scope-creep
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is **scope creep**?
+    choices:
+      - Requests that slowly grow the work beyond the plan
+      - A slow code review
+      - A bug that spreads across services
+      - Technical debt in old code
+    answer: 0
+    explanation: |
+      Senior engineers make the cost of each new request visible, so the right person can decide.
+
+  - id: block-or-not
+    type: multi
+    difficulty: apply
+    source: good-review-habits
+    prompt: Which review findings justify a **blocking** comment? Select all that apply.
+    choices:
+      - A retry that can charge a customer twice
+      - An SQL query built by string concatenation from user input
+      - No tests on the payment refund path
+      - A variable named `result` that you'd call `total`
+    answer: [0, 1, 2]
+    explanation: |
+      Block for bugs, security, data loss and missing tests on important paths. Naming taste is a
+      suggestion or a nit.
+
+  - id: explain-why
+    type: single
+    difficulty: apply
+    source: good-review-habits
+    prompt: Which review comment is best?
+    choices:
+      - '"blocking: This can double-charge on retry. Can we pass the idempotency key here?"'
+      - '"This is wrong."'
+      - '"I would do this differently."'
+      - '"?"'
+    answer: 0
+    explanation: |
+      It's labelled, explains why it matters and suggests a fix.
+
+  - id: big-pr
+    type: single
+    difficulty: apply
+    source: code-reviews
+    prompt: A teammate opens a 2,000-line pull request that changes the core billing flow. What do you do?
+    choices:
+      - Talk or pair for 30 minutes to understand it, and ask to split future changes into smaller pull requests
+      - Approve it, because it's too big to review properly
+      - Leave 80 comments in the thread
+      - Ignore it until someone else reviews it
+    answer: 0
+    explanation: |
+      Large changes get weaker reviews. A conversation is faster than long comment threads.
+
+  - id: style-arguments
+    type: single
+    difficulty: apply
+    source: good-review-habits
+    prompt: Reviews keep turning into arguments about blank lines and comma placement. What is the fix?
+    choices:
+      - Let a formatter and linter handle style, so reviews focus on behaviour and risk
+      - Appoint one person to decide style in each review
+      - Stop doing reviews
+      - Block every pull request until style matches
+    answer: 0
+    explanation: |
+      Tools end the debate and make style consistent without anyone spending trust on it.
+
+  - id: new-joiner
+    type: single
+    difficulty: apply
+    source: mentoring
+    prompt: A new joiner must work in a complex payments module. What is a good start?
+    choices:
+      - Pair on their first tasks, then step back and let them lead
+      - Give them the whole module and check back in a month
+      - Do their first tasks yourself so they can watch
+      - Send them the codebase and wait for questions
+    answer: 0
+    explanation: |
+      Pairing builds context quickly. Stepping back gives them ownership.
+
+  - id: stuck-days
+    type: single
+    difficulty: apply
+    source: mentoring
+    prompt: A junior engineer has been stuck on a bug for two days. What should you try first?
+    choices:
+      - Ask guiding questions that help them find the cause themselves
+      - Fix the bug for them right away
+      - Tell them to keep trying
+      - Reassign the bug to someone else
+    answer: 0
+    explanation: |
+      If questions don't unblock them soon, pair with them. The goal is that they learn the approach,
+      not just the fix.
+
+  - id: scope-phrase
+    type: single
+    difficulty: apply
+    source: managing-scope
+    prompt: A manager adds a feature that would take four weeks to a plan that's already full. What is the best reply?
+    choices:
+      - '"This adds about four weeks. What should we move to make room, or can we ship a smaller version first?"'
+      - '"No."'
+      - '"Sure, we''ll fit it in."'
+      - '"That''s not my decision."'
+    answer: 0
+    explanation: |
+      Make the cost visible and give options. The decision stays with the manager, but it's now an
+      informed one.
+
+  - id: dont-push
+    type: single
+    difficulty: apply
+    source: when-not-to-push-back
+    prompt: In which case should you **not** push back?
+    choices:
+      - The decision is small and easy to undo, and your only reason is that you'd do it differently
+      - The plan will clearly miss a legal deadline
+      - The design will lose customer data
+      - Two big projects are planned for the same two people
+    answer: 0
+    explanation: |
+      Pushing back without evidence on small, reversible choices spends trust for nothing.
+
+  - id: not-my-code
+    type: single
+    difficulty: apply
+    source: owning-production
+    prompt: You're on call. An alert fires for a service written by another team. What is the right attitude?
+    choices:
+      - It's yours tonight; mitigate first, post updates, and bring in the owning team if needed
+      - Ignore it until the owning team wakes up
+      - Page the whole company
+      - Log a ticket and go back to sleep
+    answer: 0
+    explanation: |
+      Production health is a team responsibility. Afterwards, fix the runbook or alerts that slowed you
+      down.
+
+  - id: tech-debt
+    type: single
+    difficulty: apply
+    source: setting-technical-direction
+    prompt: How do you get time for technical debt in a busy roadmap?
+    choices:
+      - Link it to a real cost, like slower releases or more incidents, and plan it like a feature
+      - Rewrite the whole system in a quiet month
+      - Fix it secretly inside unrelated tickets
+      - Wait until the code is impossible to change
+    answer: 0
+    explanation: |
+      A real cost makes debt comparable with feature work. Small steps beat big rewrites.
+
+  - id: finish-80
+    type: single
+    difficulty: apply
+    source: setting-technical-direction
+    prompt: A migration to a new library is 80% done, and the team wants to move on. What does a senior engineer do?
+    choices:
+      - Drive it to the end, including removing the old code
+      - Move on; 80% is good enough
+      - Start a second migration in parallel
+      - Document both libraries as supported forever
+    answer: 0
+    explanation: |
+      Half-finished migrations leave two ways of doing everything, which is worse than either.
+
+  - id: hero-culture
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'One engineer fixes every production problem alone at night, and the team praises them. Why is this a problem?'
+    choices:
+      - It hides problems the team should solve, like flaky systems and missing runbooks, and makes one person a single point of failure
+      - It isn't a problem; heroes are good for teams
+      - It makes on-call too quiet
+      - The engineer should be paid more
+    answer: 0
+    explanation: |
+      The best on-call work makes the next shift quieter for everyone.
+
+  - id: taste-reviews
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A senior engineer''s reviews are mostly about personal style. Authors start ignoring their comments. What is the risk?'
+    choices:
+      - Authors also ignore the important comments, so real risks get through
+      - None; ignored comments are harmless
+      - Reviews get faster
+      - The code becomes more consistent
+    answer: 0
+    explanation: |
+      Every taste comment spends trust. Save blocking for real risks.
+
+  - id: yes-to-everything
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A team lead accepts every request from three product managers. What usually happens?
+    choices:
+      - Quality drops and deadlines slip, because the trade-offs were never made visible
+      - Everyone is happy
+      - The team becomes faster
+      - The product managers prioritise by themselves
+    answer: 0
+    explanation: |
+      Saying yes to everything means doing everything badly. Make the cost visible and let the right
+      person choose.
+
+  - id: public-correction
+    type: single
+    difficulty: analyse
+    source: mentoring
+    prompt: 'In a team demo, a senior engineer points out a junior''s mistake in front of everyone, and doesn''t mention who built the feature. What two mentoring habits were broken?'
+    choices:
+      - Correct in private and praise in public; and share credit by naming who did the work
+      - Review quickly and label comments
+      - Mitigate first and communicate early
+      - Write ADRs and pay down debt
+    answer: 0
+    explanation: |
+      Public correction makes people defensive; shared credit builds the trust that makes feedback land.
+
+  - id: interview-reviews
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you approach code reviews?" Which answer is strongest?'
+    choices:
+      - I respond within a working day; I block only for real risks like bugs, security or missing tests on important paths; everything else is labelled a suggestion or nit; for large changes I talk to the author directly
+      - I check every line for style
+      - I approve everything quickly to keep things moving
+      - I rewrite the code myself
+    answer: 0
+    explanation: |
+      The strong answer covers speed, what to block, labelling and when to talk instead.
+
+  - id: interview-lead
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you lead without being a manager?" Which answer is strongest?'
+    choices:
+      - Through clear writing and follow-through; short docs with options and trade-offs, feedback before the meeting, and helping the team finish the last 20%; people trust clear proposals and projects that actually finish
+      - By telling people what to do
+      - By working the most hours
+      - I wait until I'm a manager
+    answer: 0
+    explanation: |
+      The strong answer names the concrete tools of influence.
+
+  - id: interview-mentor
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you mentor a junior engineer?" Which answer is strongest?'
+    choices:
+      - Pair on first tasks, then step back; ask guiding questions before giving answers; give ownership of a whole small feature; explain the reason behind review comments
+      - Give them tickets and review the output
+      - Let them learn alone, as I did
+      - Send them to a training course
+    answer: 0
+    explanation: |
+      The strong answer shows how the mentee becomes independent.

@@ -1,0 +1,376 @@
+topic: topic_probabilistic_ds
+status: draft
+questions:
+  - id: bloom-answers
+    type: single
+    difficulty: recall
+    source: bloom-filter
+    prompt: What can a Bloom filter get wrong?
+    choices:
+      - It can say "probably yes" for an item never added; it never says "no" for an item that was added
+      - It can say "no" for an item that was added
+      - Both kinds of error happen equally
+      - It is always exact
+    answer: 0
+    explanation: |
+      False positives are possible. False negatives are not.
+
+  - id: hll-memory
+    type: single
+    difficulty: recall
+    source: hyperloglog
+    prompt: With 2¹⁴ buckets, how much memory does HyperLogLog use, and what is its typical error?
+    choices:
+      - About 12 KB, about 0.8%
+      - About 12 MB, about 0.01%
+      - About 1 KB, about 10%
+      - It grows with the number of items
+    answer: 0
+    explanation: |
+      The error stays the same whether you count a thousand items or a billion.
+
+  - id: cms-direction
+    type: single
+    difficulty: recall
+    source: count-min-sketch
+    prompt: Which way can a Count-Min sketch be wrong?
+    choices:
+      - It can overcount, never undercount
+      - It can undercount, never overcount
+      - Either way
+      - It is exact for every item
+    answer: 0
+    explanation: |
+      Other items can land in the same counters and add to them.
+
+  - id: cardinality-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: The number of distinct items in a set is called its ____.
+    accept: ['cardinality']
+    explanation: |
+      HyperLogLog estimates it.
+
+  - id: jaccard
+    type: single
+    difficulty: recall
+    source: minhash
+    prompt: What is the Jaccard similarity of `{a, b, c}` and `{b, c, d}`?
+    choices:
+      - '0.5'
+      - '0.67'
+      - '0.75'
+      - '0.33'
+    answer: 0
+    explanation: |
+      They share 2 of 4 distinct items.
+
+  - id: skip-list
+    type: single
+    difficulty: recall
+    source: skip-lists
+    prompt: Which of these uses a skip list?
+    choices:
+      - Redis sorted sets
+      - Java's `HashMap`
+      - Bloom filters
+      - HyperLogLog
+    answer: 0
+    explanation: |
+      LevelDB and RocksDB also use one for the in-memory memtable.
+
+  - id: which-one
+    type: multi
+    difficulty: recall
+    source: which-one-for-which-question
+    prompt: Match the question to the structure. Which pairs are correct? Select all that apply.
+    choices:
+      - '"Is this item in the set?": Bloom filter'
+      - '"How many distinct items?": HyperLogLog'
+      - '"How often has this item appeared?": Count-Min sketch'
+      - '"Which sets are similar?": HyperLogLog'
+    answer: [0, 1, 2]
+    explanation: |
+      Similarity uses MinHash and LSH.
+
+  - id: bloom-query
+    type: order
+    difficulty: apply
+    source: bloom-filter
+    prompt: Put the steps of a Bloom filter lookup in order.
+    choices:
+      - Hash the item with the same k hash functions used on add
+      - Read the k bits
+      - If any bit is 0, answer "definitely not"
+      - If all are 1, answer "probably yes" and confirm with the real store if it matters
+    explanation: |
+      A single 0 bit proves the item was never added.
+
+  - id: bloom-size
+    type: single
+    difficulty: apply
+    source: sizing
+    prompt: About how much memory does a Bloom filter for 1 million items at a 1% false positive rate need?
+    choices:
+      - About 1.2 MB (about 9.6 bits per item)
+      - About 120 MB
+      - About 12 KB
+      - About 1 GB
+    answer: 0
+    explanation: |
+      A `HashSet` of 1 million URLs would need many tens of MB.
+
+  - id: lsm-use
+    type: single
+    difficulty: apply
+    source: where-they-are-used
+    prompt: Why does an LSM-tree database like Cassandra keep a Bloom filter per data file?
+    choices:
+      - A "definitely not" lets it skip reading that file from disk
+      - To compress the file
+      - To sort the keys
+      - To replicate data
+    answer: 0
+    explanation: |
+      A "probably yes" still reads the file.
+
+  - id: bloom-remove
+    type: single
+    difficulty: apply
+    source: limits
+    prompt: A developer adds this `remove` method to a plain Bloom filter. What can go wrong?
+    code:
+      lang: java
+      text: |
+        void remove(String item) {
+            for (int i = 0; i < k; i++) bits.clear(index(item, i));
+        }
+    choices:
+      - The cleared bits may be shared with other items, which then get a false "definitely not"; use a counting Bloom filter
+      - Nothing; removal works this way
+      - It only slows down `add`
+      - It raises the false positive rate a little
+    answer: 0
+    explanation: |
+      A counting Bloom filter stores small counters instead of bits, at several times the memory.
+
+  - id: cms-query
+    type: single
+    difficulty: apply
+    source: count-min-sketch
+    prompt: A sketch has 3 rows. An item's counters read 12, 9 and 15. What does `estimate` return?
+    code:
+      lang: java
+      text: |
+        long estimate(String item) {
+            long best = Long.MAX_VALUE;
+            for (int row = 0; row < depth; row++) {
+                best = Math.min(best, counts[row][column(row, item)]);
+            }
+            return best;
+        }
+    choices:
+      - '9'
+      - '12'
+      - '15'
+      - '36'
+    answer: 0
+    explanation: |
+      Every counter is at least the true count, so the smallest is the closest.
+
+  - id: hll-merge
+    type: single
+    difficulty: apply
+    source: hyperloglog
+    prompt: How do you combine two HyperLogLogs with the same settings?
+    choices:
+      - Take the maximum of each bucket
+      - Add the counts
+      - Take the average of each bucket
+      - You can't combine them
+    answer: 0
+    explanation: |
+      So you can count per hour and combine the hours into a day.
+
+  - id: redis-hll
+    type: single
+    difficulty: apply
+    source: hyperloglog-in-redis
+    prompt: After these commands, about what does the last `PFCOUNT` return?
+    code:
+      lang: bash
+      text: |
+        PFADD visitors:2026-12-07 user:1 user:2 user:3
+        PFADD visitors:2026-12-08 user:2 user:4
+        PFMERGE visitors:week visitors:2026-12-07 visitors:2026-12-08
+        PFCOUNT visitors:week
+    choices:
+      - '4'
+      - '5'
+      - '3'
+      - '2'
+    answer: 0
+    explanation: |
+      user:2 appears on both days but counts once in the merged HLL.
+
+  - id: minhash-signature
+    type: single
+    difficulty: apply
+    source: minhash
+    prompt: Two documents have MinHash signatures of 100 numbers, and 70 positions match. What is the estimated Jaccard similarity?
+    choices:
+      - '0.7'
+      - '0.3'
+      - '0.07'
+      - '70'
+    answer: 0
+    explanation: |
+      For each hash, the chance that the minimums match equals the Jaccard similarity.
+
+  - id: lsh-bands
+    type: single
+    difficulty: apply
+    source: locality-sensitive-hashing-lsh
+    prompt: In LSH, when do two documents become a candidate pair?
+    choices:
+      - When they land in the same bucket for at least one whole band of their signature
+      - When every band matches
+      - When their first number matches
+      - When they have the same length
+    answer: 0
+    explanation: |
+      Candidates are then checked with full similarity.
+
+  - id: not-exact
+    type: single
+    difficulty: apply
+    source: when-not-to-use-them
+    prompt: Which is a bad place for a probabilistic structure on its own?
+    choices:
+      - An access check that decides whether a user may open a file
+      - Estimating daily unique visitors
+      - Skipping disk reads for missing keys
+      - Finding heavy-hitter IPs
+    answer: 0
+    explanation: |
+      When every answer must be exact, confirm with the real data.
+
+  - id: small-data
+    type: single
+    difficulty: apply
+    source: when-not-to-use-them
+    prompt: A feature tracks which of 3,000 product IDs a user has seen. Should it use a Bloom filter?
+    choices:
+      - No; a `HashSet` this small is simple and exact
+      - Yes; Bloom filters are always better
+      - Yes, with a 10% error rate
+      - No; use HyperLogLog
+    answer: 0
+    explanation: |
+      These structures pay off at large scale.
+
+  - id: hll-sum
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A dashboard computes weekly active users like this. Why is it wrong?
+    code:
+      lang: bash
+      text: |
+        # weekly = sum of the seven daily counts
+        PFCOUNT dau:mon   # 1000
+        PFCOUNT dau:tue   # 1100
+        # ... five more days, then add them up
+    choices:
+      - A user active on several days is counted several times; `PFMERGE` the daily HLLs and count once
+      - HLL counts can't be shown on dashboards
+      - The error adds up to 7%
+      - Daily counts are always too low
+    answer: 0
+    explanation: |
+      Merging takes the max of each bucket, so repeat users count once.
+
+  - id: bloom-growth
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A crawler's Bloom filter was sized for 10 million URLs. It now holds 50 million, and it skips many new pages. Why?
+    choices:
+      - Too many items set most bits, so the false positive rate rose; size for growth and rebuild when it grows
+      - Bloom filters forget old items
+      - The hash function changed
+      - False negatives started appearing
+    answer: 0
+    explanation: |
+      A false positive here means "already seen", so new pages are skipped.
+
+  - id: cms-rare
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A team uses a Count-Min sketch to bill customers per API call, including tiny customers. Some small bills are far too high. Why?
+    choices:
+      - Collisions add other items' counts; for small counts that noise can be most of the number; use exact counters for billing
+      - The sketch undercounts big customers
+      - The sketch has too many rows
+      - Count-Min can't count API calls
+    answer: 0
+    explanation: |
+      Count-Min suits heavy hitters, not exact or rare counts.
+
+  - id: interview-bloom
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you use a Bloom filter?" Which answer is strongest?'
+    choices:
+      - For a fast, memory-cheap "seen this?" check where an occasional false yes is fine; a no is always right so I skip expensive work like a disk read; a yes means I check the real store, as LSM databases do
+      - Whenever I need a set
+      - To store passwords
+      - To count items
+    answer: 0
+    explanation: |
+      The strong answer covers what each answer means for the system.
+
+  - id: interview-hll
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How does HyperLogLog count distinct items in 12 KB?" Which answer is strongest?'
+    choices:
+      - It hashes each item and tracks leading zeros; long runs are rare, so the longest run hints at the count; it splits hashes into thousands of buckets and combines them with a harmonic mean, for under 1% error at any scale
+      - It stores a sample of the items
+      - It compresses the item list
+      - It counts every item exactly in a small array
+    answer: 0
+    explanation: |
+      Duplicates give the same hash, so they never change the result.
+
+  - id: interview-topk
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How would you find the top 10 IPs in a huge request stream?" Which answer is strongest?'
+    choices:
+      - Add each IP to a Count-Min sketch, and keep a min-heap of the 10 highest estimates, replacing the smallest when beaten; memory stays fixed no matter how many IPs exist
+      - Keep an exact counter per IP in a hash map
+      - Sort all requests at the end of the day
+      - Use a Bloom filter per IP
+    answer: 0
+    explanation: |
+      An exact map grows with the number of distinct IPs.
+
+  - id: interview-cms-bloom
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How is a Count-Min sketch different from a Bloom filter?" Which answer is strongest?'
+    choices:
+      - A Bloom filter answers membership with bits; a Count-Min sketch keeps counters and answers how often; Bloom gives false positives, Count-Min overcounts, both from collisions; neither can list items
+      - They are the same structure
+      - Count-Min is exact, Bloom is not
+      - Bloom filters count, Count-Min sketches test membership
+    answer: 0
+    explanation: |
+      The strong answer contrasts the question, the error and the shared limit.

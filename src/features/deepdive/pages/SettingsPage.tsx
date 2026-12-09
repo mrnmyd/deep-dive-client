@@ -18,6 +18,9 @@ import { syllabus } from '@/features/deepdive/data/syllabus'
 import { useSettings } from '@/features/deepdive/hooks/useDeepDive'
 import { PageHeader } from '@/features/deepdive/components/ui-helpers'
 import { AutoBackupCard } from '@/features/deepdive/components/settings/AutoBackupCard'
+import { FlaggedQuestionsCard } from '@/features/deepdive/components/settings/FlaggedQuestionsCard'
+import { IntensityCard } from '@/features/deepdive/components/settings/IntensityCard'
+import { downloadJson, fileStamp } from '@/features/deepdive/utils/download'
 import { migrate } from '@/features/deepdive/utils/migrations'
 import {
   getDeepDiveBackup,
@@ -33,15 +36,7 @@ export function SettingsPage() {
 
   const exportData = () => {
     try {
-      const backup = getDeepDiveBackup()
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      const stamp = new Date().toISOString().slice(0, 10)
-      anchor.download = `preptracker_backup_${stamp}.json`
-      anchor.click()
-      URL.revokeObjectURL(url)
+      downloadJson(`preptracker_backup_${fileStamp()}.json`, getDeepDiveBackup())
       toast.success('Backup exported')
     } catch (error) {
       toast.error('Export failed', {
@@ -98,6 +93,11 @@ export function SettingsPage() {
       />
 
       <AutoBackupCard />
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <IntensityCard />
+        <FlaggedQuestionsCard />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

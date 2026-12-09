@@ -16,6 +16,7 @@ export const createSession = (
     totalMs: 0,
     resumedAt: now,
     paperMs: {},
+    topicMs: {},
     currentPaperId: paperId,
     currentTopicId: topicId,
     paperChunkStart: paperId ? now : null,
@@ -34,14 +35,28 @@ const accruePaperChunk = (session: ActiveSession, atTime: number): Record<string
   }
 }
 
+/** The current chunk's time for the open topic; it shares the paper chunk's start. */
+const accrueTopicChunk = (
+  session: ActiveSession,
+  atTime: number
+): Record<string, number> | undefined => {
+  if (session.currentTopicId === null || session.paperChunkStart === null) return session.topicMs
+  const delta = Math.max(0, atTime - session.paperChunkStart)
+  if (delta === 0) return session.topicMs
+  const topicMs = session.topicMs ?? {}
+  return { ...topicMs, [session.currentTopicId]: (topicMs[session.currentTopicId] ?? 0) + delta }
+}
+
 export const pauseSession = (session: ActiveSession, atTime = Date.now()): ActiveSession => {
   if (session.resumedAt === null) return session
   const totalMs = session.totalMs + Math.max(0, atTime - session.resumedAt)
   const paperMs = accruePaperChunk(session, atTime)
+  const topicMs = accrueTopicChunk(session, atTime)
   return {
     ...session,
     totalMs,
     paperMs,
+    ...(topicMs ? { topicMs } : {}),
     resumedAt: null,
     paperChunkStart: null,
   }
@@ -99,9 +114,11 @@ export const switchSessionContext = (
     return { ...session, currentTopicId: topicId, currentPaperId: paperId, paperChunkStart: null }
   }
   const paperMs = accruePaperChunk(session, atTime)
+  const topicMs = accrueTopicChunk(session, atTime)
   return {
     ...session,
     paperMs,
+    ...(topicMs ? { topicMs } : {}),
     currentTopicId: topicId,
     currentPaperId: paperId,
     paperChunkStart: paperId ? atTime : null,
@@ -142,6 +159,30 @@ export const dominantPaperId = (paperMs: Record<string, number>): string | null 
     }
   }
   return bestId
+}
+
+/**
+ * Split a finished session's minutes by topic, for FOCUS_MINUTES. Rounding
+ * leftovers, and time with no topic open, go to `null`. Sessions saved
+ * before topics were tracked count wholly toward the last open topic.
+ */
+export const focusMinutesByTopic = (
+  session: ActiveSession,
+  totalMinutes: number
+): Array<{ topicId: string | null; minutes: number }> => {
+  const tracked = Object.entries(session.topicMs ?? {}).filter(([, ms]) => ms > 0)
+  if (tracked.length === 0) return [{ topicId: session.currentTopicId, minutes: totalMinutes }]
+  const parts: Array<{ topicId: string | null; minutes: number }> = []
+  let left = totalMinutes
+  tracked
+    .sort(([, a], [, b]) => b - a)
+    .forEach(([topicId, ms]) => {
+      const minutes = Math.min(left, Math.round(ms / 60_000))
+      if (minutes > 0) parts.push({ topicId, minutes })
+      left -= minutes
+    })
+  if (left > 0) parts.push({ topicId: null, minutes: left })
+  return parts
 }
 
 export const formatElapsed = (ms: number): string => {

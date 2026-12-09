@@ -1,0 +1,373 @@
+topic: topic_observability
+status: draft
+questions:
+  - id: three-signals
+    type: single
+    difficulty: recall
+    source: logs-metrics-and-traces
+    prompt: Which signal tells you **where** in a chain of services a request is slow?
+    choices:
+      - Traces
+      - Metrics
+      - Logs
+      - Health checks
+    answer: 0
+    explanation: |
+      A metric tells you that something is wrong, a trace tells you where, and logs tell you why.
+
+  - id: otel
+    type: single
+    difficulty: recall
+    source: opentelemetry
+    prompt: What does OpenTelemetry give you?
+    choices:
+      - One open standard to produce logs, metrics and traces, which you can send to any backend
+      - A hosted dashboard product
+      - A replacement for Prometheus storage
+      - A log format only
+    answer: 0
+    explanation: |
+      You instrument once, and can switch between Grafana, Datadog or Jaeger. It also puts the same
+      `trace_id` in every signal.
+
+  - id: counter-gauge
+    type: single
+    difficulty: recall
+    source: metrics
+    prompt: Which metric type fits **the current number of messages waiting in a queue**?
+    choices:
+      - Gauge
+      - Counter
+      - Histogram
+      - Summary
+    answer: 0
+    explanation: |
+      A gauge goes up and down. A counter only goes up, like the total number of requests.
+
+  - id: traceparent-fill
+    type: fill
+    difficulty: recall
+    source: context-propagation
+    prompt: Service A passes the trace id to service B in the W3C standard HTTP header named ____.
+    accept: ['traceparent']
+    explanation: |
+      B continues the same trace with its own spans. For messages, put the same context in the message
+      headers.
+
+  - id: red-letters
+    type: single
+    difficulty: recall
+    source: red-for-services
+    prompt: What do the letters of **RED** stand for?
+    choices:
+      - Rate, Errors, Duration
+      - Reads, Edits, Deletes
+      - Requests, Exceptions, Disk
+      - Reliability, Efficiency, Delivery
+    answer: 0
+    explanation: |
+      RED is for services and shows what users feel. USE (utilisation, saturation, errors) is for
+      resources.
+
+  - id: slo-meaning
+    type: single
+    difficulty: recall
+    source: sli-slo-and-sla
+    prompt: '"99.9% of requests succeed in under 300 ms over 30 days." What is this?'
+    choices:
+      - An SLO, the team's internal target
+      - An SLI, the thing you measure
+      - An SLA, a contract with penalties
+      - An error budget
+    answer: 0
+    explanation: |
+      The SLI is the share of requests that succeed in under 300 ms. The SLA is usually looser, with
+      credits for customers.
+
+  - id: span-meaning
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: In a trace, what is a **span**?
+    choices:
+      - One step of the request, with a start time, a duration and a parent span
+      - The total time of the request
+      - The number of services involved
+      - A sampled log line
+    answer: 0
+    explanation: |
+      Spans nest. The longest span in a slow request is usually where you look next.
+
+  - id: slow-endpoint
+    type: order
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: An API endpoint is slow. Put the debugging steps in order.
+    choices:
+      - Check metrics for when it started, which routes are slow, and whether errors rose
+      - Open traces of slow requests and find the longest span
+      - Go to the service or query behind that span
+      - Read the logs with the same trace id for details like the query or input
+    explanation: |
+      From the cheap overview to the detailed evidence: metric, trace, then logs.
+
+  - id: structured-log
+    type: single
+    difficulty: apply
+    source: logs
+    prompt: Why is this log line more useful than `Payment failed for u-42`?
+    code:
+      lang: json
+      text: |
+        {
+          "level": "ERROR",
+          "service": "order-service",
+          "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "user_id": "u-42",
+          "message": "Payment authorization failed",
+          "error": "card_declined"
+        }
+    choices:
+      - You can filter by field, like all `card_declined` errors, and jump to the trace with `trace_id`
+      - JSON lines are smaller than plain text
+      - JSON logs are never stored, so they are cheaper
+      - It makes the log level optional
+    answer: 0
+    explanation: |
+      Structured logs can be searched by field. The trace id links the log line to the full request.
+
+  - id: log-level
+    type: single
+    difficulty: apply
+    source: log-levels
+    prompt: A request succeeded, but only after falling back to a cached exchange rate because the rates API timed out. Which log level fits?
+    choices:
+      - WARN
+      - ERROR
+      - INFO
+      - DEBUG
+    answer: 0
+    explanation: |
+      Something unusual happened, but the request still worked. ERROR is for failures that need
+      attention.
+
+  - id: never-log
+    type: multi
+    difficulty: apply
+    source: good-habits
+    prompt: Which values should never appear in logs? Select all that apply.
+    choices:
+      - Passwords
+      - Access tokens
+      - Full card numbers
+      - The trace id
+    answer: [0, 1, 2]
+    explanation: |
+      The trace id should always be logged, so each line links to its trace. Secrets in logs end up in
+      many systems and many hands.
+
+  - id: average-hides
+    type: single
+    difficulty: apply
+    source: percentiles
+    prompt: Average latency is 80 ms, yet users complain that checkout is slow. What should you look at?
+    choices:
+      - p95 or p99 latency, which show the slow tail that real users feel
+      - The median only
+      - The fastest request
+      - The total number of requests
+    answer: 0
+    explanation: |
+      A few very slow requests barely move the average. If 1% of requests take 5 seconds, many users
+      feel it.
+
+  - id: histogram-vs-summary
+    type: single
+    difficulty: apply
+    source: metrics
+    prompt: You want the p99 latency across 20 instances of a service. Which metric type should each instance export?
+    choices:
+      - A histogram, because buckets from many instances can be added up before computing the percentile
+      - A summary, then average the 20 p99 values
+      - A gauge with the latest latency
+      - A counter of slow requests only
+    answer: 0
+    explanation: |
+      Percentiles can't be averaged correctly. Histogram buckets can be summed, and
+      `histogram_quantile` computes the percentile from the total.
+
+  - id: cardinality-label
+    type: single
+    difficulty: apply
+    source: cardinality
+    prompt: Which label is safe to add to `http_server_requests_total`?
+    choices:
+      - The route pattern, like `/orders/{id}`
+      - The user id
+      - The full URL, like `/orders/81723`
+      - The request id
+    answer: 0
+    explanation: |
+      Each label combination is a separate series. Ids create millions of series; put them in logs or
+      traces instead.
+
+  - id: queue-trace
+    type: single
+    difficulty: apply
+    source: context-propagation
+    prompt: Traces of the order flow end when the event goes to Kafka, and the consumer's work appears as a separate trace. What is missing?
+    choices:
+      - The producer must put the trace context in the message headers, and the consumer must continue from it
+      - Kafka doesn't support tracing at all
+      - The consumer needs more sampling
+      - The topic needs more partitions
+    answer: 0
+    explanation: |
+      OpenTelemetry instrumentation for Kafka can add and read the `traceparent` header for you.
+
+  - id: tail-sampling
+    type: single
+    difficulty: apply
+    source: sampling
+    prompt: You can only afford to keep 5% of traces, but you never want to lose a trace of an error or a slow request. Which sampling fits?
+    choices:
+      - Tail sampling in a collector, keeping all errors and slow traces plus a small share of the rest
+      - Head sampling at 5%
+      - No sampling
+      - Sampling by user id
+    answer: 0
+    explanation: |
+      Head sampling decides at the start, before anyone knows if the request will fail. Tail sampling
+      decides after the request ends.
+
+  - id: use-pool
+    type: single
+    difficulty: apply
+    source: use-for-resources
+    prompt: 'RED shows p99 latency rising. CPU is at 30%. Requests are waiting for a database connection. Which USE signal explains it?'
+    choices:
+      - Saturation of the connection pool
+      - Utilisation of the CPU
+      - Errors on the disk
+      - Rate of requests
+    answer: 0
+    explanation: |
+      Low CPU doesn't mean the service has room. A full pool makes work wait, which is saturation.
+
+  - id: error-budget-math
+    type: single
+    difficulty: apply
+    source: error-budget
+    prompt: The SLO is 99.9% availability over 30 days. About how much downtime does the error budget allow?
+    choices:
+      - About 43 minutes
+      - About 4 minutes
+      - About 7 hours
+      - About 3 days
+    answer: 0
+    explanation: |
+      30 days is 43,200 minutes, and 0.1% of that is about 43. A 99.99% SLO would allow about 4
+      minutes.
+
+  - id: budget-used
+    type: single
+    difficulty: apply
+    source: error-budget
+    prompt: The team has used its whole error budget halfway through the month. What should happen?
+    choices:
+      - Pause risky releases and spend time on reliability until the budget recovers
+      - Raise the SLO to 99.99%
+      - Ignore it until the SLA is broken
+      - Turn off alerting for the rest of the month
+    answer: 0
+    explanation: |
+      The budget turns "is it reliable enough?" into a number that product and engineering agree on.
+      If it's never used, you can likely release faster.
+
+  - id: cpu-alert
+    type: single
+    difficulty: analyse
+    source: alerting
+    prompt: 'On-call gets paged most nights for "CPU above 80%", but users are fine and nobody acts. What should change?'
+    choices:
+      - Alert on symptoms users feel, like SLO burn rate over a short and a long window, and turn the CPU alert into a dashboard or ticket
+      - Lower the threshold to 70%
+      - Add more people to the on-call rotation
+      - Silence alerts at night
+    answer: 0
+    explanation: |
+      Every page needs an action. Cause-based alerts that don't affect users wear out on-call and hide
+      real problems.
+
+  - id: logging-everything
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A busy service logs every successful request at INFO. Log storage costs doubled and searches take minutes. What is the better approach?'
+    choices:
+      - Count requests with metrics, and keep logs for important events and errors
+      - Keep the logs but delete them after an hour
+      - Log only at DEBUG level
+      - Move all logs into the metrics database
+    answer: 0
+    explanation: |
+      Metrics are cheap numbers over time. Logs are expensive details, worth keeping for events you
+      may need to investigate.
+
+  - id: prometheus-oom
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: Prometheus started running out of memory after a release. The release added a `customer_email` label to a metric. Why?
+    choices:
+      - Each unique email creates a new time series, so the number of series exploded
+      - Emails are too long to store
+      - Prometheus can't store strings
+      - The metric type changed from counter to gauge
+    answer: 0
+    explanation: |
+      This is a cardinality explosion. It's also personal data in a metric, which shouldn't be there
+      anyway.
+
+  - id: no-trace-id
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'During an incident, the team finds a slow trace but can''t find the matching logs. The logs are plain text with no ids. What would have helped most?'
+    choices:
+      - Structured logs that include the `trace_id` on every line
+      - More log lines at DEBUG level
+      - A longer log retention time
+      - A separate log file per service
+    answer: 0
+    explanation: |
+      The trace id is the link between the "where" and the "why". OpenTelemetry can add it to log lines
+      automatically.
+
+  - id: interview-signals
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What is the difference between logs, metrics and traces?" Which answer is strongest?'
+    choices:
+      - Metrics are cheap numbers over time for dashboards and alerts; traces show one request's path to find where time goes; logs hold event details to find why it failed; OpenTelemetry links them with one trace id
+      - They're three names for the same data
+      - Logs are for developers, metrics for managers and traces for security
+      - Metrics replace logs and traces in modern systems
+    answer: 0
+    explanation: |
+      The strong answer gives each signal's job and how they connect.
+
+  - id: interview-good-alert
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What makes a good alert?" Which answer is strongest?'
+    choices:
+      - It's about something users feel, like the SLO being at risk; it has an action and a runbook; I use burn-rate alerts over a short and a long window so spikes don't wake people; alerts nobody acts on become tickets or go away
+      - One that fires on every error in the logs, so nothing is missed
+      - One that monitors CPU, memory and disk on every server
+      - One that emails the whole team
+    answer: 0
+    explanation: |
+      The strong answer covers what to alert on, what makes it actionable, and how to avoid noise.

@@ -1,0 +1,417 @@
+topic: topic_rest_api_design
+status: draft
+questions:
+  - id: idempotent-methods
+    type: multi
+    difficulty: recall
+    source: http-methods
+    prompt: Which HTTP methods are idempotent by definition? Select all that apply.
+    choices:
+      - '`GET`'
+      - '`PUT`'
+      - '`DELETE`'
+      - '`POST`'
+      - '`PATCH`'
+    answer: [0, 1, 2]
+    explanation: |
+      Calling `GET`, `PUT` or `DELETE` ten times leaves the same final state as calling it once.
+      `POST` creates or acts each time, and `PATCH` is "not always" idempotent: "add 1 to the
+      quantity" changes the result on every call.
+
+  - id: created-status
+    type: single
+    difficulty: recall
+    source: status-codes
+    prompt: '`POST /orders` creates a new order. What should the response be?'
+    choices:
+      - '`201 Created`, with a `Location` header pointing to the new order'
+      - '`200 OK`, with the order ID in the body only'
+      - '`202 Accepted`, because the order now exists'
+      - '`204 No Content`, because there''s nothing else to say'
+    answer: 0
+    explanation: |
+      `201` says something new was created, and `Location` tells the client where it lives. `202`
+      means work has started but isn't done, and `204` has no body at all.
+
+  - id: problem-details-name
+    type: fill
+    difficulty: recall
+    source: consistent-error-format
+    prompt: The standard JSON error format from RFC 9457, supported in Spring by `ProblemDetail`, is called Problem ____.
+    accept: ['Details', 'Problem Details']
+    explanation: |
+      Problem Details gives every error the same shape: `type`, `title`, `status`, `detail` and
+      `instance`. One consistent format is easier for clients than a different shape per endpoint.
+
+  - id: safe-method
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What does it mean for an HTTP method to be **safe**?
+    choices:
+      - It doesn't change data on the server
+      - It can be retried any number of times with the same final result
+      - It requires authentication
+      - It is only sent over HTTPS
+    answer: 0
+    explanation: |
+      Safe means read-only, like `GET`. Retrying with the same result is idempotency: `PUT` and
+      `DELETE` are idempotent but not safe, because they do change data.
+
+  - id: openapi-docs
+    type: single
+    difficulty: recall
+    source: documentation
+    prompt: How do Spring Boot teams usually document a REST API so clients can generate code from it?
+    choices:
+      - An OpenAPI description, generated from the controllers by `springdoc-openapi`
+      - A Markdown file in the repository, updated by hand
+      - JavaDoc on the controller classes
+      - A Postman collection exported once a release
+    answer: 0
+    explanation: |
+      OpenAPI is a standard file format. Generating it from the code keeps it current, and the same
+      file drives client generation and contract tests.
+
+  - id: etag-not-modified
+    type: single
+    difficulty: recall
+    source: caching
+    prompt: 'A client sends `If-None-Match: "v7"`, and the resource is still at version `v7`. What does the server return?'
+    choices:
+      - '`304 Not Modified` with no body'
+      - '`200 OK` with the full body again'
+      - '`412 Precondition Failed`'
+      - '`409 Conflict`'
+    answer: 0
+    explanation: |
+      The ETag matches, so the client's cached copy is still valid and nothing needs to be sent.
+      `412` is the answer to a failed `If-Match` on a write, not to a read.
+
+  - id: tolerant-reader
+    type: single
+    difficulty: recall
+    source: breaking-vs-non-breaking-changes
+    prompt: What is a **tolerant reader**?
+    choices:
+      - A client that ignores response fields it doesn't know, so new fields don't break it
+      - A server that accepts both `v1` and `v2` requests
+      - A client that retries failed requests with backoff
+      - A parser that accepts invalid JSON
+    answer: 0
+    explanation: |
+      Tolerant readers are what make "add a new response field" a non-breaking change. A client
+      that fails on unknown fields turns every addition into a breaking change.
+
+  - id: cancel-order-url
+    type: single
+    difficulty: apply
+    source: resources-and-urls
+    prompt: Which endpoint best fits "cancel order 42"?
+    choices:
+      - '`POST /orders/42/cancel`'
+      - '`GET /cancelOrder/42`'
+      - '`DELETE /orders/42`'
+      - '`PUT /cancelOrder?id=42`'
+    answer: 0
+    explanation: |
+      Cancelling isn't plain CRUD, so a sub-resource with `POST` is acceptable. `GET` must never
+      change data, verbs don't belong in URLs, and `DELETE` would remove the order rather than
+      record that it was cancelled.
+
+  - id: put-vs-patch-phone
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: 'A mobile app only lets users change their phone number. The client sends `{ "phone": "+91 98765 43210" }`. Which method fits?'
+    choices:
+      - '`PATCH`, which changes only the fields sent'
+      - '`PUT`, which updates only the fields sent'
+      - '`POST`, because it''s the only method with a body'
+      - '`GET`, with the phone number in the query string'
+    answer: 0
+    explanation: |
+      `PUT` replaces the whole resource, so the other fields would become empty. `PATCH` is for
+      partial updates like this one.
+
+  - id: business-rule-status
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: A well-formed payment request is refused because the account balance is too low. Which status fits?
+    choices:
+      - '`422 Unprocessable Content`'
+      - '`400 Bad Request`'
+      - '`409 Conflict`'
+      - '`500 Internal Server Error`'
+    answer: 0
+    explanation: |
+      The JSON is valid, but it breaks a business rule, which is what `422` is for. `400` is for a
+      broken request (bad JSON, missing field), `409` for a conflict with current state such as a
+      version clash, and `5xx` means the server failed.
+
+  - id: rate-limit-status
+    type: single
+    difficulty: apply
+    source: status-codes
+    prompt: A client goes over its rate limit. What should the API return?
+    choices:
+      - '`429 Too Many Requests`, with a `Retry-After` header'
+      - '`503 Service Unavailable`, because the server is busy'
+      - '`403 Forbidden`, because the client isn''t allowed right now'
+      - '`200 OK`, with `"error": "slow down"` in the body'
+    answer: 0
+    explanation: |
+      `429` tells the client it's their request rate, and `Retry-After` says when to try again.
+      `503` means the server itself is overloaded or down, and `200` with an error body hides the
+      failure from clients and monitoring.
+
+  - id: double-charge
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: A mobile app's `POST /payments` times out and the app retries. How do you make sure the customer is charged once?
+    choices:
+      - The app sends the same `Idempotency-Key` on every retry; the server stores the key with the result under a unique constraint and returns the saved result for repeats
+      - Disable retries in the app
+      - Change the endpoint to `PUT /payments`, since `PUT` is idempotent
+      - Check whether the same amount was charged in the last minute
+    answer: 0
+    explanation: |
+      The key identifies the operation, not the request, so the server can tell a retry from a new
+      payment. Comparing amounts would block a real second purchase, and renaming the method
+      doesn't make the server's charge idempotent.
+
+  - id: offset-for-admin-table
+    type: single
+    difficulty: apply
+    source: offset-pagination
+    prompt: An internal admin table of 3,000 users needs "jump to page 37". Which pagination fits?
+    choices:
+      - Offset pagination, `?page=37&size=20`
+      - Cursor pagination with `?after=...`
+      - No pagination; 3,000 rows is small
+      - Infinite scroll with a cursor
+    answer: 0
+    explanation: |
+      Offset pagination lets users jump to any page, and on a small table its cost is fine. Cursor
+      pagination can't jump to a page number. Every list should still be paginated.
+
+  - id: breaking-changes
+    type: multi
+    difficulty: apply
+    source: breaking-vs-non-breaking-changes
+    prompt: Which of these changes need a new API version? Select all that apply.
+    choices:
+      - Renaming the response field `total` to `amount`
+      - Making the optional `couponCode` request field required
+      - Changing `price` from a number to an object
+      - Adding an optional `giftMessage` request field
+      - Adding a new `GET /orders/{id}/invoice` endpoint
+    answer: [0, 1, 2]
+    explanation: |
+      Removing or renaming a field, making a field required and changing a type all break existing
+      clients. Adding optional fields and new endpoints doesn't, so those ship without a new
+      version.
+
+  - id: long-export
+    type: single
+    difficulty: apply
+    source: long-running-operations
+    prompt: Generating a large export takes about 4 minutes. How should `POST /exports` respond?
+    choices:
+      - '`202 Accepted` with `Location: /exports/77`; the client polls that URL (or gets a webhook) until it''s done'
+      - Keep the request open for 4 minutes and return `200` with the file
+      - '`201 Created` immediately with an empty file'
+      - '`503 Service Unavailable`, asking the client to try later'
+    answer: 0
+    explanation: |
+      Long HTTP requests time out and tie up connections. `202` says the work has started, and the
+      status URL lets the client check on it.
+
+  - id: money-in-json
+    type: single
+    difficulty: apply
+    source: request-and-response-design
+    prompt: How should an amount of ₹1,234.50 appear in a JSON response?
+    choices:
+      - As a decimal string (`"1234.50"`) or in minor units (`123450` paise), never as a floating-point number
+      - As the float `1234.5`, since JSON numbers are exact
+      - As `"₹1,234.50"`, formatted for display
+      - As two fields, `rupees` and `paise`, both floats
+    answer: 0
+    explanation: |
+      Floating-point can't represent many decimal amounts exactly, so rounding errors creep in.
+      A decimal string or an integer count of the smallest unit stays exact; formatting belongs to
+      the client.
+
+  - id: spring7-versioning
+    type: single
+    difficulty: apply
+    source: versioning
+    prompt: In Spring Boot 4 (Spring Framework 7), how do you map a handler to version 2 of `/orders`?
+    choices:
+      - Configure the versioning strategy once, then use `@GetMapping(path = "/orders", version = "2")`
+      - Write a servlet filter that rewrites `/v2/orders` to `/orders`
+      - Create a second Spring Boot app for v2
+      - Add `?version=2` handling inside every controller method
+    answer: 0
+    explanation: |
+      Spring Framework 7 has built-in API versioning: you choose path, header, query or media type
+      in one place and declare the version on each mapping.
+
+  - id: keyset-query
+    type: single
+    difficulty: apply
+    source: cursor-keyset-pagination
+    prompt: A feed sorted newest-first uses cursor pagination, and the cursor holds the last ID seen, `1024`. Which query fetches the next page?
+    choices:
+      - '`SELECT * FROM posts WHERE id < 1024 ORDER BY id DESC LIMIT 20`'
+      - '`SELECT * FROM posts ORDER BY id DESC LIMIT 20 OFFSET 1024`'
+      - '`SELECT * FROM posts WHERE id > 1024 ORDER BY id ASC LIMIT 20`'
+      - '`SELECT * FROM posts WHERE id = 1024`'
+    answer: 0
+    explanation: |
+      The cursor says "continue after this item", so the query starts just below it. An index on
+      `id` jumps straight there, which is why keyset pagination stays fast at any depth. `OFFSET`
+      would scan and skip rows, and `id > 1024` would go back towards newer posts.
+
+  - id: if-match-conflict
+    type: single
+    difficulty: apply
+    source: caching
+    prompt: Two admins edit the same product. Admin B saves after admin A. What does this request get back?
+    code:
+      lang: text
+      text: |
+        PUT /products/12
+        If-Match: "v7"
+        Content-Type: application/json
+
+        { "name": "Blue mug", "price": "349.00" }
+
+        (Admin A's save already moved the product to "v8".)
+    choices:
+      - '`412 Precondition Failed`, so admin B reloads instead of overwriting A''s change'
+      - '`200 OK`, and A''s change is replaced'
+      - '`304 Not Modified`'
+      - '`404 Not Found`, because version `v7` no longer exists'
+    answer: 0
+    explanation: |
+      `If-Match` makes the write conditional on the version the client read. The resource has moved
+      on, so the server refuses and the lost update is avoided.
+
+  - id: page-size-cap
+    type: single
+    difficulty: apply
+    source: rules
+    prompt: A client calls `GET /orders?size=100000`. What should the API do?
+    choices:
+      - Cap the size at a documented maximum (for example 100), or reject it with `400`
+      - Return all 100,000 orders, since the client asked
+      - Ignore `size` and return the whole table
+      - Return `500`, because the database can't handle it
+    answer: 0
+    explanation: |
+      Every list needs a default and a maximum page size, or one request can load the whole table.
+      Silently honouring a huge size is how APIs fall over.
+
+  - id: entity-in-response
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: What problems can this endpoint cause?
+    code:
+      lang: java
+      text: |
+        @GetMapping("/users/{id}")
+        public User get(@PathVariable Long id) {
+            return userRepository.findById(id).orElseThrow();
+        }
+    choices:
+      - It exposes internal fields (such as the password hash) and can trigger lazy loading during JSON serialisation; return a DTO instead
+      - '`orElseThrow` returns `500` for every missing user, which is the only problem'
+      - JPA entities can't be serialised to JSON at all
+      - It must be `POST`, because it reads from the database
+    answer: 0
+    explanation: |
+      The entity's every field becomes part of the API, including ones clients should never see,
+      and touching lazy relationships during serialisation runs extra queries or throws
+      `LazyInitializationException`. A DTO decides exactly what goes out.
+
+  - id: error-in-200
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: An API reports failures like this. What goes wrong?
+    code:
+      lang: text
+      text: |
+        HTTP/1.1 200 OK
+        Content-Type: application/json
+
+        { "error": "Payment declined" }
+    choices:
+      - Clients, proxies, retries and monitoring all read the status code, so they treat the failure as success; return a 4xx with a Problem Details body
+      - Nothing; clients should always parse the body
+      - The body should be plain text, not JSON
+      - It should be `204 No Content` with the error in a header
+    answer: 0
+    explanation: |
+      Error dashboards stay green, caches may store the failure, and client code that checks the
+      status thinks the payment worked. The status code is the contract; the body adds detail.
+
+  - id: idempotency-race
+    type: single
+    difficulty: analyse
+    source: idempotency
+    prompt: Two retries with the same key arrive at the same moment, and the customer is charged twice. What's missing?
+    code:
+      lang: java
+      text: |
+        if (keyRepo.existsByKey(key)) {
+            return keyRepo.findByKey(key).savedResponse();
+        }
+        PaymentResult result = gateway.charge(request);
+        keyRepo.save(new IdempotencyRecord(key, result));
+        return result;
+    choices:
+      - A unique constraint on the key, saved before charging, so only one request can claim it; both requests passed the `exists` check before either saved
+      - A longer key, such as a 256-bit random value
+      - Keeping keys for 30 days instead of 24 hours
+      - Making the endpoint `PUT` instead of `POST`
+    answer: 0
+    explanation: |
+      Check-then-act isn't atomic: both requests see "not seen" and both charge. Claiming the key
+      first with a unique constraint lets the database pick one winner; the other gets a
+      constraint error and returns the stored result.
+
+  - id: offset-duplicates
+    type: single
+    difficulty: analyse
+    source: offset-pagination
+    prompt: A user reads page 1 of `GET /orders?page=1&size=20&sort=createdAt,desc`. Five new orders arrive, then they load page 2. What do they see?
+    choices:
+      - The last five orders from page 1 again, because every row shifted down by five
+      - Exactly the next 20 orders, with nothing repeated
+      - The five new orders at the top of page 2
+      - An error, because the data changed
+    answer: 0
+    explanation: |
+      Offset counts positions, and the new rows pushed everything down. Rows repeat (or, with
+      deletes, get skipped). A cursor that says "after this ID" isn't affected by new rows.
+
+  - id: rename-field-in-place
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A team renames `customerName` to `customer.name` in `/v1/orders` and deploys on Friday. Web clients are updated the same day. What is the risk?
+    choices:
+      - Mobile apps already installed still read `customerName` and break until users update, which can take weeks; ship the change as `v2` and keep `v1` for a set time
+      - None, because JSON field names are case-insensitive
+      - Only the server breaks, because it can't read old requests
+      - None, as long as the web clients are updated first
+    answer: 0
+    explanation: |
+      Renaming a field is a breaking change, and clients you don't control can't update on your
+      schedule. A new version, plus a deprecation period with a clear end date, lets them move over.

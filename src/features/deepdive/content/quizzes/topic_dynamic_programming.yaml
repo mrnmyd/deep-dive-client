@@ -1,0 +1,399 @@
+topic: topic_dynamic_programming
+status: draft
+questions:
+  - id: dp-conditions
+    type: multi
+    difficulty: recall
+    source: when-dp-applies
+    prompt: Which two properties make a problem fit DP? Select all that apply.
+    choices:
+      - Optimal substructure
+      - Overlapping sub-problems
+      - A sorted input
+      - A graph with no cycles
+    answer: [0, 1]
+    explanation: |
+      Without overlap, plain divide and conquer is enough.
+
+  - id: memo-vs-tab
+    type: single
+    difficulty: recall
+    source: top-down-and-bottom-up
+    prompt: What is the difference between memoization and tabulation?
+    choices:
+      - Memoization is recursion plus a cache; tabulation fills a table from the smallest states up with loops
+      - Memoization is always faster
+      - Tabulation only works for 1D problems
+      - They give different answers
+    answer: 0
+    explanation: |
+      Both usually have the same Big-O.
+
+  - id: subsequence
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is a **subsequence**?
+    choices:
+      - Items in their original order, with some skipped
+      - Items next to each other with none skipped
+      - Items in any order
+      - A sorted copy
+    answer: 0
+    explanation: |
+      Items next to each other form a substring or subarray.
+
+  - id: edit-ops
+    type: single
+    difficulty: recall
+    source: edit-distance
+    prompt: Which operations does edit distance count?
+    choices:
+      - Insert, delete and replace
+      - Insert and delete only
+      - Swap and replace
+      - Replace only
+    answer: 0
+    explanation: |
+      Spell checkers use it to find close words.
+
+  - id: knapsack-cost
+    type: single
+    difficulty: recall
+    source: 01-knapsack
+    prompt: What does the 0/1 knapsack DP cost for n items and capacity W?
+    choices:
+      - O(n × W)
+      - O(n log n)
+      - O(2ⁿ)
+      - O(n + W)
+    answer: 0
+    explanation: |
+      When W is huge, like a billion, the table is too big.
+
+  - id: mcm-cost
+    type: single
+    difficulty: recall
+    source: interval-dp-matrix-chain-multiplication
+    prompt: What is the time cost of matrix chain multiplication DP for n matrices?
+    choices:
+      - O(n³)
+      - O(n²)
+      - O(n log n)
+      - O(2ⁿ)
+    answer: 0
+    explanation: |
+      There are O(n²) ranges, and each tries up to n split points.
+
+  - id: memo-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: Caching the results of a recursive function is called ____.
+    accept: ['memoization', 'memoisation']
+    explanation: |
+      Filling a table bottom-up with loops is tabulation.
+
+  - id: method-order
+    type: order
+    difficulty: apply
+    source: a-method-that-works
+    prompt: Put the DP method in order.
+    choices:
+      - Write the plain recursion
+      - Define the state in one sentence
+      - Write the recurrence
+      - Set the base cases
+      - Choose the fill order, then reduce memory
+    explanation: |
+      If you can't say what `dp[i]` means in one sentence, stop before coding.
+
+  - id: rob-output
+    type: output
+    difficulty: apply
+    source: house-robber
+    prompt: What does `rob(new int[] {2, 7, 9, 3, 1})` return?
+    code:
+      lang: java
+      text: |
+        int rob(int[] nums) {
+            int prev2 = 0, prev1 = 0;
+            for (int x : nums) {
+                int curr = Math.max(prev1, prev2 + x);
+                prev2 = prev1;
+                prev1 = curr;
+            }
+            return prev1;
+        }
+    choices:
+      - '12'
+      - '11'
+      - '10'
+      - '22'
+    answer: 0
+    explanation: |
+      Rob 2, 9 and 1. Two variables replace the whole `dp` array.
+
+  - id: coin-output
+    type: output
+    difficulty: apply
+    source: coin-change
+    prompt: What do `coinChange(new int[] {1, 3, 4}, 6)` and `coinChange(new int[] {2}, 3)` return?
+    code:
+      lang: java
+      text: |
+        int coinChange(int[] coins, int amount) {
+            int[] dp = new int[amount + 1];
+            Arrays.fill(dp, amount + 1);
+            dp[0] = 0;
+            for (int a = 1; a <= amount; a++) {
+                for (int c : coins) {
+                    if (c <= a) dp[a] = Math.min(dp[a], dp[a - c] + 1);
+                }
+            }
+            return dp[amount] > amount ? -1 : dp[amount];
+        }
+    choices:
+      - 2, then -1
+      - 3, then -1
+      - 2, then 2
+      - 3, then 4
+    answer: 0
+    explanation: |
+      3 + 3 is two coins. An odd amount can't be made from 2s, so the value stays "infinity".
+
+  - id: greedy-coins
+    type: single
+    difficulty: apply
+    source: coin-change
+    prompt: Why does "always take the biggest coin" fail for coins `[1, 3, 4]` and amount 6?
+    choices:
+      - It gives 4 + 1 + 1, three coins, but 3 + 3 is two
+      - It can't make 6 at all
+      - It gives 3 + 3
+      - It doesn't fail
+    answer: 0
+    explanation: |
+      One small counterexample is enough to switch from greedy to DP.
+
+  - id: lis-output
+    type: output
+    difficulty: apply
+    source: longest-increasing-subsequence-lis
+    prompt: What does `lengthOfLIS(new int[] {10, 9, 2, 5, 3, 7, 101, 18})` return?
+    code:
+      lang: java
+      text: |
+        for (int x : nums) {
+            int i = Arrays.binarySearch(tails, 0, len, x);
+            if (i < 0) i = -(i + 1);
+            tails[i] = x;
+            if (i == len) len++;
+        }
+        return len;
+    choices:
+      - '4'
+      - '3'
+      - '5'
+      - '8'
+    answer: 0
+    explanation: |
+      One LIS is [2, 3, 7, 18]. `tails` is not the subsequence itself; only its length is the answer.
+
+  - id: lis-n2
+    type: single
+    difficulty: apply
+    source: longest-increasing-subsequence-lis
+    prompt: In the O(n²) LIS, what does `dp[i]` mean?
+    choices:
+      - The length of the longest increasing subsequence that ends at index i
+      - The longest increasing subsequence in the first i items, ending anywhere
+      - The number of increasing subsequences up to i
+      - The smallest tail of a subsequence of length i
+    answer: 0
+    explanation: |
+      It is 1 plus the best `dp[j]` for an earlier j with a smaller value. The answer is the max over
+      all i.
+
+  - id: lcs-match
+    type: single
+    difficulty: apply
+    source: longest-common-subsequence-lcs
+    prompt: In LCS, `a[i-1]` and `b[j-1]` are equal. What is `dp[i][j]`?
+    choices:
+      - '`dp[i-1][j-1] + 1`'
+      - '`max(dp[i-1][j], dp[i][j-1])`'
+      - '`dp[i-1][j] + 1`'
+      - '`dp[i][j-1]`'
+    answer: 0
+    explanation: |
+      When they differ, drop one character from either string and take the max.
+
+  - id: edit-output
+    type: output
+    difficulty: apply
+    source: edit-distance
+    prompt: What is the edit distance between "horse" and "ros", and the LCS length of "abcde" and "ace"?
+    code:
+      lang: java
+      text: |
+        if (a.charAt(i - 1) == b.charAt(j - 1)) dp[i][j] = dp[i - 1][j - 1];
+        else dp[i][j] = 1 + Math.min(dp[i - 1][j - 1], Math.min(dp[i - 1][j], dp[i][j - 1]));
+    choices:
+      - 3 and 3
+      - 4 and 3
+      - 3 and 2
+      - 2 and 3
+    answer: 0
+    explanation: |
+      horse → rorse (replace) → rose (delete) → ros (delete). The LCS is "ace".
+
+  - id: knapsack-output
+    type: output
+    difficulty: apply
+    source: 01-knapsack
+    prompt: 'Weights {1, 3, 4}, values {15, 20, 30}, W = 4. What does the loop below return as written, and what if `c` loops upward instead?'
+    code:
+      lang: java
+      text: |
+        for (int i = 0; i < weight.length; i++) {
+            for (int c = W; c >= weight[i]; c--) {
+                dp[c] = Math.max(dp[c], dp[c - weight[i]] + value[i]);
+            }
+        }
+        return dp[W];
+    choices:
+      - 35, then 60
+      - 35, then 35
+      - 30, then 60
+      - 45, then 60
+    answer: 0
+    explanation: |
+      Downward, each item is used once: 15 + 20. Upward, the weight-1 item is used four times, which is
+      the unbounded knapsack.
+
+  - id: mcm-fill
+    type: single
+    difficulty: apply
+    source: interval-dp-matrix-chain-multiplication
+    prompt: In interval DP, why fill the table by range length?
+    choices:
+      - Each range reads smaller ranges on both sides of a split, so those must already be computed
+      - It uses less memory
+      - Longer ranges are cheaper
+      - The order doesn't matter
+    answer: 0
+    explanation: |
+      "Burst balloons" and "minimum cost to cut a stick" use the same shape.
+
+  - id: other-types
+    type: single
+    difficulty: apply
+    source: other-dp-types
+    prompt: '"Stock trading with a cooldown" fits which DP type?'
+    choices:
+      - State machine, like `dp[i][holding]`
+      - Bitmask
+      - Interval
+      - Grid
+    answer: 0
+    explanation: |
+      Bitmask DP suits subsets of up to about 20 items, like a small travelling salesman.
+
+  - id: index-offset
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: The LCS table has size `(n + 1) × (m + 1)`. Which character does row `i` compare?
+    choices:
+      - '`a.charAt(i - 1)`'
+      - '`a.charAt(i)`'
+      - '`a.charAt(i + 1)`'
+      - '`a.charAt(n - i)`'
+    answer: 0
+    explanation: |
+      Row 0 is the empty prefix, so row `i` covers the first `i` characters.
+
+  - id: deep-memo
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A memoized solution passes small tests but throws `StackOverflowError` for n = 100,000. What's the fix?
+    choices:
+      - Switch to bottom-up tabulation, which uses loops instead of recursion
+      - Use a bigger cache
+      - Use a `HashMap` instead of an array
+      - Remove the base case
+    answer: 0
+    explanation: |
+      Memoization keeps the recursion depth of the plain recursion.
+
+  - id: base-case
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'An edit-distance solution gives 0 for "" and "abc". The table starts all zeros. What''s wrong?'
+    choices:
+      - The base cases are missing; `dp[0][j]` must be `j` (insert all) and `dp[i][0]` must be `i` (delete all)
+      - The recurrence is wrong
+      - Empty strings can't be compared
+      - The loops should start at 0
+    answer: 0
+    explanation: |
+      Test the smallest inputs by hand.
+
+  - id: interview-recognise
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you recognise a DP problem?" Which answer is strongest?'
+    choices:
+      - It asks for a min, max, count of ways or "is it possible", with choices that lead to smaller versions of the same problem; if a plain recursion repeats sub-problems, DP applies, and I define the state and recurrence before coding
+      - Any problem with an array is DP
+      - If it's hard, it's DP
+      - If greedy fails, use DP without checking anything else
+    answer: 0
+    explanation: |
+      The strong answer gives signs and a next step.
+
+  - id: interview-knapsack
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why does the one-row 0/1 knapsack loop go downward over capacity?" Which answer is strongest?'
+    choices:
+      - Reading `dp[c - w]` must give the value from before this item; going down updates large capacities first, so the smaller cells are still old; going up would reuse the item, which is the unbounded version
+      - Going down is faster
+      - It avoids negative indexes
+      - Either direction gives the same result
+    answer: 0
+    explanation: |
+      The strong answer also names what the other direction computes.
+
+  - id: interview-reconstruct
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you get the actual solution, not just its value?" Which answer is strongest?'
+    choices:
+      - Keep the full table and walk back from the final cell, checking which choice produced each value; collect the choices and reverse them; this rules out the one-row memory trick
+      - Run the DP twice
+      - Store the whole solution in every cell
+      - It's not possible with DP
+    answer: 0
+    explanation: |
+      Storing a whole solution per cell works but costs far more memory.
+
+  - id: greedy-vs-dp
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When is greedy enough, and when do you need DP?" Which answer is strongest?'
+    choices:
+      - Greedy works when a local best choice is always part of a best answer, shown by an exchange argument, like activity selection; if one small counterexample breaks it, like coin change with [1, 3, 4], I use DP
+      - Greedy is always enough if the input is sorted
+      - DP is always better
+      - Greedy works when the input is small
+    answer: 0
+    explanation: |
+      The strong answer gives a test for each side.

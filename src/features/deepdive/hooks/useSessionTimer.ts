@@ -6,6 +6,7 @@ import {
   computeLiveTotalMs,
   createSession,
   dominantPaperId,
+  focusMinutesByTopic,
   pauseSession,
   resumeSession,
   settleIdle,
@@ -13,6 +14,8 @@ import {
 } from '@/features/deepdive/utils/session'
 import type { ActiveSession } from '@/features/deepdive/types/deepdive.types'
 import { readStorage, STORAGE_KEYS } from '@/features/deepdive/utils/storage'
+import type { GameEffect } from '@/features/deepdive/game/types'
+import { dispatchGame } from '@/features/deepdive/store/game.store'
 
 const TICK_INTERVAL_MS = 1000
 
@@ -77,8 +80,12 @@ export function useSessionTimer() {
     const winningPaper = dominantPaperId(finalised.paperMs) ?? finalised.currentPaperId
     const block = blockForPaper(winningPaper ?? undefined, finalised.startedAsReview)
     dailyLog.addMinutesToBlock(block, minutes)
+    // Focused minutes feed XP and the Learn and Stretch quests (Game_Design §6.1, §9).
+    const effects: GameEffect[] = focusMinutesByTopic(finalised, minutes).flatMap((part) =>
+      dispatchGame({ type: 'FOCUS_MINUTES', minutes: part.minutes, topicId: part.topicId })
+    )
     clearSession()
-    return { minutes, block, paperId: winningPaper }
+    return { minutes, block, paperId: winningPaper, effects }
   }, [clearSession, dailyLog])
 
   void tick

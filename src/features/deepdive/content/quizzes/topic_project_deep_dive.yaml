@@ -1,0 +1,357 @@
+topic: topic_project_deep_dive
+status: draft
+questions:
+  - id: round-time
+    type: single
+    difficulty: recall
+    source: what-the-round-looks-like
+    prompt: In a project deep dive, where does most of the time usually go?
+    choices:
+      - Follow-up questions like why, what if, and what would you change
+      - Your prepared presentation
+      - Live coding
+      - Questions about your hobbies
+    answer: 0
+    explanation: |
+      The presentation is often 5–15 minutes. The follow-ups test how deeply you understand the system.
+
+  - id: structure-order
+    type: order
+    difficulty: recall
+    source: the-structure
+    prompt: Put the parts of a project deep dive in order.
+    choices:
+      - Context and problem
+      - Your role
+      - Architecture
+      - Key decisions
+      - Hardest problem
+      - Results
+      - What you would change
+    explanation: |
+      Start with the why and your role, spend the most time on architecture and decisions, and end with
+      numbers and an honest look back.
+
+  - id: diagram-size
+    type: single
+    difficulty: recall
+    source: architecture
+    prompt: How many boxes should your architecture diagram have?
+    choices:
+      - Six to ten, drawable in about two minutes
+      - As many as the real system has
+      - Two
+      - Thirty, to show the full scale
+    answer: 0
+    explanation: |
+      Keep only the parts that matter for the story, then walk through one request from start to end.
+
+  - id: backup-project
+    type: single
+    difficulty: recall
+    source: choosing-the-project
+    prompt: How many projects should you prepare?
+    choices:
+      - One main project and one backup
+      - Only one
+      - Five, to show range
+      - None; choose on the spot
+    answer: 0
+    explanation: |
+      A backup helps if the interviewer asks for a different kind of example.
+
+  - id: contract-test-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: A test that checks two services still agree on a message format is called a ____ test.
+    accept: ['contract']
+    explanation: |
+      Missing contract tests is a common "what would you change" answer when event format changes broke
+      consumers.
+
+  - id: two-versions
+    type: single
+    difficulty: recall
+    source: preparing
+    prompt: Which versions of your project story should you prepare?
+    choices:
+      - A 2-minute version and a 10-minute version
+      - Only a 30-minute version
+      - Only a one-sentence version
+      - A written version to read aloud
+    answer: 0
+    explanation: |
+      Also practise drawing the diagram from memory and ask a colleague to ask "why?" five times about
+      each decision.
+
+  - id: three-whys
+    type: single
+    difficulty: recall
+    source: the-hardest-problem
+    prompt: For your hardest problem, how deep should you be ready to go?
+    choices:
+      - About three levels of "why", like why Redis, why a Lua script, and why not a database lock
+      - Only what you did
+      - Only the result
+      - Only the names of the tools
+    answer: 0
+    explanation: |
+      Depth on one problem shows real skill better than a broad summary of many.
+
+  - id: pick-project
+    type: single
+    difficulty: apply
+    source: choosing-the-project
+    prompt: Which project is the best choice for a senior backend deep dive?
+    choices:
+      - A recent order pipeline where you designed the core services, made real trade-offs and can show measured results
+      - A large company platform where you fixed a few small bugs
+      - A university project from eight years ago
+      - A frontend redesign for a backend role
+    answer: 0
+    explanation: |
+      You need a large, clear role, real technical problems, measurable results, recent memory and a fit
+      for the role.
+
+  - id: role-statement
+    type: single
+    difficulty: apply
+    source: context-and-role
+    prompt: Which statement of your role is best?
+    choices:
+      - '"I was one of four backend engineers. I designed the order pipeline and wrote most of the order and dispatch services. Another engineer owned the tablet app."'
+      - '"We built the whole platform."'
+      - '"I led everything."'
+      - '"I was on the team."'
+    answer: 0
+    explanation: |
+      Say "I" for your work and "we" for team work, and say what others owned. Interviewers test every
+      claim.
+
+  - id: decision-format
+    type: single
+    difficulty: apply
+    source: key-decisions
+    prompt: Which way of presenting a decision is strongest?
+    choices:
+      - The options, what you chose, why, and what it cost, like Kafka events over REST calls, with idempotent consumers and lag monitoring as the price
+      - '"We used Kafka because it is industry standard."'
+      - '"We used Kafka."'
+      - '"The architect chose Kafka."'
+    answer: 0
+    explanation: |
+      "We used Kafka" isn't a decision. A decision has alternatives and trade-offs.
+
+  - id: request-flow
+    type: single
+    difficulty: apply
+    source: architecture
+    prompt: After drawing the diagram, what helps the interviewer most?
+    choices:
+      - Walking through one request from start to end, with numbers for each part
+      - Listing every class in each service
+      - Explaining the company's history
+      - Moving on to results at once
+    answer: 0
+    explanation: |
+      One concrete flow makes the boxes meaningful. Know the traffic, latency, data size and instance
+      counts.
+
+  - id: result-numbers
+    type: single
+    difficulty: apply
+    source: results
+    prompt: Which result statement is strongest?
+    choices:
+      - '"Peak capacity went from about 300 to 2,000 orders per minute, measured in a load test and confirmed during a holiday peak."'
+      - '"The system became much faster."'
+      - '"Everyone was happy with it."'
+      - '"It was a big success."'
+    answer: 0
+    explanation: |
+      Give numbers and how you measured them. If you only have an estimate, say it's an estimate.
+
+  - id: hindsight
+    type: single
+    difficulty: apply
+    source: what-you-would-change
+    prompt: Which "what would you change" answer is best?
+    choices:
+      - '"I''d add contract tests between services earlier; two incidents came from event format changes."'
+      - '"Nothing; it went perfectly."'
+      - '"I''d use a different company."'
+      - '"I''d rewrite it in a newer language."'
+    answer: 0
+    explanation: |
+      A specific, honest change shows maturity. Nobody believes a project had no mistakes.
+
+  - id: ten-times
+    type: single
+    difficulty: apply
+    source: what-breaks-at-10-times-the-load
+    prompt: '"What breaks at 10 times the load?" Which answer structure is best?'
+    choices:
+      - Name the first bottleneck and why, the metric that would warn you, and the fix with its cost
+      - '"Nothing; it scales automatically."'
+      - '"Everything would break."'
+      - '"We''d buy bigger servers."'
+    answer: 0
+    explanation: |
+      For example: the single Postgres primary for writes, seen in write latency, fixed by partitioning
+      by city at the cost of harder cross-city queries.
+
+  - id: follow-up-types
+    type: multi
+    difficulty: apply
+    source: follow-up-questions-to-expect
+    prompt: Which types of follow-up question should you prepare for? Select all that apply.
+    choices:
+      - 'Failure: what happens if Redis goes down?'
+      - 'People: who disagreed with the design, and how did you decide?'
+      - 'Testing: how did you test the race condition?'
+      - 'Trivia: what year was Kafka first released?'
+    answer: [0, 1, 2]
+    explanation: |
+      Also why, scale, data, operations and hindsight. Prepare short answers for each type.
+
+  - id: confidential
+    type: single
+    difficulty: apply
+    source: confidential-details
+    prompt: The interviewer asks for your client's exact monthly revenue. What do you say?
+    choices:
+      - Politely say you can't share that, and describe it in general terms like "a few million orders a month"
+      - Give the exact number
+      - Make up a number
+      - Refuse to continue the interview
+    answer: 0
+    explanation: |
+      Don't share internal names, customer data, exact revenue or security details. General terms keep
+      the story useful.
+
+  - id: hardest-depth
+    type: single
+    difficulty: apply
+    source: the-hardest-problem
+    prompt: Which "hardest problem" story is strongest?
+    choices:
+      - Two dispatch instances sometimes picked the same courier; I traced it to a read-then-write race in Redis, replaced it with an atomic Lua script, and double assignments dropped from about 40 a day to zero
+      - We had many bugs, and we fixed them all
+      - The project had a tight deadline
+      - The hardest part was learning the codebase
+    answer: 0
+    explanation: |
+      It has a specific symptom, a root cause, your fix and a measured result.
+
+  - id: numbers-list
+    type: single
+    difficulty: apply
+    source: preparing
+    prompt: The night before, which list of numbers is most useful to have ready?
+    choices:
+      - Traffic, latency, data size, team size and before-and-after results
+      - Every library's version number
+      - The number of commits you made
+      - The office floor plan
+    answer: 0
+    explanation: |
+      Follow-ups like "how many requests per second?" are easy to answer only if you prepared them.
+
+  - id: too-much-context
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A candidate spends 10 of 15 minutes on the company''s business model. What is the likely result?'
+    choices:
+      - No time is left for technical depth, which is what the round is scoring
+      - The interviewer is impressed by the business knowledge
+      - It shows strong product sense, which outweighs the rest
+      - Nothing; context is the most important part
+    answer: 0
+    explanation: |
+      Context should take about a minute. The architecture and decisions need the time.
+
+  - id: overclaiming
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A candidate says they "designed the whole system", but can''t explain why Kafka was used or how consumers handle duplicates. What does the interviewer likely conclude?'
+    choices:
+      - The claim is bigger than their real role, which makes the rest of the story less believable
+      - They're a strong architect who forgot one detail
+      - The questions were unfair
+      - Nothing; details don't matter at senior level
+    answer: 0
+    explanation: |
+      Follow-up questions quickly show the truth. Precise, modest claims are safer and stronger.
+
+  - id: dont-know
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: You're asked how the team's CDN cache was configured, which another team owned. What is the best reply?
+    choices:
+      - '"I don''t know that part; another team owned it. Here is how I''d find out, and what I''d expect."'
+      - Guess with confidence
+      - Change the subject
+      - Say it wasn't important
+    answer: 0
+    explanation: |
+      Guessing is risky, because the next follow-up will expose it. Honest limits sound senior.
+
+  - id: interview-walkthrough
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Walk me through a project you are proud of." Which answer plan is strongest?'
+    choices:
+      - The problem in a sentence or two, my exact role, a simple diagram with one request flow, two decisions with trade-offs, the hardest problem, measured results, and one thing I'd change
+      - Start with the technologies used, then list features
+      - Describe the team's daily routine
+      - Read the project's documentation aloud
+    answer: 0
+    explanation: |
+      The strong plan follows the structure and spends time where the score is.
+
+  - id: interview-why-tech
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why did you choose this technology over the alternatives?" Which answer is strongest?'
+    choices:
+      - The options we considered, the criteria that mattered for us like throughput, team skills or cost, why the choice fit best, what we gave up, and whether I'd choose differently today
+      - Because it's the most popular
+      - Because my manager chose it
+      - Because it was already installed
+    answer: 0
+    explanation: |
+      The strong answer shows a reasoned decision, its cost and current judgement.
+
+  - id: interview-success
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How did you know the project was a success?" Which answer is strongest?'
+    choices:
+      - We set success measures before starting, like peak orders per minute and p99 latency, checked them with load tests and production dashboards, and saw fewer late-order complaints
+      - The client didn't complain
+      - It launched on time
+      - My manager said so
+    answer: 0
+    explanation: |
+      The strong answer defines success in advance, measures it two ways and links it to the business.
+
+  - id: thirty-boxes
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A candidate draws a diagram with 30 boxes, including every internal library. What is the problem?
+    choices:
+      - The story gets lost; the diagram should keep only the six to ten parts that matter
+      - It shows deep knowledge, which always scores well
+      - Boxes should be circles
+      - Nothing, as long as it's neat
+    answer: 0
+    explanation: |
+      A simple diagram that you can explain beats a complete one that nobody can follow.

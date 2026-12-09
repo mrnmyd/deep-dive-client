@@ -10,20 +10,16 @@ import type {
   Settings,
   StudyBlockId,
   TopicNotesMap,
-  TopicProgressMap,
-  TopicStatus,
 } from '@/features/deepdive/types/deepdive.types'
 import {
   calculateStreaks,
-  getPaperCompletion,
   getPatternStats,
   getProblemStatus,
-  getTopicStatus,
   problemStatusOrder,
-  topicStatusOrder,
 } from '@/features/deepdive/utils/progress'
 import { defaultSettings, emptyDailyLog, STORAGE_KEYS } from '@/features/deepdive/utils/storage'
 import { gameDay } from '@/features/deepdive/game/day'
+import { dispatchGame } from '@/features/deepdive/store/game.store'
 import {
   addBlockMinutes,
   addProblem,
@@ -46,35 +42,6 @@ export function useSettings() {
   }
 }
 
-export function useTopicProgress() {
-  const [progress, setProgress] = useLocalStorage<TopicProgressMap>(STORAGE_KEYS.topicProgress, {})
-
-  const updateTopic = (topicId: string, status: TopicStatus) => {
-    setProgress((previous) => ({
-      ...previous,
-      [topicId]: {
-        status,
-        lastUpdated: new Date().toISOString(),
-        timeSpentMins: previous[topicId]?.timeSpentMins ?? 0,
-      },
-    }))
-  }
-
-  const cycleTopicStatus = (topicId: string) => {
-    const current = getTopicStatus(progress, topicId)
-    const next = topicStatusOrder[(topicStatusOrder.indexOf(current) + 1) % topicStatusOrder.length]
-    updateTopic(topicId, next)
-  }
-
-  return {
-    progress,
-    updateTopic,
-    cycleTopicStatus,
-    getTopicStatus: (topicId: string) => getTopicStatus(progress, topicId),
-    getPaperCompletion: (paperId: string) => getPaperCompletion(progress, paperId),
-  }
-}
-
 export function useProblemTracker() {
   const [progress, setProgress] = useLocalStorage<ProblemProgressMap>(
     STORAGE_KEYS.problemStatus,
@@ -82,6 +49,18 @@ export function useProblemTracker() {
   )
 
   const updateProblem = (problemId: string, status: ProblemStatus) => {
+    // Solving pays XP once per problem and counts for the stretch quest (Game_Design §6.1, §9).
+    if (status === 'solved' && getProblemStatus(progress, problemId) !== 'solved') {
+      const problem = problems.find((entry) => entry.id === problemId)
+      if (problem) {
+        dispatchGame({
+          type: 'PROBLEM_SOLVED',
+          problemId,
+          difficulty: problem.difficulty,
+          topicId: problem.relatedTopicId || null,
+        })
+      }
+    }
     setProgress((previous) => {
       const existing = previous[problemId] ?? {
         status: 'unsolved' as ProblemStatus,

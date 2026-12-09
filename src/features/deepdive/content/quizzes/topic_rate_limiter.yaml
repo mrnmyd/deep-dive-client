@@ -1,0 +1,381 @@
+topic: topic_rate_limiter
+status: draft
+questions:
+  - id: status-429
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: Which HTTP status does a rate limiter return for rejected requests?
+    choices:
+      - 429 Too Many Requests
+      - 403 Forbidden
+      - 503 Service Unavailable
+      - 400 Bad Request
+    answer: 0
+    explanation: |
+      Pair it with a `Retry-After` header, so clients know when to try again.
+
+  - id: where-main
+    type: single
+    difficulty: recall
+    source: where-it-runs
+    prompt: Where does the main rate limiter usually run?
+    choices:
+      - In the API gateway, before requests reach the services, with a coarse IP limit at the edge too
+      - In the database
+      - In the browser
+      - Only inside each service
+    answer: 0
+    explanation: |
+      The edge stops floods cheaply. Services can still add limits for expensive operations, like
+      exports.
+
+  - id: bucket-state
+    type: single
+    difficulty: recall
+    source: token-bucket
+    prompt: What does a token bucket store per client?
+    choices:
+      - The tokens left and the last refill time
+      - Every request timestamp in the last minute
+      - A queue of waiting requests
+      - One counter per calendar minute
+    answer: 0
+    explanation: |
+      Two numbers per client is why it's cheap. The sliding window log stores one entry per request.
+
+  - id: lua-atomic-fill
+    type: fill
+    difficulty: recall
+    source: atomic-updates
+    prompt: In Redis, a ____ script runs the read, refill and take steps as one atomic step.
+    accept: ['Lua']
+    explanation: |
+      Redis runs a script to the end before any other command, so two gateways can't both take the last
+      token.
+
+  - id: retry-after
+    type: single
+    difficulty: recall
+    source: response-headers
+    prompt: Which rate-limit response header is a published standard?
+    choices:
+      - '`Retry-After`'
+      - '`X-RateLimit-Remaining`'
+      - '`X-RateLimit-Limit`'
+      - '`X-RateLimit-Reset`'
+    answer: 0
+    explanation: |
+      The `X-RateLimit-*` headers are a common convention. The IETF is working on standard `RateLimit`
+      headers; check their status before relying on them.
+
+  - id: leaky-bucket
+    type: single
+    difficulty: recall
+    source: the-other-algorithms
+    prompt: Which algorithm gives a smooth output with no bursts, by letting requests leave a queue at a fixed rate?
+    choices:
+      - Leaky bucket
+      - Token bucket
+      - Fixed window
+      - Sliding window counter
+    answer: 0
+    explanation: |
+      It fits downstreams with a strict rate, like an SMS provider. Token bucket allows bursts, which
+      suits normal API traffic.
+
+  - id: layered-order
+    type: order
+    difficulty: recall
+    source: layered-limits
+    prompt: Put the layered limits in the order they're usually checked.
+    choices:
+      - Per IP, at the edge
+      - Per API key or user, from the customer's plan
+      - Per endpoint, for sensitive routes like login
+    explanation: |
+      Check the cheap, broad limits first, and reject as soon as one bucket is empty.
+
+  - id: bucket-output
+    type: output
+    difficulty: apply
+    source: token-bucket
+    prompt: 'A bucket holds up to 5 tokens and refills 1 per second. A client sends 8 requests at time 0, then 8 more at 3 seconds. What does this program print?'
+    code:
+      lang: java
+      text: |
+        public class Bucket {
+            static double tokens = 5;
+            static long last = 0;
+            static final double CAPACITY = 5, PER_SECOND = 1;
+
+            static boolean allow(long nowMs) {
+                tokens = Math.min(CAPACITY, tokens + (nowMs - last) * PER_SECOND / 1000);
+                last = nowMs;
+                if (tokens >= 1) { tokens -= 1; return true; }
+                return false;
+            }
+
+            public static void main(String[] args) {
+                int first = 0, later = 0;
+                for (int i = 0; i < 8; i++) if (allow(0)) first++;
+                for (int i = 0; i < 8; i++) if (allow(3000)) later++;
+                System.out.println(first + " " + later);
+            }
+        }
+    choices:
+      - 5 3
+      - 5 5
+      - 8 3
+      - 5 0
+    answer: 0
+    explanation: |
+      The full bucket allows a burst of 5. After 3 seconds, 3 tokens have refilled, so 3 more pass.
+
+  - id: fixed-window-edge
+    type: single
+    difficulty: apply
+    source: the-fixed-window-edge-problem
+    prompt: The limit is 100 per minute with a fixed window. How many requests can a client get through between 12:00:59 and 12:01:00?
+    choices:
+      - '200'
+      - '100'
+      - '50'
+      - '101'
+    answer: 0
+    explanation: |
+      100 at the end of one window and 100 at the start of the next. Both windows say "allowed".
+
+  - id: sliding-calc
+    type: single
+    difficulty: apply
+    source: the-fixed-window-edge-problem
+    prompt: 'Sliding window counter, limit 100 per minute. The previous minute had 100 requests; the current minute has 40, and 25% of it has passed. Is the next request allowed?'
+    choices:
+      - No; the estimate is 40 + 100 × 0.75 = 115, which is over 100
+      - Yes; only 40 requests are in the current window
+      - Yes; the estimate is 40 + 100 × 0.25 = 65
+      - No; any previous count over 50 blocks the next minute
+    answer: 0
+    explanation: |
+      The previous window counts by the share of the current window not yet passed, here 75%.
+
+  - id: race
+    type: single
+    difficulty: apply
+    source: atomic-updates
+    prompt: 'Two gateways each run `GET tokens`, see 1, then `SET tokens 0` and allow the request. What went wrong?'
+    choices:
+      - A race condition; the read and the write must be one atomic step, like a Lua script
+      - Redis lost a write
+      - The bucket capacity is too small
+      - The gateways' clocks differ
+    answer: 0
+    explanation: |
+      Both read before either wrote, so the client went over the limit.
+
+  - id: redis-time
+    type: single
+    difficulty: apply
+    source: atomic-updates
+    prompt: Why does the Lua script call `redis.call('TIME')` instead of taking the time from the gateway?
+    choices:
+      - Gateway clocks can differ, which would break the refill maths; Redis time is one clock for everyone
+      - Lua can't receive arguments
+      - Redis time is more precise than Java time
+      - The gateway doesn't know the time
+    answer: 0
+    explanation: |
+      Trusting gateway or client clocks is a common mistake. One shared clock keeps refills consistent.
+
+  - id: pexpire
+    type: single
+    difficulty: apply
+    source: atomic-updates
+    prompt: Why does the script set the key to expire after `capacity / rate` seconds?
+    code:
+      lang: lua
+      text: |
+        redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000))
+    choices:
+      - At that point the bucket would be full again anyway, so an idle client's key can go and cost no memory
+      - To reset the client's limit every minute
+      - To make the script run faster
+      - To block the client for that long
+    answer: 0
+    explanation: |
+      A missing key is treated as a full bucket, which is exactly what it would be.
+
+  - id: evalsha
+    type: single
+    difficulty: apply
+    source: calling-it-from-java
+    prompt: Spring's `RedisScript` sends the Lua script once. How are later calls made?
+    choices:
+      - By the script's hash with `EVALSHA`, which saves bandwidth on every request
+      - By sending the whole script each time
+      - By a stored procedure in Postgres
+      - Through a Kafka topic
+    answer: 0
+    explanation: |
+      The script text stays on the Redis server, and each call only sends the hash and arguments.
+
+  - id: redis-down
+    type: single
+    difficulty: apply
+    source: when-redis-fails
+    prompt: Redis is down. Which fallback do most teams choose?
+    choices:
+      - Each gateway uses an in-memory bucket with its share of the limit, and the fallback is logged and alerted
+      - Reject all requests until Redis returns
+      - Allow all requests with no limits
+      - Switch the limiter to the main database
+    answer: 0
+    explanation: |
+      Fail closed takes the API down; fail open removes all protection. Local buckets are less exact but
+      keep both risks small.
+
+  - id: batch-tokens
+    type: single
+    difficulty: apply
+    source: saving-redis-calls
+    prompt: 'At very high traffic, each gateway takes 10 tokens from Redis at a time and uses them locally. What is the trade-off?'
+    choices:
+      - About 10 times fewer Redis calls, but a client can go slightly over the limit for a moment
+      - No trade-off; it's always better
+      - Limits become 10 times stricter
+      - Redis must store 10 times more keys
+    answer: 0
+    explanation: |
+      Tokens held by one gateway can't be used by another, so the limit is briefly less exact.
+
+  - id: xff
+    type: single
+    difficulty: apply
+    source: finding-the-real-client-ip
+    prompt: '`X-Forwarded-For: 6.6.6.6, 203.0.113.7, 10.0.0.5`. Your load balancer is `10.0.0.5` and it adds the IP it sees. Which is the client IP?'
+    choices:
+      - 203.0.113.7, the first IP from the right that isn't one of your proxies
+      - 6.6.6.6, the leftmost entry
+      - 10.0.0.5, the last entry
+      - None can be trusted, so limit by user agent
+    answer: 0
+    explanation: |
+      The client can send any value it likes, like `6.6.6.6`, at the left of the list. Only the
+      entries your own proxies added can be trusted.
+
+  - id: sizing
+    type: single
+    difficulty: apply
+    source: sizing
+    prompt: Peak is 100,000 requests per second, and each request checks 3 buckets. About how many Redis calls is that, and what does it suggest?
+    choices:
+      - About 300,000 per second, so a Redis Cluster with several primary shards
+      - About 100,000 per second, so one Redis node
+      - About 33,000 per second, so one small node
+      - About 3 million per second, so a database instead
+    answer: 0
+    explanation: |
+      One Redis node handles about 100,000 simple ops per second, and a script costs more. A call in
+      the same zone still takes well under 1 ms.
+
+  - id: global-only
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: An API has only a global limit of 50,000 requests per second. One customer's buggy script starts sending 45,000 per second. What happens?
+    choices:
+      - Everyone else shares the remaining 5,000 per second, so one client blocks all the others; limit per key too
+      - Only the buggy customer is affected
+      - The global limit protects every customer equally
+      - Redis crashes
+    answer: 0
+    explanation: |
+      A global limit protects the system, but not customers from each other.
+
+  - id: no-retry-after
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'During an incident, clients that get `429` retry immediately in a loop, and load gets worse. What was missing?'
+    choices:
+      - A `Retry-After` header, and clients that read it and back off
+      - A higher limit
+      - More gateway servers
+      - A 500 status instead of 429
+    answer: 0
+    explanation: |
+      Without guidance, clients retry at once. With `Retry-After`, good clients wait.
+
+  - id: login-limit
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'An attacker tries thousands of passwords on `/login`, rotating the `X-Forwarded-For` header on each request. The per-IP limit never triggers. What is wrong?'
+    choices:
+      - The limiter trusts the leftmost `X-Forwarded-For` value, which the attacker controls; read it from the right, skipping your own proxies, and add a strict per-account limit on login
+      - The per-IP limit is too high
+      - Login shouldn't be rate limited
+      - The attacker is using a VPN, which can't be stopped
+    answer: 0
+    explanation: |
+      Trusting client-controlled headers lets attackers pick any IP. A per-account limit also blocks
+      spreading attempts across many IPs.
+
+  - id: interview-token-bucket
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How does the token bucket algorithm work?" Which answer is strongest?'
+    choices:
+      - Each client has a bucket with a maximum number of tokens that refills at a fixed rate; each request takes one, and an empty bucket means 429; it allows bursts up to the capacity while the average stays at the refill rate; it needs only two numbers per client
+      - It counts requests per calendar minute
+      - It stores every request timestamp and counts them
+      - It sends requests through a queue at a fixed rate
+    answer: 0
+    explanation: |
+      The other choices describe fixed window, sliding window log and leaky bucket.
+
+  - id: interview-race
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you avoid race conditions with many gateways?" Which answer is strongest?'
+    choices:
+      - Put the whole check in one Redis Lua script, read, refill, take and save, so two gateways can't both take the last token; it uses Redis time, so gateway clocks don't matter; Spring calls it by hash
+      - Use a Java `synchronized` block in each gateway
+      - Run only one gateway
+      - Add a small sleep between the read and the write
+    answer: 0
+    explanation: |
+      `synchronized` only works inside one JVM. The strong answer makes the check atomic where the
+      shared state lives.
+
+  - id: interview-paid-plans
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How would you design limits for a public API with paid plans?" Which answer is strongest?'
+    choices:
+      - Limit per API key with capacity and rate from the plan; add a per-IP edge limit and strict limits on sensitive routes; return `Retry-After` and remaining quota; keep limits in config so they change without a deploy
+      - One global limit for all customers
+      - Charge customers per 429 they receive
+      - Let paid customers skip all limits
+    answer: 0
+    explanation: |
+      The strong answer covers plans, layers, client feedback and operations.
+
+  - id: no-race-requirement
+    type: single
+    difficulty: apply
+    source: requirements
+    prompt: Which requirement rules out keeping a separate in-memory counter on each gateway as the main design?
+    choices:
+      - The limit must hold across all gateway servers, not per server
+      - Adds under 1 ms per request
+      - Reject with 429
+      - Different limits per plan
+    answer: 0
+    explanation: |
+      Per-gateway counters let a client get N times the limit across N gateways. A shared store fixes
+      that; local buckets are only a fallback.

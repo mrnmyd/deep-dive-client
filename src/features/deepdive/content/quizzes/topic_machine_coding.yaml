@@ -1,0 +1,408 @@
+topic: topic_machine_coding
+status: draft
+questions:
+  - id: in-memory
+    type: single
+    difficulty: recall
+    source: how-the-round-works
+    prompt: In a typical machine coding round, where does the data live?
+    choices:
+      - In memory, with no database or web framework unless they ask
+      - In a Postgres database you set up
+      - In a cloud service
+      - In files on disk
+    answer: 0
+    explanation: |
+      Setting up infrastructure wastes the time you need for working, well-structured code.
+
+  - id: what-they-check
+    type: multi
+    difficulty: recall
+    source: what-they-check
+    prompt: Which areas do interviewers check in a machine coding round? Select all that apply.
+    choices:
+      - The main flows run end to end with the sample input
+      - Clear layers like models, services, strategies and a driver
+      - Wrong input gives a clear error, not a crash
+      - The number of lines of code
+    answer: [0, 1, 2]
+    explanation: |
+      They also look at readability, extensibility and a few tests. More code isn't better code.
+
+  - id: first-code
+    type: single
+    difficulty: recall
+    source: a-time-plan
+    prompt: In a 90-minute round, what is the longest you should go before your first code runs?
+    choices:
+      - About 20 minutes
+      - About 45 minutes
+      - About 75 minutes
+      - It doesn't matter, as long as it runs at the end
+    answer: 0
+    explanation: |
+      For 60 minutes, shrink each step but keep the order. Running early catches problems while there
+      is still time.
+
+  - id: priority-order
+    type: order
+    difficulty: recall
+    source: priority-order
+    prompt: Put the features in the order you should build them.
+    choices:
+      - 'Must have: the core flow from the sample input'
+      - 'Should have: validation and clear errors'
+      - 'Nice to have: bonus features at the end of the statement'
+    explanation: |
+      A working core with clean structure beats every feature half done.
+
+  - id: driver-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: The class that reads input and calls the services, with no business logic, is called the ____.
+    accept: ['driver']
+    explanation: |
+      Usually `Main`. It parses commands, calls services and prints results or errors.
+
+  - id: cents-long
+    type: single
+    difficulty: recall
+    source: models
+    prompt: How does the Splitwise example store money?
+    choices:
+      - As a `long` number of cents
+      - As a `double` of rupees or dollars
+      - As a `String`
+      - As a `float`
+    answer: 0
+    explanation: |
+      Floating point gives rounding errors, so splits wouldn't add up to the total.
+
+  - id: repo-interface
+    type: single
+    difficulty: recall
+    source: project-structure
+    prompt: Why put the in-memory repositories behind an interface?
+    choices:
+      - A database version can replace them later without changing the services
+      - Interfaces make maps faster
+      - Java requires it for collections
+      - So the driver can call them directly
+    answer: 0
+    explanation: |
+      "Store data in a database" is a common follow-up. With an interface, it's one new class.
+
+  - id: minute-65
+    type: single
+    difficulty: apply
+    source: a-time-plan
+    prompt: 'It''s minute 65 of 90, and all must-have features run with the sample input. What should you work on next?'
+    choices:
+      - Edge cases, error handling and a few tests, then the demo and clean-up
+      - Start a large new bonus feature
+      - Rewrite the code in another structure
+      - Stop and wait for the interviewer
+    answer: 0
+    explanation: |
+      The last 25 minutes go to making what works solid and easy to show, not to new risk.
+
+  - id: equal-output
+    type: output
+    difficulty: apply
+    source: the-rule-that-varies-split-strategies
+    prompt: 1002 cents is split equally between four users. What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+        import java.util.stream.Collectors;
+
+        public class Equal {
+            record Split(String userId, long amountInCents) {}
+
+            static List<Split> split(long total, List<String> users) {
+                long share = total / users.size();
+                long remainder = total % users.size();
+                var result = new ArrayList<Split>();
+                for (int i = 0; i < users.size(); i++) {
+                    result.add(new Split(users.get(i), share + (i < remainder ? 1 : 0)));
+                }
+                return result;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(split(1002, List.of("u1", "u2", "u3", "u4")).stream()
+                    .map(s -> String.valueOf(s.amountInCents()))
+                    .collect(Collectors.joining(" ")));
+            }
+        }
+    choices:
+      - 251 251 250 250
+      - 250 250 250 250
+      - 250.5 250.5 250.5 250.5
+      - 252 250 250 250
+    answer: 0
+    explanation: |
+      1002 / 4 = 250, with 2 cents left over. The first two users get one extra cent each, so the total
+      is still exactly 1002.
+
+  - id: balance-output
+    type: output
+    difficulty: apply
+    source: balances
+    prompt: 'A pays 900 cents split equally between A, B and C. Then B pays 1000 split between A and B. In this code, `balance[a][b] > 0` means b owes a. What is printed?'
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+        import java.util.concurrent.ConcurrentHashMap;
+
+        public class Bal {
+            static final Map<String, Map<String, Long>> balance = new ConcurrentHashMap<>();
+
+            static void add(String a, String b, long cents) {
+                balance.computeIfAbsent(a, k -> new ConcurrentHashMap<>()).merge(b, cents, Long::sum);
+            }
+
+            static void expense(String paidBy, Map<String, Long> splits) {
+                splits.forEach((user, cents) -> {
+                    if (user.equals(paidBy)) return;
+                    add(paidBy, user, cents);
+                    add(user, paidBy, -cents);
+                });
+            }
+
+            public static void main(String[] args) {
+                expense("A", Map.of("A", 300L, "B", 300L, "C", 300L));
+                expense("B", Map.of("A", 500L, "B", 500L));
+                System.out.println(balance.get("A").get("B") + " " + balance.get("A").get("C"));
+            }
+        }
+    choices:
+      - '-200 300'
+      - 300 300
+      - 200 300
+      - '-500 300'
+    answer: 0
+    explanation: |
+      B owed A 300, then A owed B 500, so the net is -200: A owes B 200. C still owes A 300.
+
+  - id: strategy-map
+    type: single
+    difficulty: apply
+    source: choosing-the-strategy
+    prompt: The follow-up is "add a SHARES split type". With this code, what changes?
+    code:
+      lang: java
+      text: |
+        private final Map<SplitType, SplitStrategy> strategies = Map.of(
+            SplitType.EQUAL, new EqualSplit(),
+            SplitType.EXACT, new ExactSplit(),
+            SplitType.PERCENT, new PercentSplit());
+    choices:
+      - A new enum value, a new `ShareSplit` class and one map entry
+      - A new `if` branch in every service method
+      - A new subclass of `ExpenseService`
+      - A rewrite of `BalanceService`
+    answer: 0
+    explanation: |
+      If the change is one new class, say so and write it. That's the strongest signal you can give.
+
+  - id: exact-validate
+    type: single
+    difficulty: apply
+    source: the-rule-that-varies-split-strategies
+    prompt: '`EXACT` split, total 1000, amounts 400 and 500. What should happen?'
+    choices:
+      - '`ExactSplit` throws `InvalidSplitException`, because the amounts add up to 900, not 1000'
+      - The missing 100 goes to the payer automatically
+      - The expense is saved as 900
+      - The program crashes with an `ArithmeticException`
+    answer: 0
+    explanation: |
+      Each strategy checks its own rule. `PercentSplit` checks that percentages add up to 100.
+
+  - id: driver-catch
+    type: single
+    difficulty: apply
+    source: the-driver
+    prompt: A user types `EXPENSE u9 500 EQUAL u1 u9`, but `u9` doesn't exist. What should the driver do?
+    choices:
+      - Catch the domain exception, print "Error:" with a clear message, and keep reading commands
+      - Crash with a stack trace
+      - Ignore the line silently
+      - Create user `u9` automatically
+    answer: 0
+    explanation: |
+      One bad line must never crash the whole demo.
+
+  - id: logic-in-main
+    type: single
+    difficulty: apply
+    source: project-structure
+    prompt: Where should the rule "exact amounts must add up to the total" live?
+    choices:
+      - In the `ExactSplit` strategy
+      - In `Main`, while parsing the command
+      - In the repository
+      - In the `Expense` record's `toString`
+    answer: 0
+    explanation: |
+      `Main` only parses input and prints results. Rules that vary live in strategies.
+
+  - id: what-to-test
+    type: single
+    difficulty: apply
+    source: testing-in-the-round
+    prompt: You have time for only two or three tests. What should they cover?
+    choices:
+      - The rules that are easy to get wrong, like leftover cents in an equal split
+      - Getters and setters of every model
+      - The `Main` class's `switch`
+      - That Java's `HashMap` works
+    answer: 0
+    explanation: |
+      If there's no time for tests, run the sample input as a demo and show each case.
+
+  - id: follow-up-db
+    type: single
+    difficulty: apply
+    source: handling-the-follow-up-change
+    prompt: The interviewer asks, "How would you store this in a database?" What is the strongest answer?
+    choices:
+      - A new repository class behind the same interface; the services don't change
+      - Rewrite every service to use JDBC
+      - Add Spring Boot and JPA now
+      - Copy the maps into a file on each change
+    answer: 0
+    explanation: |
+      This is why repositories were behind an interface from the start.
+
+  - id: thread-safe-follow-up
+    type: single
+    difficulty: apply
+    source: handling-the-follow-up-change
+    prompt: '"Make the balances thread-safe." What is a good approach?'
+    choices:
+      - Use concurrent maps with atomic updates like `merge`, and keep any locking in one class
+      - Make every method in every class `synchronized`
+      - Run the program with one thread only
+      - Use `volatile` on the map field
+    answer: 0
+    explanation: |
+      If one operation changes several values together, protect it with a lock on that one object.
+      `volatile` on the field doesn't make updates inside the map safe.
+
+  - id: domain-names
+    type: single
+    difficulty: apply
+    source: habits-that-score-well
+    prompt: Which method name scores best?
+    choices:
+      - '`ExpenseService.addExpense`'
+      - '`Manager.process`'
+      - '`Utils.doIt`'
+      - '`Helper.handle2`'
+    answer: 0
+    explanation: |
+      Names after the domain make code readable without comments. Generic names hide what the code
+      does.
+
+  - id: talk-while-coding
+    type: single
+    difficulty: apply
+    source: habits-that-score-well
+    prompt: Why talk while you code in the round?
+    choices:
+      - The interviewer can follow your plan and correct you early, instead of guessing from silence
+      - It fills time
+      - It's required by the rules
+      - It makes typing faster
+    answer: 0
+    explanation: |
+      Also leave a short note at the end: what's done, what isn't, and what you'd do next.
+
+  - id: design-too-long
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A candidate spends 35 minutes on a perfect class diagram, then runs out of time with nothing running. What should they have done?'
+    choices:
+      - Spend about 10 minutes on entities and interfaces, then get one command working end to end and grow from there
+      - Draw a smaller diagram for 35 minutes
+      - Skip design entirely and write everything in `Main`
+      - Ask for more time
+    answer: 0
+    explanation: |
+      A clever design that doesn't run usually fails this round.
+
+  - id: framework
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A candidate starts by setting up Spring Boot, a REST layer and H2 for a Splitwise problem that reads commands from standard input. Why is that a mistake?
+    choices:
+      - It spends time on things the problem didn't ask for, leaving less for the core flow, structure and edge cases
+      - Spring Boot can't run on a laptop
+      - REST is slower than standard input
+      - Interviewers don't know Spring
+    answer: 0
+    explanation: |
+      Add a framework only if the problem asks for it.
+
+  - id: bonus-first
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'At minute 80, the app has four bonus features, but the basic EXPENSE command still fails on the sample input. How will this likely score?'
+    choices:
+      - Badly; a half-working app loses to a clean working core with fewer features
+      - Well, because there are many features
+      - The same as a working core
+      - Well, if the code is long
+    answer: 0
+    explanation: |
+      Must-haves first. Bonus features only count once the core runs.
+
+  - id: interview-time
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"What do you do if you are running out of time?" Which answer is strongest?'
+    choices:
+      - Make sure the core flow works end to end, stop adding features, give a clean demo, and explain what's left and exactly where it would go in the code
+      - Code as fast as possible until the last second
+      - Delete the unfinished code
+      - Ask the interviewer to finish it
+    answer: 0
+    explanation: |
+      Explaining where the rest would go shows the structure works, even without the code.
+
+  - id: interview-structure
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you structure the code?" Which answer is strongest?'
+    choices:
+      - Models for data, strategies for rules that vary, services for use cases, in-memory repositories behind interfaces, and a `Main` that only parses and prints; each class stays small and a follow-up usually touches one place
+      - Everything in one class, so it's easy to find
+      - One package per developer
+      - Whatever the IDE generates
+    answer: 0
+    explanation: |
+      The strong answer names the layers and why they help with the follow-up change.
+
+  - id: interview-extensible
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you make the solution extensible?" Which answer is strongest?'
+    choices:
+      - Find the part with variations, like split types, put it behind an interface and pick the implementation from a map; a new variation is one class and one entry; no interfaces for parts that won't vary
+      - Add an interface for every class
+      - Use inheritance for every new feature
+      - Make every field public so it's easy to change
+    answer: 0
+    explanation: |
+      The strong answer adds structure where change is likely and nowhere else.

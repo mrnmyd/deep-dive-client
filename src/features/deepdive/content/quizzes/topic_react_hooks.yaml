@@ -1,5 +1,5 @@
 topic: topic_react_hooks
-status: draft
+status: reviewed
 questions:
   - id: hooks-matched-by-order
     type: single
