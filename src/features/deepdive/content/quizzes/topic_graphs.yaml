@@ -1,0 +1,381 @@
+topic: topic_graphs
+status: draft
+questions:
+  - id: adj-list
+    type: single
+    difficulty: recall
+    source: storing-a-graph
+    prompt: How much memory does an adjacency list use?
+    choices:
+      - O(V + E)
+      - O(V²)
+      - O(E²)
+      - O(V × E)
+    answer: 0
+    explanation: |
+      An adjacency matrix is O(V²), which only pays off for small, dense graphs.
+
+  - id: matrix-edge
+    type: single
+    difficulty: recall
+    source: storing-a-graph
+    prompt: What is the main advantage of an adjacency matrix?
+    choices:
+      - Checking whether one edge exists is O(1)
+      - It uses the least memory
+      - It makes BFS faster on sparse graphs
+      - It stores weights for free
+    answer: 0
+    explanation: |
+      Most real graphs are sparse, so the list is the usual choice.
+
+  - id: dag-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: A directed graph with no cycles is called a ____.
+    accept: ['DAG', 'directed acyclic graph']
+    explanation: |
+      Only a DAG has a topological order.
+
+  - id: grey-node
+    type: single
+    difficulty: recall
+    source: cycle-detection
+    prompt: In three-colour DFS on a directed graph, what does reaching a **grey** node mean?
+    choices:
+      - A back edge to the current path, so there is a cycle
+      - The node is finished
+      - The node is unvisited
+      - The graph is disconnected
+    answer: 0
+    explanation: |
+      Reaching a black node is fine; it was finished on another path.
+
+  - id: bellman-ford
+    type: single
+    difficulty: recall
+    source: shortest-paths
+    prompt: Which shortest-path algorithm allows negative edge weights?
+    choices:
+      - Bellman-Ford, O(V × E)
+      - Dijkstra
+      - BFS
+      - Prim
+    answer: 0
+    explanation: |
+      An extra pass that still improves a distance shows a negative cycle.
+
+  - id: spanning-edges
+    type: single
+    difficulty: recall
+    source: minimum-spanning-tree-mst
+    prompt: How many edges does a spanning tree of V nodes have?
+    choices:
+      - V − 1
+      - V
+      - E
+      - V²
+    answer: 0
+    explanation: |
+      It connects every node with no cycles.
+
+  - id: scc
+    type: single
+    difficulty: recall
+    source: other-patterns-worth-knowing
+    prompt: What is a **strongly connected component**?
+    choices:
+      - A group of nodes in a directed graph where each can reach every other
+      - Any connected group in an undirected graph
+      - The largest clique
+      - A spanning tree
+    answer: 0
+    explanation: |
+      Kosaraju's and Tarjan's algorithms find them in O(V + E).
+
+  - id: describe-first
+    type: multi
+    difficulty: apply
+    source: first-describe-the-graph
+    prompt: Which questions should you answer before choosing a graph algorithm? Select all that apply.
+    choices:
+      - Directed or undirected?
+      - Weighted, and can weights be negative?
+      - Is it connected?
+      - How many bytes is each node label?
+    answer: [0, 1, 2]
+    explanation: |
+      These decide between BFS, Dijkstra and Bellman-Ford, and whether you loop over every start node.
+
+  - id: islands-output
+    type: output
+    difficulty: apply
+    source: grids-are-graphs
+    prompt: 'The grid rows are "11000", "11000", "00100", "00011". What does `numIslands` return?'
+    code:
+      lang: java
+      text: |
+        void sink(char[][] g, int r, int c) {
+            if (r < 0 || c < 0 || r >= g.length || c >= g[0].length || g[r][c] != '1') return;
+            g[r][c] = '0';
+            sink(g, r + 1, c); sink(g, r - 1, c); sink(g, r, c + 1); sink(g, r, c - 1);
+        }
+    choices:
+      - '3'
+      - '4'
+      - '2'
+      - '5'
+    answer: 0
+    explanation: |
+      The top-left 2×2 block, the middle cell, and the two cells at the bottom right. Only four
+      directions count, not diagonals.
+
+  - id: unweighted-path
+    type: single
+    difficulty: apply
+    source: bfs-and-dfs
+    prompt: Every edge costs 1. Which algorithm finds the shortest path?
+    choices:
+      - BFS, O(V + E)
+      - DFS
+      - Dijkstra is required
+      - Kruskal
+    answer: 0
+    explanation: |
+      BFS visits nodes in order of distance. Dijkstra works too but adds a log factor.
+
+  - id: undirected-both
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: A BFS on an undirected graph misses nodes that are clearly connected. The builder runs `adj.get(e[0]).add(e[1])` only. What's wrong?
+    choices:
+      - Undirected edges must be added in both directions
+      - BFS can't handle undirected graphs
+      - The queue is too small
+      - The nodes need weights
+    answer: 0
+    explanation: |
+      Without `adj.get(e[1]).add(e[0])`, the edge can only be followed one way.
+
+  - id: topo-output
+    type: output
+    difficulty: apply
+    source: topological-sort
+    prompt: 'Edges are 0→1, 0→2, 1→3, 2→3. What does `topoSort` return? And for 0→1, 1→2, 2→1?'
+    code:
+      lang: java
+      text: |
+        while (!queue.isEmpty()) {
+            int u = queue.poll();
+            order.add(u);
+            for (int v : adj.get(u)) {
+                if (--inDegree[v] == 0) queue.offer(v);
+            }
+        }
+        return order.size() == n ? order : List.of();
+    choices:
+      - '[0, 1, 2, 3], then []'
+      - '[0, 2, 1, 3], then [0, 1, 2]'
+      - '[3, 1, 2, 0], then []'
+      - '[0, 1, 2, 3], then [0]'
+    answer: 0
+    explanation: |
+      In the second graph, 1 and 2 never reach in-degree zero, so the order is short and the method
+      returns an empty list.
+
+  - id: build-order
+    type: single
+    difficulty: apply
+    source: topological-sort
+    prompt: 'Module B depends on A. Which way should the edge point for Kahn''s algorithm to give a valid build order?'
+    choices:
+      - From A to B, so A comes first
+      - From B to A
+      - Both ways
+      - Direction doesn't matter
+    answer: 0
+    explanation: |
+      Edges go from a dependency to the module that needs it.
+
+  - id: dijkstra-output
+    type: output
+    difficulty: apply
+    source: dijkstra
+    prompt: 'Edges are A→B cost 5, B→C cost 3, A→C cost 10. What does `dijkstra(adj, A)` return?'
+    code:
+      lang: java
+      text: |
+        if (top[1] > dist[u]) continue;
+        for (int[] e : adj.get(u)) {
+            if (dist[u] + e[1] < dist[e[0]]) {
+                dist[e[0]] = dist[u] + e[1];
+                pq.offer(new long[] {e[0], dist[e[0]]});
+            }
+        }
+    choices:
+      - '[0, 5, 8]'
+      - '[0, 5, 10]'
+      - '[0, 5, 3]'
+      - '[0, 8, 5]'
+    answer: 0
+    explanation: |
+      C first gets 10, then the path through B relaxes it to 8. The old entry of 10 is skipped later.
+
+  - id: negative-why
+    type: single
+    difficulty: apply
+    source: dijkstra
+    prompt: Why does Dijkstra fail with negative weights?
+    choices:
+      - It treats a node's distance as final when it leaves the heap; a negative edge found later could make it shorter
+      - Heaps can't store negative numbers
+      - It loops forever
+      - It only works on undirected graphs
+    answer: 0
+    explanation: |
+      Use Bellman-Ford when negative weights are allowed.
+
+  - id: zero-one
+    type: single
+    difficulty: apply
+    source: shortest-paths
+    prompt: Edges cost 0 or 1. What is the best shortest-path choice?
+    choices:
+      - 0-1 BFS with a deque, O(V + E)
+      - Floyd-Warshall
+      - Bellman-Ford
+      - Plain DFS
+    answer: 0
+    explanation: |
+      0-cost neighbours go to the front, 1-cost to the back.
+
+  - id: kruskal-order
+    type: order
+    difficulty: apply
+    source: minimum-spanning-tree-mst
+    prompt: Put Kruskal's algorithm in order.
+    choices:
+      - Sort the edges by weight
+      - Take the next cheapest edge
+      - Skip it if union-find says its ends are already connected; otherwise add it
+      - Stop when V − 1 edges are used
+    explanation: |
+      Fewer than V − 1 edges at the end means the graph isn't connected.
+
+  - id: bipartite
+    type: single
+    difficulty: apply
+    source: other-patterns-worth-knowing
+    prompt: How do you check whether a graph is bipartite?
+    choices:
+      - BFS with two colours; if an edge joins two nodes of the same colour, it isn't bipartite
+      - Check that it has no cycles
+      - Count the edges
+      - Run Dijkstra
+    answer: 0
+    explanation: |
+      Odd cycles make a graph non-bipartite. Even cycles are fine.
+
+  - id: disconnected
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A cycle check passes on a dependency graph that does have a cycle. The DFS starts only from node 0. Why?'
+    choices:
+      - The cycle is in a part of the graph that node 0 can't reach; start a DFS from every unvisited node
+      - DFS can't find cycles
+      - The graph needs weights
+      - Node 0 is always in the cycle
+    answer: 0
+    explanation: |
+      A graph may not be connected. Loop over all nodes.
+
+  - id: bfs-poll-mark
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A BFS on a dense graph is much slower than expected and the queue grows huge. Nodes are marked visited when polled. What's the fix?
+    choices:
+      - Mark nodes when you add them to the queue, so each is added at most once
+      - Use a stack
+      - Use a bigger queue
+      - Use Dijkstra instead
+    answer: 0
+    explanation: |
+      Marking on poll lets many neighbours add the same node before it's processed.
+
+  - id: mst-vs-path
+    type: single
+    difficulty: analyse
+    source: minimum-spanning-tree-mst
+    prompt: 'An engineer uses the MST of a road network to give drivers the shortest route between two cities. Why is that wrong?'
+    choices:
+      - An MST minimises the total cost of connecting everything, not the cost of one route; use Dijkstra for routes
+      - An MST has cycles
+      - MSTs only work on directed graphs
+      - Nothing; the MST path is always shortest
+    answer: 0
+    explanation: |
+      The MST path between two nodes can be much longer than the shortest path.
+
+  - id: interview-bfs-dfs
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When do you use BFS and when DFS?" Which answer is strongest?'
+    choices:
+      - BFS for shortest paths with equal edge costs, since it goes in distance order; DFS for cycle detection, topological order and exploring all paths; either for visiting everything in O(V + E); avoid deep recursion
+      - DFS is always faster
+      - BFS for trees, DFS for graphs
+      - It doesn't matter; they give the same results
+    answer: 0
+    explanation: |
+      The strong answer ties each choice to a reason.
+
+  - id: interview-build
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you find a valid build order for modules with dependencies?" Which answer is strongest?'
+    choices:
+      - Model modules as nodes with edges from dependency to dependent; run Kahn's algorithm from modules with no dependencies; if some are never processed there is a cycle, and I report those modules
+      - Sort the modules by name
+      - Build them all in parallel and retry failures
+      - Use DFS from the first module only
+    answer: 0
+    explanation: |
+      The strong answer models the graph, names the algorithm and handles the cycle case.
+
+  - id: interview-dijkstra
+    type: single
+    difficulty: apply
+    source: how-to-answer-in-the-interview
+    prompt: '"How does Dijkstra''s algorithm work, and what are its limits?" Which answer is strongest?'
+    choices:
+      - Keep best distances and a min-heap; expand the closest unvisited node and relax its neighbours; correct only with non-negative weights, because a popped distance is final; O((V + E) log V)
+      - It tries every path and keeps the shortest
+      - It is BFS with a stack
+      - It works for any weights in O(V + E)
+    answer: 0
+    explanation: |
+      The limit is as important as the method.
+
+  - id: comparator-overflow
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: A Dijkstra heap uses this comparator on `long` distances. On a large graph it returns wrong paths. Why?
+    code:
+      lang: java
+      text: |
+        PriorityQueue<long[]> pq = new PriorityQueue<>((a, b) -> (int) (a[1] - b[1]));
+    choices:
+      - The subtraction, cast to `int`, can overflow and flip the sign, so the heap order breaks; use `Comparator.comparingLong`
+      - Dijkstra can't handle large graphs
+      - '`long` arrays can''t be in a priority queue'
+      - The stale-entry check is missing
+    answer: 0
+    explanation: |
+      `Integer.compare` and `Long.compare` never overflow.
