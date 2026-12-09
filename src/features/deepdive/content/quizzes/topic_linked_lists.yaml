@@ -1,0 +1,413 @@
+topic: topic_linked_lists
+status: draft
+questions:
+  - id: read-k
+    type: single
+    difficulty: recall
+    source: linked-list-vs-array
+    prompt: What does it cost to read item `k` in a linked list?
+    choices:
+      - O(k), because you walk from the head
+      - O(1)
+      - O(log k)
+      - O(1) for a doubly linked list
+    answer: 0
+    explanation: |
+      Arrays give O(1) access by index. Linked lists give O(1) add or remove once you hold the node.
+
+  - id: doubly-use
+    type: single
+    difficulty: recall
+    source: types-of-linked-list
+    prompt: Which type of linked list does an LRU cache use, and why?
+    choices:
+      - Doubly linked, so a known node can be removed in O(1) using its `prev` pointer
+      - Singly linked, because it uses the least memory
+      - Circular, so the oldest item is next to the newest
+      - Any type; the cache only uses the head
+    answer: 0
+    explanation: |
+      In a singly linked list, removing a node needs the node before it, which means a walk.
+
+  - id: circular-use
+    type: single
+    difficulty: recall
+    source: types-of-linked-list
+    prompt: What is a circular linked list good for?
+    choices:
+      - Round-robin turns, because after the last node you are back at the first
+      - Faster search
+      - Sorting
+      - Using less memory than a singly linked list
+    answer: 0
+    explanation: |
+      The last node points to the first instead of null.
+
+  - id: dummy-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: A fake node placed before the head, so that the head is no longer a special case, is a dummy node or a ____ node.
+    accept: ['sentinel']
+    explanation: |
+      Return `dummy.next` at the end, because the real head may have changed.
+
+  - id: floyd-space
+    type: single
+    difficulty: recall
+    source: floyds-cycle-detection
+    prompt: How much extra space does Floyd's cycle detection use?
+    choices:
+      - O(1), just two pointers
+      - O(n), for a set of visited nodes
+      - O(log n)
+      - O(n), for a stack
+    answer: 0
+    explanation: |
+      A hash set of visited nodes also works, but uses O(n) space.
+
+  - id: eviction-def
+    type: single
+    difficulty: recall
+    source: lru-cache
+    prompt: When a full LRU cache gets a new key, which item does it evict?
+    choices:
+      - The one used longest ago
+      - The one used least often
+      - The one added first, even if used recently
+      - A random item
+    answer: 0
+    explanation: |
+      "Used" includes reads. Least often used is LFU, a different policy.
+
+  - id: arraylist-faster
+    type: single
+    difficulty: recall
+    source: linked-list-vs-array
+    prompt: Why is `ArrayList` usually faster than `LinkedList` in real Java code, even for some inserts?
+    choices:
+      - Array items sit next to each other in memory, so the CPU cache works well; linked nodes are spread out
+      - '`LinkedList` is synchronised'
+      - '`ArrayList` never copies its array'
+      - '`LinkedList` stores items twice'
+    answer: 0
+    explanation: |
+      Each linked node is also a separate object with a header and one or two pointers.
+
+  - id: dummy-output
+    type: output
+    difficulty: apply
+    source: the-dummy-node
+    prompt: The list is `7 → 7 → 1 → 7 → 2`. What does `removeElements(head, 7)` return, printed as digits?
+    code:
+      lang: java
+      text: |
+        ListNode removeElements(ListNode head, int val) {
+            ListNode dummy = new ListNode(0, head);
+            ListNode curr = dummy;
+            while (curr.next != null) {
+                if (curr.next.val == val) curr.next = curr.next.next;
+                else curr = curr.next;
+            }
+            return dummy.next;
+        }
+    choices:
+      - '12'
+      - '712'
+      - '0712'
+      - '7712'
+    answer: 0
+    explanation: |
+      The dummy lets the code remove the first two 7s with the same rule as the middle one. `curr`
+      only moves forward when it doesn't remove, so two 7s in a row are both removed.
+
+  - id: reverse-bug
+    type: output
+    difficulty: apply
+    source: reverse-a-list
+    prompt: This reverse forgets to save `next`. Given `1 → 2 → 3`, what list does it return, printed as digits?
+    code:
+      lang: java
+      text: |
+        ListNode buggyReverse(ListNode head) {
+            ListNode prev = null, curr = head;
+            while (curr != null) {
+                curr.next = prev;
+                prev = curr;
+                curr = curr.next;
+            }
+            return prev;
+        }
+    choices:
+      - '1'
+      - '321'
+      - '123'
+      - It loops forever
+    answer: 0
+    explanation: |
+      `curr.next` is set to null before moving, so `curr` becomes null after one step. Nodes 2 and 3
+      are lost.
+
+  - id: reverse-order
+    type: order
+    difficulty: apply
+    source: reverse-a-list
+    prompt: Put the four steps inside the reverse loop in order.
+    choices:
+      - next = curr.next
+      - curr.next = prev
+      - prev = curr
+      - curr = next
+    explanation: |
+      Save first, then turn the pointer, then move both references forward. When `curr` is null,
+      `prev` is the new head.
+
+  - id: merge-rest
+    type: single
+    difficulty: apply
+    source: merge-two-sorted-lists
+    prompt: In merging two sorted lists, what happens after one list runs out?
+    code:
+      lang: java
+      text: |
+        tail.next = (a != null) ? a : b;
+    choices:
+      - The rest of the other list is attached in one step, because it's already sorted
+      - The loop copies the rest one node at a time
+      - The rest is discarded
+      - The result must be sorted again
+    answer: 0
+    explanation: |
+      The whole merge is O(n + m) time and O(1) extra space.
+
+  - id: middle-output
+    type: output
+    difficulty: apply
+    source: fast-and-slow-pointers
+    prompt: What does `middle` return for `1 → 2 → 3 → 4 → 5`, and for `1 → 2 → 3 → 4`?
+    code:
+      lang: java
+      text: |
+        ListNode middle(ListNode head) {
+            ListNode slow = head, fast = head;
+            while (fast != null && fast.next != null) {
+                slow = slow.next;
+                fast = fast.next.next;
+            }
+            return slow;
+        }
+    choices:
+      - 3 and 3
+      - 3 and 2
+      - 2 and 2
+      - 3 and 4
+    answer: 0
+    explanation: |
+      For an even length, this loop condition gives the second middle node. Starting `fast` at
+      `head.next` gives the first.
+
+  - id: nth-from-end
+    type: single
+    difficulty: apply
+    source: fast-and-slow-pointers
+    prompt: How do you find the n-th node from the end in one pass?
+    choices:
+      - Move one pointer n steps ahead, then move both one step at a time until the front one reaches the end
+      - Reverse the list and count n
+      - Move one pointer twice as fast as the other
+      - Store all nodes in an array
+    answer: 0
+    explanation: |
+      The gap of n stays fixed. With a dummy node, removing the head needs no special case.
+
+  - id: fast-null
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: Why must the loop check both `fast != null` and `fast.next != null`?
+    choices:
+      - The next line reads `fast.next.next`; on a list with no cycle, either one can be null at the end
+      - To detect the cycle sooner
+      - Only `fast != null` is needed
+      - To skip the head
+    answer: 0
+    explanation: |
+      An odd length ends with `fast` on the last node; an even length ends with `fast` null.
+
+  - id: cycle-start
+    type: single
+    difficulty: apply
+    source: finding-where-the-cycle-starts
+    prompt: Slow and fast have met inside a cycle. How do you find the node where the cycle starts?
+    choices:
+      - Move one pointer back to the head, then move both one step at a time; they meet at the start
+      - The meeting point is the start
+      - Keep fast moving two steps until it reaches the head
+      - Count the cycle's length and divide by two
+    answer: 0
+    explanation: |
+      The distance from the head to the start equals the distance from the meeting point to the start,
+      plus whole loops.
+
+  - id: lru-structures
+    type: single
+    difficulty: apply
+    source: lru-cache
+    prompt: Why does an LRU cache need both a hash map and a doubly linked list?
+    choices:
+      - The map finds a node by key in O(1); the list keeps use order and moves or removes a known node in O(1)
+      - The map stores values and the list stores keys, to save memory
+      - The list makes it thread-safe
+      - The map is only a backup
+    answer: 0
+    explanation: |
+      A map alone has no order. A list alone needs O(n) to find a key.
+
+  - id: lru-key
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: Why does each LRU node store its key as well as its value?
+    choices:
+      - When the tail node is evicted, its key is needed to remove it from the map
+      - To sort the list
+      - To compute the hash
+      - It's not needed
+    answer: 0
+    explanation: |
+      Without the key, the map keeps pointing at a node that left the list.
+
+  - id: lru-output
+    type: output
+    difficulty: apply
+    source: the-short-answer-in-java
+    prompt: What does this program print?
+    code:
+      lang: java
+      text: |
+        import java.util.*;
+
+        public class Lru {
+            static class LruMap<K, V> extends LinkedHashMap<K, V> {
+                private final int capacity;
+                LruMap(int capacity) { super(16, 0.75f, true); this.capacity = capacity; }
+                @Override protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+                    return size() > capacity;
+                }
+            }
+
+            public static void main(String[] args) {
+                LruMap<String, Integer> cache = new LruMap<>(2);
+                cache.put("a", 1);
+                cache.put("b", 2);
+                cache.get("a");
+                cache.put("c", 3);
+                System.out.println(cache.keySet());
+            }
+        }
+    choices:
+      - '[a, c]'
+      - '[b, c]'
+      - '[a, b, c]'
+      - '[c, a]'
+    answer: 0
+    explanation: |
+      The `true` turns on access order, so `get("a")` makes b the eldest. Adding c evicts b.
+
+  - id: lru-get
+    type: multi
+    difficulty: apply
+    source: lru-cache
+    prompt: In the hand-built LRU cache, what does a `get` on an existing key do? Select all that apply.
+    choices:
+      - Finds the node through the map
+      - Unlinks the node from its place in the list
+      - Adds the node at the head as most recently used
+      - Removes the tail node
+    answer: [0, 1, 2]
+    explanation: |
+      Only `put` on a full cache removes the tail.
+
+  - id: lru-thread
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A team shares the hand-built LRU cache across request threads. Under load, `get` sometimes throws a `NullPointerException` inside `unlink`. Why?'
+    choices:
+      - Even `get` changes the list; two threads moving nodes at once corrupt the `prev` and `next` pointers
+      - '`HashMap` returns null for missing keys'
+      - The capacity is too small
+      - '`get` should not move the node'
+    answer: 0
+    explanation: |
+      In an LRU cache every read is a write. Use one lock, segments, or Caffeine.
+
+  - id: linkedlist-queue
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A reviewer asks why the code uses `LinkedList` as a FIFO queue "for fast inserts". What is the best reply?'
+    choices:
+      - Switch to `ArrayDeque`; it's also O(1) at both ends and faster in practice, with no node object per item
+      - Keep `LinkedList`, because only linked lists have O(1) inserts
+      - Switch to `ArrayList` and remove from index 0
+      - Switch to `PriorityQueue`
+    answer: 0
+    explanation: |
+      Removing from the front of an `ArrayList` is O(n), because the rest shifts.
+
+  - id: interview-reverse
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you reverse a linked list?" Which answer is strongest?'
+    choices:
+      - Keep prev, curr and next; save curr.next, point curr.next at prev, move both forward; when curr is null, prev is the new head; O(n) time, O(1) space
+      - Copy the values into an array and write them back reversed
+      - Use recursion, because it's always best
+      - Swap the head and tail values
+    answer: 0
+    explanation: |
+      Recursion works too but uses O(n) stack space. The strong answer gives the steps and the costs.
+
+  - id: interview-floyd
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"Why must the slow and fast pointers meet if there is a cycle?" Which answer is strongest?'
+    choices:
+      - Once both are inside the cycle, fast gains exactly one step per turn, so the gap shrinks by one each time and reaches zero; it can't jump over slow
+      - Because fast is twice as fast, they always meet at the head
+      - Because the cycle has an even length
+      - They might not meet; you need a visited set
+    answer: 0
+    explanation: |
+      The key idea is that the gap closes one step at a time.
+
+  - id: interview-when
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When would you use a linked list in real code?" Which answer is strongest?'
+    choices:
+      - Rarely as a plain list, since arrays are faster; when I hold node references and must move or remove them in O(1), like an LRU cache, or inside structures like hash buckets
+      - Always, because inserts are O(1)
+      - Never; they're only for interviews
+      - Whenever the size is unknown
+    answer: 0
+    explanation: |
+      `ArrayList` also handles unknown sizes, by growing its array.
+
+  - id: caffeine
+    type: single
+    difficulty: apply
+    source: the-short-answer-in-java
+    prompt: What should a production Java service use for an in-memory cache with a size limit?
+    choices:
+      - A library like Caffeine, which uses W-TinyLFU and usually gets more hits than plain LRU
+      - A hand-built LRU cache with no lock
+      - A `HashMap` that is cleared every hour
+      - A `LinkedList` of entries
+    answer: 0
+    explanation: |
+      Caffeine is also built for many threads.
