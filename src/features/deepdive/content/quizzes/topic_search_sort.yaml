@@ -1,0 +1,384 @@
+topic: topic_search_sort
+status: draft
+questions:
+  - id: monotonic
+    type: single
+    difficulty: recall
+    source: binary-search
+    prompt: What does binary search need in order to work?
+    choices:
+      - A monotonic condition, false up to some point and true from there on
+      - An array with no duplicates
+      - An array of numbers
+      - A balanced tree
+    answer: 0
+    explanation: |
+      A sorted array is the classic case, but any range with such a test works.
+
+  - id: stable-def
+    type: single
+    difficulty: recall
+    source: sorting-algorithms
+    prompt: What is a **stable** sort?
+    choices:
+      - One that keeps equal items in their original order
+      - One that never uses extra memory
+      - One that is always O(n log n)
+      - One that doesn't crash on null
+    answer: 0
+    explanation: |
+      Stability matters when you sort by one field after another.
+
+  - id: java-objects
+    type: single
+    difficulty: recall
+    source: what-java-uses
+    prompt: Which algorithm does Java use for `Collections.sort` and `Arrays.sort(Object[])`?
+    choices:
+      - Timsort, which is stable
+      - Dual-pivot quick sort
+      - Heap sort
+      - Counting sort
+    answer: 0
+    explanation: |
+      Primitive arrays use dual-pivot quick sort.
+
+  - id: merge-worst
+    type: single
+    difficulty: recall
+    source: merge-sort
+    prompt: What is merge sort's worst-case time and extra space on an array?
+    choices:
+      - O(n log n) time, O(n) space
+      - O(n²) time, O(1) space
+      - O(n log n) time, O(1) space
+      - O(n) time, O(n) space
+    answer: 0
+    explanation: |
+      There are log n levels, each doing O(n) merge work.
+
+  - id: comparison-bound
+    type: single
+    difficulty: recall
+    source: what-java-uses
+    prompt: How can counting sort beat O(n log n)?
+    choices:
+      - It doesn't compare items; it counts small integer keys, so it's O(n + k)
+      - It uses many threads
+      - It only works on sorted input
+      - It can't; the claim is wrong
+    answer: 0
+    explanation: |
+      Comparison sorts can't beat O(n log n) in the worst case.
+
+  - id: quickselect-fill
+    type: fill
+    difficulty: recall
+    source: words-to-know
+    prompt: The algorithm that finds the k-th smallest item in O(n) on average, using quick sort's partition on one side only, is called ____.
+    accept: ['quickselect', 'quick select']
+    explanation: |
+      Recursing into one side gives n + n/2 + n/4 + … on average.
+
+  - id: inversion
+    type: single
+    difficulty: recall
+    source: words-to-know
+    prompt: What is an **inversion** in an array?
+    choices:
+      - A pair where a bigger item comes before a smaller one
+      - A rotation point
+      - A duplicate value
+      - A pivot in the wrong place
+    answer: 0
+    explanation: |
+      Merge sort's merge step can count them in O(n log n).
+
+  - id: lower-bound-output
+    type: output
+    difficulty: apply
+    source: one-template-for-everything
+    prompt: For `a = {1, 3, 3, 5, 7}`, what do `lowerBound(a, 3)`, `lowerBound(a, 4)` and `lowerBound(a, 9)` return?
+    code:
+      lang: java
+      text: |
+        int lowerBound(int[] a, int target) {
+            int lo = 0, hi = a.length;
+            while (lo < hi) {
+                int mid = lo + (hi - lo) / 2;
+                if (a[mid] >= target) hi = mid;
+                else lo = mid + 1;
+            }
+            return lo;
+        }
+    choices:
+      - 1, 3, 5
+      - 1, 2, 4
+      - 2, 3, 5
+      - 1, 3, -1
+    answer: 0
+    explanation: |
+      It returns the first index with `a[i] >= target`, and `a.length` if there is none.
+
+  - id: last-occurrence
+    type: single
+    difficulty: apply
+    source: one-template-for-everything
+    prompt: Using the lower-bound template, how do you find the last index of `target`?
+    choices:
+      - Find the first index where `a[i] > target`, then subtract one
+      - Run lower bound and add one
+      - Search from the right with a new template
+      - Run lower bound on the reversed array
+    answer: 0
+    explanation: |
+      Then check the index is valid and `a[i] == target`.
+
+  - id: overflow-output
+    type: output
+    difficulty: apply
+    source: common-mistakes
+    prompt: What does this print?
+    code:
+      lang: java
+      text: |
+        int lo = 2_000_000_000, hi = 2_100_000_000;
+        System.out.println((lo + hi) / 2 + " " + (lo + (hi - lo) / 2));
+    choices:
+      - '-97483648 2050000000'
+      - 2050000000 2050000000
+      - An `ArithmeticException`
+      - 2050000000 -97483648
+    answer: 0
+    explanation: |
+      `lo + hi` passes `Integer.MAX_VALUE` and wraps to a negative number. `hi - lo` stays small.
+
+  - id: infinite-loop
+    type: single
+    difficulty: apply
+    source: common-mistakes
+    prompt: A loop runs `while (lo < hi)` with `hi = mid` on one branch and `lo = mid` on the other. What can happen?
+    choices:
+      - It can loop forever when `lo` and `hi` are next to each other, because `mid` equals `lo`
+      - It finishes one step early
+      - It returns the wrong half
+      - Nothing; it's correct
+    answer: 0
+    explanation: |
+      With `hi = mid`, the other side must be `lo = mid + 1`.
+
+  - id: rotated-output
+    type: output
+    difficulty: apply
+    source: rotated-sorted-arrays
+    prompt: What does `findMin` return for `{4, 5, 6, 7, 0, 1, 2}`?
+    code:
+      lang: java
+      text: |
+        int findMin(int[] a) {
+            int lo = 0, hi = a.length - 1;
+            while (lo < hi) {
+                int mid = lo + (hi - lo) / 2;
+                if (a[mid] > a[hi]) lo = mid + 1;
+                else hi = mid;
+            }
+            return a[lo];
+        }
+    choices:
+      - '0'
+      - '4'
+      - '7'
+      - '2'
+    answer: 0
+    explanation: |
+      `a[mid] = 7 > 2`, so the minimum is to the right. The range shrinks to index 4.
+
+  - id: koko-output
+    type: output
+    difficulty: apply
+    source: binary-search-on-the-answer
+    prompt: Piles are `{3, 6, 7, 11}` and Koko has 8 hours. What does `minEatingSpeed` return?
+    code:
+      lang: java
+      text: |
+        long hoursNeeded(int[] piles, int k) {
+            long hours = 0;
+            for (int p : piles) hours += (p + k - 1) / k;
+            return hours;
+        }
+    choices:
+      - '4'
+      - '3'
+      - '5'
+      - '6'
+    answer: 0
+    explanation: |
+      At speed 4: 1 + 2 + 2 + 3 = 8 hours. At speed 3: 1 + 2 + 3 + 4 = 10, too slow.
+
+  - id: answer-signs
+    type: multi
+    difficulty: apply
+    source: binary-search-on-the-answer
+    prompt: Which signs suggest binary search on the answer? Select all that apply.
+    choices:
+      - The problem asks for the minimum largest or maximum smallest value
+      - The answer is a number in a known range
+      - Checking one candidate answer is easy
+      - The input array is already sorted
+    answer: [0, 1, 2]
+    explanation: |
+      The input doesn't need to be sorted. The check on the answer must be monotonic.
+
+  - id: quick-worst
+    type: single
+    difficulty: apply
+    source: quick-sort
+    prompt: Quick sort always uses the first element as pivot. What input makes it O(n²)?
+    choices:
+      - Already sorted input, because each pivot is the smallest item
+      - Random input
+      - Input with all different values
+      - A very short array
+    answer: 0
+    explanation: |
+      A random pivot makes the worst case very unlikely for any input.
+
+  - id: java-primitive
+    type: single
+    difficulty: apply
+    source: what-java-uses
+    prompt: Why can Java sort `int[]` with an unstable quick sort?
+    choices:
+      - Two equal `int` values can't be told apart, so stability changes nothing
+      - Quick sort is stable for primitives
+      - Primitive arrays are always small
+      - Stability is only for strings
+    answer: 0
+    explanation: |
+      Objects can be equal by the comparator but differ in other fields.
+
+  - id: top-k
+    type: single
+    difficulty: apply
+    source: choosing-a-sort
+    prompt: You need the 10 largest of 10 million numbers. What is best?
+    choices:
+      - A min-heap of size 10, O(n log k)
+      - Sort everything, O(n log n)
+      - Counting sort
+      - Merge sort
+    answer: 0
+    explanation: |
+      Quickselect also works, in O(n) on average.
+
+  - id: sort-list
+    type: single
+    difficulty: apply
+    source: choosing-a-sort
+    prompt: Which sort fits a linked list best?
+    choices:
+      - Merge sort, which needs no extra array for lists
+      - Quick sort
+      - Heap sort
+      - Binary insertion sort
+    answer: 0
+    explanation: |
+      Lists have no fast random access, which quick sort and heap sort rely on.
+
+  - id: external-order
+    type: order
+    difficulty: apply
+    source: sorting-data-that-does-not-fit-in-memory
+    prompt: Put the steps of external merge sort in order.
+    choices:
+      - Read a chunk that fits in memory
+      - Sort it and write it to disk as a run
+      - Repeat until the whole file is in sorted runs
+      - Merge all runs with a min-heap holding the next item from each
+    explanation: |
+      Databases use this for large `ORDER BY` queries.
+
+  - id: comparator-sub
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: '`Arrays.sort(xs, (x, y) -> x - y)` on `{Integer.MIN_VALUE, 1}` gives `[1, -2147483648]`. Why?'
+    choices:
+      - '`MIN_VALUE - 1` overflows to a large positive number, so the comparator says MIN_VALUE is bigger; use `Integer.compare`'
+      - Timsort has a bug with negative numbers
+      - The array is too short to sort
+      - Lambdas can't be comparators
+    answer: 0
+    explanation: |
+      Subtraction is only safe when the values are known to be small.
+
+  - id: non-monotonic
+    type: single
+    difficulty: analyse
+    source: common-mistakes
+    prompt: 'A binary search on the answer sometimes returns a value that fails the check, even though a smaller value passes. What is the likely cause?'
+    choices:
+      - The check isn't monotonic; true for x doesn't mean true for every bigger x
+      - The range is too small
+      - The loop uses `lo + (hi - lo) / 2`
+      - Binary search needs a sorted input array
+    answer: 0
+    explanation: |
+      Prove monotonicity before you binary search.
+
+  - id: interview-off-by-one
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How do you avoid off-by-one errors in binary search?" Which answer is strongest?'
+    choices:
+      - One template every time; first index where the condition is true; `lo < hi`, `hi = mid` or `lo = mid + 1`; `lo` is the answer; test on sizes zero, one and two
+      - Write it carefully and debug when needed
+      - Use `lo <= hi` sometimes and `lo < hi` other times, depending on the problem
+      - Use linear search to be safe
+    answer: 0
+    explanation: |
+      Mixing styles is the main source of bugs.
+
+  - id: interview-quick
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"When is quick sort O(n²), and how do you avoid it?" Which answer is strongest?'
+    choices:
+      - When each pivot is the smallest or largest item, like a first-element pivot on sorted input; a random pivot makes this very unlikely, and Java's primitive sort switches to heap sort if recursion gets too deep
+      - Never; quick sort is always O(n log n)
+      - When the array has duplicates; use merge sort instead
+      - When n is large; use bubble sort for large arrays
+    answer: 0
+    explanation: |
+      The strong answer names the cause and two fixes.
+
+  - id: interview-external
+    type: single
+    difficulty: analyse
+    source: how-to-answer-in-the-interview
+    prompt: '"How would you sort 1 TB of data with 8 GB of RAM?" Which answer is strongest?'
+    choices:
+      - External merge sort; sort memory-sized chunks into runs on disk, then merge all runs with a min-heap; it reads and writes the data only a few times, and disk is the slow part
+      - Load it all and let the OS swap
+      - Buy more RAM
+      - Quick sort the file in place on disk
+    answer: 0
+    explanation: |
+      The strong answer explains why disk passes are the cost to minimise.
+
+  - id: stable-why
+    type: single
+    difficulty: analyse
+    source: sorting-algorithms
+    prompt: 'Orders are sorted by date, then the UI sorts them by customer name. Orders for the same customer are now out of date order. What went wrong?'
+    choices:
+      - The second sort wasn't stable, so ties on name lost their earlier date order
+      - The first sort was wrong
+      - Dates can't be sorted
+      - The UI should sort by date last
+    answer: 0
+    explanation: |
+      With a stable sort, ties keep their earlier order. Or sort once with a comparator on name, then
+      date.
